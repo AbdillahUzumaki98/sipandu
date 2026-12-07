@@ -16,7 +16,7 @@ var Login = {
       '<div class="field"><label for="l-user">Username</label><div class="input-ikon">' + I('user') + '<input class="input" id="l-user" name="username" autocomplete="username" placeholder="Masukkan username OPD / PIC" value="' + e(uname) + '" autocapitalize="off" spellcheck="false" required></div></div>' +
       '<div data-panel="sandi" class="form"><div class="field"><label for="l-pass" style="display:flex">Password<span class="spasi"></span><a href="#" data-lupa style="color:#526600;font-weight:500;text-decoration:none">Lupa password?</a></label><div class="input-ikon">' + I('lock') + '<input class="input" id="l-pass" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password"><button type="button" class="mata" data-mata aria-label="Tampilkan password">' + I('eye') + '</button></div></div>' +
       '<button class="btn utama l blok" type="submit" data-kirim>Masuk ' + I('arrowR') + '</button></div>' +
-      '<div data-panel="otp" class="form" hidden><div data-otp-1><p class="redup kecil" style="margin:0">Kode 6 digit akan dikirim ke nomor WhatsApp yang terdaftar pada akun Anda.</p><button class="btn utama l blok" type="button" data-minta style="margin-top:12px">' + I('chat') + 'Kirim Kode ke WhatsApp</button></div>' +
+      '<div data-panel="otp" class="form" hidden><div data-kontak-wadah></div><div data-otp-1><p class="redup kecil" style="margin:0">Kode 6 digit akan dikirim ke nomor WhatsApp yang terdaftar pada akun Anda.</p><button class="btn utama l blok" type="button" data-minta style="margin-top:12px">' + I('chat') + 'Kirim Kode ke WhatsApp</button></div>' +
       '<div data-otp-2 hidden class="form"><div class="redup kecil" data-info-otp></div><div class="kotak-otp">' + [0, 1, 2, 3, 4, 5].map(function (i) { return '<input inputmode="numeric" maxlength="1" aria-label="Digit ' + (i + 1) + '" data-d="' + i + '" autocomplete="' + (i ? 'off' : 'one-time-code') + '">'; }).join('') + '</div>' +
       '<div class="baris kecil"><span class="redup" data-hitung></span><span class="spasi"></span><button type="button" class="btn hantu k" data-ulang disabled>Kirim ulang</button></div>' +
       '<button class="btn utama l blok" type="button" data-verif>Verifikasi & Masuk ' + I('arrowR') + '</button></div></div></form>' +
@@ -29,6 +29,8 @@ var Login = {
       $$('[data-tab]').forEach(function (b) { b.classList.toggle('aktif', b.dataset.tab === t); });
       $$('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== t; });
     };
+    var kontakDipasang = false, pasangKontak = function () { if (kontakDipasang) return; kontakDipasang = true; KontakWA.ambil().then(function (k) { KontakWA.pasang($('[data-kontak-wadah]'), k); }, function () { }); };
+    var setTab0 = setTab; setTab = function (t) { setTab0(t); if (t === 'otp') pasangKontak(); };
     setTab(Login.tab);
     $$('[data-tab]').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('[data-mata]').onclick = function () { var p = $('#l-pass'); p.type = p.type === 'password' ? 'text' : 'password'; this.innerHTML = I(p.type === 'password' ? 'eye' : 'eyeOff'); };
@@ -219,7 +221,9 @@ Router.daftar('dashboard', {
     ctx.on('click', '[data-opd-klik]', function (ev, b) { Shell.gantiOpd(b.dataset.opdKlik); });
     ctx.on('click', '.kal [data-tgl]', function () { Router.ke('#/kalender'); });
     var baris1 = '<div class="grid g2">' + paiData + (paiOpd || donat) + '</div>', baris2 = paiOpd ? '<div class="grid g2">' + donat + garis + '</div>' : garis;
-    return '<div class="dash"><div class="kolom">' + stat + baris1 + baris2 + bawah + '</div><div class="kolom kolom-kanan">' + kal + akt + '</div></div>';
+    var kw = Sesi.boot.k.kontakWA, ajak = kw && kw.ada && !KontakWA.sudah(kw) && !st.tutupKontak && Sesi.me.id !== 'darurat' ? '<div data-kontak-dash>' + KontakWA.kartu(kw) + '</div>' : '';
+    ctx.nanti(function (el) { var w = $('[data-kontak-dash]', el); if (w) KontakWA.pasang(w, kw); });
+    return '<div class="dash"><div class="kolom">' + ajak + stat + baris1 + baris2 + bawah + '</div><div class="kolom kolom-kanan">' + kal + akt + '</div></div>';
   }
 });
 

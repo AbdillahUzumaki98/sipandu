@@ -148,6 +148,10 @@ var Admin = {
       (f.device ? '<div class="baris kecil" style="margin:10px 0"><i style="width:8px;height:8px;border-radius:50%;background:#16A34A"></i>Device aktif: ' + e(f.device) + '</div>' : '') + (f.cek ? '<div class="redup kecil">Cek terakhir: ' + e(f.cek) + '</div>' : '') +
       '<div class="baris" style="margin-top:14px"><button class="btn utama" data-aksi="token">' + I('save') + 'Simpan token</button><button class="btn" data-aksi="tes"' + (f.ada ? '' : ' disabled') + '>' + I('activity') + 'Test Koneksi</button>' +
       (f.ada ? '<button class="btn hantu" data-aksi="hapus-token" style="color:#991B1B">' + I('trash') + 'Hapus</button>' : '') + '</div></div>' +
+      '<div class="kartu"><div class="kartu-h"><h3>Kontak Pengirim' + Tip('Pengguna diajak menyimpan nomor ini dan membalas satu kata (di layar masuk OTP, Profil, dan Dashboard). Setelah penerima menyimpan dan membalas, WhatsApp tidak menahan pesan OTP dan Berita Acara sebagai spam.') + '</h3></div>' +
+      '<form class="form" id="f-kontak"><div class="grid g2" style="gap:14px">' + F.input('WA_PENGIRIM', 'Nomor WhatsApp pengirim', s.WA_PENGIRIM || '', { tipe: 'tel', ph: (Sesi.boot.k.kontakWA && Sesi.boot.k.kontakWA.nomor) || 'otomatis dari perangkat Fonnte', tip: 'Kosongkan untuk memakai nomor perangkat Fonnte yang terbaca saat Test Koneksi.' }) +
+      F.input('WA_NAMA_KONTAK', 'Simpan sebagai', s.WA_NAMA_KONTAK || 'Admin Statistik Kominfo') + '</div>' + F.input('WA_KATA_BALAS', 'Kata balasan', s.WA_KATA_BALAS || 'Oke', { tip: 'Satu kata yang dikirim pengguna ke nomor pengirim, mis. Oke.' }) + '</form>' +
+      '<div class="baris" style="margin-top:14px"><span class="spasi"></span><button class="btn utama" data-aksi="kontak">' + I('save') + 'Simpan kontak pengirim</button></div></div>' +
       '<div class="kartu"><div class="kartu-h"><h3>Notifikasi WhatsApp</h3><label class="kanan baris">' + F.saklar('NOTIF_WA_AKTIF', s.NOTIF_WA_AKTIF === 'YA', { data: 'data-master' }) + '<b>Saklar utama</b></label></div>' +
       '<p class="redup kecil" style="margin-top:0">Matriks kejadian: pilih kejadian yang mengirim WhatsApp. Kejadian wajib (OTP, sandi) selalu dikirim.</p><div style="display:grid;gap:2px">' +
       p.events.map(function (ev) { return '<label class="baris" style="padding:10px 0;border-top:1px solid var(--garis);flex-wrap:nowrap"><span style="flex:1"><b>' + e(ev.label) + '</b>' + (ev.wajib ? ' <span class="pill k p-lavender">wajib</span>' : '') + '</span>' + F.saklar('m_' + ev.kode, ev.wajib || m[ev.kode], { data: 'data-m="' + ev.kode + '"', mati: ev.wajib }) + '</label>'; }).join('') +
@@ -195,6 +199,10 @@ var Admin = {
           UI.alert({ jenis: dv.ok && (!k || k.ok) ? 'sukses' : 'galat', judul: dv.ok ? (k && !k.ok ? 'Pesan uji ditolak' : 'Fonnte terhubung') : 'Perangkat tidak terhubung', html: true, teks: '<div style="text-align:left">' + baris.map(e).join('<br>') + (k && k.mentah ? '<details class="kecil" style="margin-top:8px"><summary>Respons Fonnte</summary><code style="word-break:break-all">' + e(k.mentah) + '</code></details>' : '') + '</div>' });
           Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); });
       });
+    });
+    ctx.aksi('kontak', function () {
+      var fm = $('#f-kontak', ctx.el), v = UI.bacaForm(fm);
+      simpan('admin.pengaturanSimpan', { nilai: v }, { form: fm, sukses: 'Kontak pengirim disimpan', teks: 'Ajakan simpan kontak memakai data ini.' }).then(function () { try { localStorage.removeItem('sipandu_kontak_info'); } catch (x) { } Data.hapusSemua(); });
     });
     ctx.aksi('matriks', function () {
       var mtx = {}; $$('[data-m]', ctx.el).forEach(function (x) { mtx[x.dataset.m] = x.checked; });

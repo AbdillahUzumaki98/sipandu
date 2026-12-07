@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.1', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.2', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -274,7 +274,8 @@ CC.SETTING_DEFAULT = {
   BA_JABATAN_PIC: 'PIC SIPANDU',
   BA_TTD_KEPALA: 'TIDAK',
   BLAST_BATCH: '20',
-  BLAST_JEDA: '5'
+  BLAST_JEDA: '5',
+  WA_PENGIRIM: '', WA_NAMA_KONTAK: 'Admin Statistik Kominfo', WA_KATA_BALAS: 'Oke'
 };
 CC.SETTING_PUBLIK = ['NAMA_INSTANSI', 'NAMA_PEMDA', 'KOTA', 'BATAS_DESK', 'APP_URL', 'BA_KOP_1', 'BA_KOP_2', 'BA_KOP_3', 'BA_CATATAN_HUKUM'];
 
@@ -587,7 +588,7 @@ CC.A['auth.boot'] = { peran: R_SEMUA, fn: function (ctx) {
     badge: { usulan: usulanMenunggu, notif: CC.notifUntuk(u).belum },
     app: { nama: CC.APP.nama, panjang: CC.APP.panjang, versi: CC.APP.versi, tahun: CC.APP.tahunData, demo: !!CC.env.demo, setelan: setelan },
     k: {
-      kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, kakFormat: CC.KAK_FORMAT, kakBawaan: CC.KAK_BAWAAN, output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
+      kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, kakFormat: CC.KAK_FORMAT, kakBawaan: CC.KAK_BAWAAN, kontakWA: CC.kontakWA(), output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
       romTahap: CC.ROM_TAHAP, cara: CC.CARA_KEGIATAN, statusData: CC.STATUS_DATA, prioritas: CC.PRIORITAS, klasifikasi: CC.KLASIFIKASI,
       jadwal: CC.JADWAL, peran: Object.keys(CC.PERAN).map(function (k) { return { kode: k, label: CC.PERAN[k].label }; })
     }
@@ -620,6 +621,15 @@ CC.A['auth.otpStatus'] = { publik: true, fn: function (ctx, p) {
   if (!r || r.event !== 'OTP_LOGIN') return { status: 'Tidak ada' };
   return { status: r.status, respon: CC.str(r.respon, 160), percobaan: Number(r.percobaan) || 0 };
 }};
+
+/* Kontak pengirim WhatsApp untuk layar masuk: pengguna menyimpan nomor ini & membalas satu kata,
+   supaya WhatsApp tidak menahan pesan OTP / Berita Acara sebagai spam. Nomor pengirim memang terlihat di setiap pesan, jadi aman dibuka. */
+CC.kontakWA = function () {
+  var nomor = CC.setting('WA_PENGIRIM') || (CC.env.waPengirim ? CC.env.waPengirim() : '');
+  if (!CC.hpValid(nomor)) return { ada: false };
+  return { ada: true, nomor: CC.hp08(nomor), intl: CC.hp62(nomor), nama: CC.setting('WA_NAMA_KONTAK') || 'Admin Statistik Kominfo', kata: CC.setting('WA_KATA_BALAS') || 'Oke' };
+};
+CC.A['auth.kontakWA'] = { publik: true, fn: function () { return CC.kontakWA(); } };
 
 /* ===== Logika_Data.gs ===== */
 /* Logika_Data.gs — Modul B: Pemutakhiran Daftar Data 2027 (konfirmasi tetap, jadwal rilis, kalender) dan Usulan Perubahan. */
@@ -1599,6 +1609,8 @@ CC.A['admin.pengaturanSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ct
     if (k === 'NOTIF_WA_AKTIF' || k === 'BA_TTD_KEPALA') v = v === 'YA' ? 'YA' : 'TIDAK';
     if ((k === 'BLAST_BATCH' || k === 'BLAST_JEDA') && !(Number(v) > 0)) throw CC.galat('VALIDATION', 'Periksa isian.', (function () { var f = {}; f[k] = 'Isi angka lebih dari 0.'; return f; })());
     if (k === 'APP_URL') v = v.replace(/\/+$/, '');
+    if (k === 'WA_PENGIRIM' && v) { if (!CC.hpValid(v)) throw CC.galat('VALIDATION', 'Periksa isian.', { WA_PENGIRIM: 'Nomor WhatsApp tidak valid.' }); v = CC.hp08(v); }
+    if ((k === 'WA_NAMA_KONTAK' || k === 'WA_KATA_BALAS') && !v) v = CC.SETTING_DEFAULT[k];
     CC.setSetting(k, v); n++;
   });
   if (p.matriks) {

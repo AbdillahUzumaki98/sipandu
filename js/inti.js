@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.1';
+var VERSI = '1.0.2';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -207,7 +207,7 @@ document.addEventListener('click', function (ev) {
 /* =============== klien API (turbo2 §4.1) */
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau');
+aksiBaca('auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 var API = {
@@ -262,6 +262,43 @@ var API = {
   }
 };
 var kurasNotif = debounce(function () { API.panggil('notif.kuras', {}, { diam: true }).catch(function () { }); }, 600);
+
+/* =============== ajakan simpan kontak pengirim WhatsApp (agar OTP & PDF BA tidak ditahan sebagai spam) */
+var KontakWA = {
+  KUNCI: 'sipandu_kontak_wa',
+  sudah: function (k) { var x = bacaLokal(KontakWA.KUNCI); return !!(x && k && x.nomor === k.nomor); },
+  tandai: function (k, v) { if (v) simpanLokal(KontakWA.KUNCI, { nomor: k.nomor, t: Date.now() }); else try { localStorage.removeItem(KontakWA.KUNCI); } catch (x) { } },
+  vcf: function (k) {
+    var isi = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:' + k.nama + '\r\nN:' + k.nama + ';;;;\r\nORG:SIPANDU Pemkab Kediri\r\nTEL;TYPE=CELL:+' + k.intl + '\r\nNOTE:Pengirim kode masuk dan Berita Acara SIPANDU\r\nEND:VCARD\r\n';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([isi], { type: 'text/vcard' })); a.download = k.nama.replace(/[^\w\s-]/g, '') + '.vcf';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
+  wa: function (k) { return 'https://wa.me/' + k.intl + '?text=' + encodeURIComponent(k.kata); },
+  /* kartu dua langkah; ringkas = tampilan satu baris setelah ditandai selesai */
+  kartu: function (k) {
+    if (!k || !k.ada) return '';
+    var nomorTampil = k.nomor.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3');
+    if (KontakWA.sudah(k)) return '<div class="kontak-wa ringkas" data-kontak-wa>' + I('checkCircle', 'kecil') + '<span>Nomor <b>' + e(nomorTampil) + '</b> sudah disimpan sebagai <b>' + e(k.nama) + '</b>.</span><button type="button" class="btn hantu k" data-kwa-ulang>Ubah</button></div>';
+    return '<div class="kontak-wa" data-kontak-wa><div class="kwa-h"><b>Agar kode WhatsApp tidak tertahan</b>' + Tip('WhatsApp bisa menahan pesan otomatis dari nomor yang belum Anda simpan. Cukup sekali: simpan nomor pengirim, lalu balas satu kata. Setelah itu kode masuk dan Berita Acara SIPANDU sampai dengan lancar.', 'Mengapa perlu') + '</div>' +
+      '<ol><li><span>Simpan <b>' + e(nomorTampil) + '</b> sebagai <b>' + e(k.nama) + '</b></span><button type="button" class="btn k" data-kwa-simpan>' + I('user') + 'Simpan kontak</button></li>' +
+      '<li><span>Kirim <b>' + e(k.kata) + '</b> ke nomor tersebut</span><a class="btn k utama" data-kwa-kirim href="' + e(KontakWA.wa(k)) + '" target="_blank" rel="noopener">' + I('chat') + 'Balas “' + e(k.kata) + '”</a></li></ol>' +
+      '<label class="baris kecil kwa-cek"><input type="checkbox" data-kwa-selesai> Sudah saya simpan dan balas</label></div>';
+  },
+  pasang: function (wadah, k) {
+    if (!wadah) return;
+    wadah.innerHTML = KontakWA.kartu(k);
+    wadah.onclick = function (ev) {
+      if (ev.target.closest('[data-kwa-simpan]')) { KontakWA.vcf(k); UI.toast('info', 'Kartu kontak diunduh', 'Buka berkasnya lalu pilih Simpan / Tambah ke kontak.'); }
+      if (ev.target.closest('[data-kwa-ulang]')) { KontakWA.tandai(k, false); KontakWA.pasang(wadah, k); }
+    };
+    wadah.onchange = function (ev) { if (ev.target.matches('[data-kwa-selesai]') && ev.target.checked) { KontakWA.tandai(k, true); KontakWA.pasang(wadah, k); UI.toast('sukses', 'Terima kasih', 'Kode WhatsApp berikutnya tidak akan tertahan.'); } };
+  },
+  ambil: function () {                                          // layar masuk: belum ada sesi → aksi publik, disimpan lokal
+    var lama = bacaLokal('sipandu_kontak_info');
+    var baru = API.panggil('auth.kontakWA', {}, { diam: true }).then(function (k) { simpanLokal('sipandu_kontak_info', k); return k; });
+    return lama ? Promise.resolve(lama) : baru;
+  }
+};
 
 /* =============== balon info: Tip(teks) → ikon kecil; teks muncul saat kursor/fokus/sentuh (tanpa memenuhi layar) */
 function Tip(teks, label) { return '<button type="button" class="tip-i" data-tip="' + e(teks) + '" aria-label="' + e(label || 'Info') + '">i</button>'; }
@@ -790,10 +827,12 @@ var Profil = {
     var me = Sesi.me;
     var m = UI.modal({ judul: 'Profil saya', ikon: 'user', isi:
       '<div class="baris" style="margin-bottom:16px"><div class="avatar" style="width:56px;height:56px;font-size:19px">' + e(me.inisial) + '</div><div><b style="font:700 17px var(--f-judul)">' + e(me.nama) + '</b><div class="redup">' + e(me.peranLabel) + (me.nama_opd ? ' · ' + e(me.nama_opd) : '') + '</div><div class="redup kecil">Username: ' + e(me.username) + (me.hp ? ' · WA ' + e(me.hp) : '') + '</div></div></div>' +
+      '<div data-kontak-profil style="margin-bottom:16px"></div>' +
       (me.id === 'darurat' ? '<p class="redup">Akun darurat tidak memiliki sandi di sini. Gunakan fungsi <code>resetAksesDarurat</code> di editor Apps Script.</p>' :
         '<form class="form" id="f-sandi"><h4 style="font-size:15px">' + (me.punyaSandi ? 'Ganti sandi' : 'Buat sandi (opsional)') + '</h4>' + (me.punyaSandi ? F.input('lama', 'Sandi lama', '', { tipe: 'password', auto: 'current-password' }) : '<p class="redup kecil" style="margin:0">Akun Anda masuk dengan OTP WhatsApp. Sandi memudahkan saat WhatsApp tidak tersedia.</p>') +
         F.input('baru', 'Sandi baru', '', { tipe: 'password', auto: 'new-password', bantu: 'Minimal 8 karakter, berisi huruf dan angka.' }) + F.input('ulang', 'Ulangi sandi baru', '', { tipe: 'password', auto: 'new-password' }) + '</form>'),
       kaki: '<button class="btn" data-tutup>Tutup</button>' + (me.id === 'darurat' ? '' : '<button class="btn utama" data-simpan>' + I('save') + 'Simpan sandi</button>') });
+    KontakWA.pasang($('[data-kontak-profil]', m.el), Sesi.boot.k.kontakWA);
     var b = $('[data-simpan]', m.el); if (!b) return;
     b.onclick = function () {
       var f = $('#f-sandi', m.el), d = UI.bacaForm(f);

@@ -38,6 +38,7 @@ var Demo = (function () {
       kv: { get: function (k) { var x = kv[k]; return x && x.t > Date.now() ? x.v : null; }, put: function (k, v, ttl) { kv[k] = { v: v, t: Date.now() + (ttl || 300) * 1000 }; }, remove: function (k) { delete kv[k]; } },
       revAt: function (u) { return rev[u] || 0; }, setRev: function (u) { rev[u] = Date.now() + 1; },
       seq: function (n) { seq[n] = (seq[n] || 0) + 1; return seq[n]; }, darurat: function () { return false; }, antreBaru: function () { nq++; },
+      waPengirim: function () { return '081234567890'; },
       fonnteInfo: function () { return { ada: false, samar: '', device: '', cek: 'Mode demo — WhatsApp tidak dikirim' }; }
     };
   }

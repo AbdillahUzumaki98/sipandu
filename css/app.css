@@ -519,3 +519,15 @@ textarea.tumbuh { resize: vertical; min-height: 76px; overflow: hidden; line-hei
 .pill.lengkap { gap: 6px; } .pill.lengkap i { width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(var(--lime-2) calc(var(--p) * 1%), #E2E0E8 0); }
 @media (max-width: 760px) { .kak-grid { grid-template-columns: minmax(0, 1fr); } .kak-aksi { width: 100%; } .kak-aksi .btn { flex: 1 1 auto; justify-content: center; } }
 @media (max-width: 760px) { .kak-tab { top: 0; } }
+
+/* ===== ajakan simpan kontak pengirim WhatsApp */
+.kontak-wa { border-radius: 14px; padding: 14px 16px; background: linear-gradient(135deg, #F1FBE0, #FAFAF8); border: 1px solid #D3EB8A; display: grid; gap: 10px; margin-bottom: 14px; }
+.kontak-wa .kwa-h { display: flex; align-items: center; font: 700 14px var(--f-judul); }
+.kontak-wa ol { margin: 0; padding: 0; list-style: none; counter-reset: k; display: grid; gap: 8px; }
+.kontak-wa li { counter-increment: k; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
+.kontak-wa li::before { content: counter(k); width: 22px; height: 22px; border-radius: 50%; background: var(--navy); color: var(--lime); display: grid; place-items: center; font: 800 11.5px var(--f-judul); flex: none; }
+.kontak-wa li span { flex: 1 1 180px; min-width: 0; }
+.kontak-wa li .btn { flex: none; }
+.kontak-wa .kwa-cek { color: var(--ink-2); gap: 8px; cursor: pointer; }
+.kontak-wa.ringkas { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 13px; color: #14532D; }
+.kontak-wa.ringkas span { flex: 1; } .kontak-wa.ringkas .i { color: var(--hijau); flex: none; }
