@@ -1,0 +1,254 @@
+/* hal-data.js — Modul B: Pemutakhiran Daftar Data 2027 (konfirmasi tetap massal, jadwal rilis, usulan), Kalender Publikasi, Usulan Perubahan. */
+'use strict';
+
+var JENIS_USUL = { BARU: 'Data baru', UBAH: 'Perubahan', HAPUS: 'Penghapusan' };
+var Usul = {
+  /* Form usulan: BARU (data baru), UBAH (nama/atribut), HAPUS */
+  form: function (jenis, row, kodeOpd) {
+    var k = K(), r = row || {}, th = Sesi.boot.app.tahun;
+    var tetap = function (sekarang, opsi) { return [{ v: '', l: '— tidak berubah' + (sekarang ? ' (' + sekarang + ')' : '') + ' —' }].concat(opsi); };
+    var judul = jenis === 'BARU' ? 'Tambah Usulan Data Baru' : jenis === 'UBAH' ? 'Usulkan Perubahan Data' : 'Usulkan Penghapusan Data';
+    var isi = '<form class="form" id="f-usul">' + (row ? '<div class="banding"><div class="bk"><div class="redup kecil">Data saat ini' + (r.no ? ' · No. ' + e(r.no) : '') + '</div><b>' + e(r.nama) + '</b></div></div>' : '') +
+      (jenis === 'HAPUS' ? '<p class="redup kecil" style="margin:0">Nama data lama tetap tampil dengan status <b>Dihapus</b> sampai PIC memverifikasi.</p>' :
+        F.input('nama_usulan', jenis === 'BARU' ? 'Nama data statistik sektoral' : 'Nama data baru (kosongkan bila tidak berubah)', jenis === 'UBAH' ? '' : '', { wajib: jenis === 'BARU', ph: jenis === 'UBAH' ? r.nama : 'mis. Indeks Kepuasan Masyarakat terhadap Layanan Digital' }) +
+        (jenis === 'UBAH' ? '<div class="grid g2" style="gap:14px">' + F.select('prioritas', 'Prioritas', '', tetap(r.prioritas, k.prioritas)) + F.select('jadwal', 'Jadwal pemutakhiran', '', tetap(r.jadwal, k.jadwal)) +
+          F.input('satuan', 'Satuan data', '', { ph: r.satuan ? 'sekarang: ' + r.satuan : 'mis. persen, indeks, orang' }) + F.select('klasifikasi', 'Klasifikasi data', '', tetap(r.klasifikasi, k.klasifikasi)) + '</div>' +
+          F.area('dasar_hukum', 'Dasar hukum baru (kosongkan bila tidak berubah)', '', { baris: 2, ph: r.dasar_hukum || '' }) :
+          '<div class="grid g2" style="gap:14px">' + F.select('prioritas', 'Prioritas', 'Nonprioritas', k.prioritas) + F.select('jadwal', 'Jadwal pemutakhiran', 'Tahunan', k.jadwal) +
+          F.input('satuan', 'Satuan data', '', { ph: 'mis. persen, indeks, orang' }) + F.select('klasifikasi', 'Klasifikasi data', 'Data Terbuka', k.klasifikasi) + '</div>' + F.area('dasar_hukum', 'Dasar hukum / keterangan', '', { baris: 2 })) +
+        F.rilis(r.rilis || '', { bantu: 'Setiap data aktif wajib memiliki jadwal rilis ' + th + '.' })) +
+      F.area('alasan', 'Penjelasan / alasan ' + (jenis === 'BARU' ? 'usulan' : jenis === 'UBAH' ? 'perubahan' : 'penghapusan'), '', { wajib: true, baris: 3, ph: 'Jelaskan alasan agar PIC dapat memverifikasi' }) + '</form>';
+    var m = UI.modal({ judul: judul, ikon: jenis === 'HAPUS' ? 'trash' : jenis === 'BARU' ? 'plusCircle' : 'pencil', warna: jenis === 'HAPUS' ? 'rose' : 'lavender', isi: isi,
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn ' + (jenis === 'HAPUS' ? 'bahaya' : 'utama') + '" data-kirim>' + I('send') + 'Ajukan usulan</button>' });
+    $('[data-kirim]', m.el).onclick = function () {
+      var fm = $('#f-usul', m.el), v = UI.bacaForm(fm);
+      v.opd = kodeOpd; v.jenis = jenis; if (row) v.id_data = row.id;
+      simpan('usulan.ajukan', v, { form: fm, popup: true, sukses: 'Usulan diajukan', teks: 'Menunggu verifikasi PIC. Status baris ditandai ' + (jenis === 'BARU' ? 'Baru' : jenis === 'UBAH' ? 'Diubah' : 'Dihapus') + '.' }).then(function () { m.tutup(); });
+    };
+  },
+  /* Laci rincian usulan: nama lama tetap ditampilkan, usulan di bawahnya */
+  laci: function (u, row) {
+    var rc = u.rincian || {}, seb = rc.sebelum || {}, atribut = [['prioritas', 'Prioritas'], ['jadwal', 'Jadwal'], ['satuan', 'Satuan'], ['klasifikasi', 'Klasifikasi'], ['dasar_hukum', 'Dasar hukum']];
+    var beda = atribut.filter(function (a) { return rc[a[0]] && (u.jenis === 'BARU' || rc[a[0]] !== (seb[a[0]] || '')); });
+    var isi = '<div style="display:grid;gap:14px"><div class="baris">' + Label.usulan(u.status) + '<span class="pill">' + e(JENIS_USUL[u.jenis]) + '</span><span class="spasi"></span><span class="redup kecil">' + e(u.opd) + '</span></div>' +
+      '<div class="banding">' + (u.jenis !== 'BARU' ? '<div class="bk"><div class="redup kecil">Nama data (lama, tetap ditampilkan)</div><b>' + e(u.nama_lama) + '</b>' +
+        (u.jenis === 'UBAH' ? atribut.filter(function (a) { return seb[a[0]]; }).map(function (a) { return '<div class="kecil" style="margin-top:4px"><span class="redup">' + a[1] + ':</span> ' + e(seb[a[0]]) + '</div>'; }).join('') : '') + '</div><div class="garis-v"></div>' : '') +
+        '<div class="bk baru"><div class="redup kecil">' + (u.jenis === 'HAPUS' ? 'Usulan' : 'Usulan ' + (u.jenis === 'BARU' ? 'data baru' : 'perubahan')) + '</div><b>' + (u.jenis === 'HAPUS' ? 'Hapus data ini dari daftar ' + Sesi.boot.app.tahun : e(u.nama_usulan)) + '</b>' +
+        beda.map(function (a) { return '<div class="kecil" style="margin-top:4px"><span class="redup">' + a[1] + ':</span> <b>' + e(rc[a[0]]) + '</b></div>'; }).join('') +
+        (rc.rilis ? '<div class="kecil" style="margin-top:4px"><span class="redup">Jadwal rilis:</span> <b>' + e(tglPanjang(rc.rilis)) + '</b></div>' : '') + '</div></div>' +
+      '<div><div class="redup kecil">Alasan</div><p style="margin:4px 0 0">' + e(u.alasan || '-') + '</p></div>' +
+      '<div class="baris kecil"><div class="avatar kecil">' + e(String(u.pengaju_nama || '?').slice(0, 2).toUpperCase()) + '</div><div><b>' + e(u.pengaju_nama) + '</b><br><span class="redup">diajukan ' + e(waktuLalu(u.dibuat)) + '</span></div></div>' +
+      (u.status !== 'MENUNGGU' ? '<div class="kartu" style="background:#F7F7F5;box-shadow:none"><div class="redup kecil">' + (u.status === 'DIBATALKAN' ? 'Dibatalkan oleh' : 'Diverifikasi oleh') + '</div><b>' + e(u.verifikator_nama || '-') + '</b> <span class="redup kecil">' + e(waktuLalu(u.diverifikasi)) + '</span>' + (u.catatan_verifikator ? '<p style="margin:6px 0 0">' + e(u.catatan_verifikator) + '</p>' : '') + '</div>' : '') + '</div>';
+    var pic = Sesi.peran('SUPER_ADMIN PIC'), bisaBatal = u.status === 'MENUNGGU' && Sesi.bisaTulis() && (u.milikSaya || pic);
+    var l = UI.laci({ judul: 'Usulan Perubahan', isi: isi, kaki: (u.status === 'MENUNGGU' && pic ? '<button class="btn garis-merah" data-tolak>' + I('xCircle') + 'Tolak</button><button class="btn garis-hijau" data-setuju>' + I('checkCircle') + 'Setujui</button>' : '') +
+      (bisaBatal ? '<button class="btn hantu" data-batal>Batalkan usulan</button>' : '') + '<button class="btn" data-tutup>Tutup</button>' });
+    var b;
+    if ((b = $('[data-setuju]', l.el))) b.onclick = function () { l.tutup(); Usul.putus(u, true); };
+    if ((b = $('[data-tolak]', l.el))) b.onclick = function () { l.tutup(); Usul.putus(u, false); };
+    if ((b = $('[data-batal]', l.el))) b.onclick = function () { l.tutup(); Usul.batal(u); };
+  },
+  putus: function (u, setuju) {
+    var label = u.nama_usulan || u.nama_lama;
+    UI.konfirmasi({ judul: setuju ? 'Setujui usulan?' : 'Tolak usulan?', jenis: setuju ? 'sukses' : 'galat', ikon: setuju ? 'checkCircle' : 'xCircle', html: true,
+      teks: e(JENIS_USUL[u.jenis]) + ': <b>' + e(label) + '</b><br>' + e(u.opd),
+      tambahan: '<div class="field" style="text-align:left;width:100%"><label>' + (setuju ? 'Catatan (opsional)' : 'Alasan penolakan (wajib)') + '</label><textarea class="textarea" rows="2" data-catatan placeholder="' + (setuju ? 'Catatan untuk OPD' : 'Jelaskan agar OPD dapat memperbaiki') + '"></textarea></div>',
+      ya: setuju ? 'Setujui' : 'Tolak', bahaya: !setuju, ambil: function (el) { return { catatan: $('[data-catatan]', el).value.trim() }; } })
+      .then(function (r) {
+        if (!r) return;
+        if (!setuju && !r.catatan) return UI.toast('peringatan', 'Alasan wajib diisi', 'Tulis alasan penolakan agar OPD dapat memperbaiki.');
+        simpan('usulan.verifikasi', { id: u.id, keputusan: setuju ? 'SETUJU' : 'TOLAK', catatan: r.catatan }, { popup: true, sukses: setuju ? 'Usulan disetujui' : 'Usulan ditolak', teks: 'OPD menerima pemberitahuan' + (setuju ? '.' : ' beserta alasannya.') });
+      });
+  },
+  batal: function (u) {
+    UI.konfirmasi({ judul: 'Batalkan usulan?', teks: 'Baris data kembali ke status sebelum usulan.', ya: 'Batalkan usulan', bahaya: true })
+      .then(function (y) { if (y) simpan('usulan.batal', { id: u.id }, { sukses: 'Usulan dibatalkan' }); });
+  }
+};
+
+/* =============== PEMUTAKHIRAN DATA */
+function modalTetap(rows, kode, jenis) {
+  var rilis = jenis === 'rilis';
+  var umum = rows.length === 1 ? rows[0].rilis : '';
+  var m = UI.modal({ judul: rilis ? 'Atur Jadwal Rilis' : 'Konfirmasi Data Tetap', ikon: rilis ? 'calendar' : 'checkCircle', warna: 'mint',
+    isi: '<form class="form" id="f-tetap"><div class="pill p-lavender" style="justify-self:start;height:auto;padding:6px 12px;white-space:normal">' + (rows.length === 1 ? e(rows[0].nama) : rows.length + ' data dipilih') + '</div>' +
+      F.rilis(umum, { bantu: rilis ? 'Status data tidak berubah.' : 'Data dinyatakan tetap ada di daftar ' + Sesi.boot.app.tahun + ' dan wajib memiliki jadwal rilis.' }) +
+      (rilis ? '' : F.area('keterangan', 'Penjelasan OPD (opsional)', rows.length === 1 ? rows[0].keterangan || '' : '', { baris: 2, ph: 'mis. data dipublikasikan di portal Satu Data' })) + '</form>',
+    kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('check') + (rilis ? 'Simpan jadwal' : 'Konfirmasi tetap') + '</button>' });
+  $('[data-ok]', m.el).onclick = function () {
+    var fm = $('#f-tetap', m.el), v = UI.bacaForm(fm);
+    if (!v.rilis) return UI.tandaiGalat(fm, { rilis: 'Pilih tanggal rilis.' });
+    simpan(rilis ? 'data.rilis' : 'data.tetap', { opd: kode, ids: rows.map(function (r) { return r.id; }), rilis: v.rilis, keterangan: v.keterangan }, { form: fm,
+      popup: rows.length > 1, sukses: rilis ? 'Jadwal rilis disimpan' : rows.length > 1 ? rows.length + ' data dikonfirmasi tetap' : 'Data dikonfirmasi tetap',
+      teks: function (r) { return 'Jadwal rilis ' + tglPanjang(v.rilis) + (r && r.dilewati ? ' · ' + r.dilewati + ' data dilewati (sedang diusulkan berubah)' : ''); } })
+      .then(function () { m.tutup(); var st = HST.data; if (st) st.pilih = {}; });
+  };
+}
+function laciDetail(r) {
+  var baris = [['No', r.no], ['Prioritas', r.prioritas], ['Penghasil data', r.penghasil], ['Jadwal pemutakhiran', r.jadwal], ['Satuan', r.satuan], ['Klasifikasi', r.klasifikasi], ['Dasar hukum', r.dasar_hukum],
+    ['Jadwal rilis', r.rilis ? tglPanjang(r.rilis) : '-'], ['Keterangan OPD', r.keterangan], ['Catatan sumber', r.catatan_sumber], ['Sumber', r.sumber === 'USULAN' ? 'Usulan OPD' : 'Impor daftar data'], ['Diperbarui', r.diperbarui ? tglPendek(r.diperbarui) + (r.oleh ? ' oleh ' + r.oleh : '') : '-']];
+  UI.laci({ judul: 'Rincian Data', isi: '<h3 style="font-size:17px;line-height:1.35;margin-bottom:10px">' + e(r.nama) + '</h3><div style="margin-bottom:14px">' + Label.status(r.status, r.verifikasi) + '</div>' +
+    baris.map(function (x) { return '<div style="display:grid;grid-template-columns:150px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--garis)"><span class="redup">' + x[0] + '</span><span>' + e(x[1] || '-') + '</span></div>'; }).join(''),
+    kaki: (r.usulan ? '<button class="btn" data-lihat-usul>' + I('filePen') + 'Lihat usulan</button>' : '') + '<button class="btn" data-tutup>Tutup</button>',
+    saatBuka: function (l) { var b = $('[data-lihat-usul]', l.el); if (b) b.onclick = function () { l.tutup(); Usul.laci(r.usulan, r); }; } });
+}
+
+Router.daftar('data', {
+  judul: 'Pemutakhiran Data', sub: function () { var o = Sesi.opdObj(); return 'Modul B • Daftar Data Sektoral Tahun ' + Sesi.boot.app.tahun + (o && Sesi.me.peran !== 'OPD' ? ' · <b>' + e(o.nama) + '</b>' : ''); },
+  label: 'Pemutakhiran daftar data', opdWajib: true, cari: 'Cari nama data sektoral…', kerangka: 'tabel',
+  muat: function () { return [['data.list', { opd: Sesi.p() }]]; },
+  render: function (ctx, h) {
+    var d = h[0], st = ctx.st, r = d.ringkas, tulis = Sesi.bisaTulis(), q = String(st.cari || '').toLowerCase(), f = st.f || 'SEMUA', PER = 50;
+    st.pilih = st.pilih || {};
+    var cocokF = function (x) { return f === 'SEMUA' || (f === 'TANPA_RILIS' ? (['TETAP', 'BARU', 'DIUBAH'].indexOf(x.status) >= 0 && x.verifikasi !== 'DITOLAK' && !x.rilis) : f === 'MENUNGGU' ? x.verifikasi === 'MENUNGGU' : x.status === f); };
+    var rows = d.rows.filter(function (x) { return cocokF(x) && (!q || (x.nama + ' ' + (x.usulan ? x.usulan.nama_usulan : '') + ' ' + x.no).toLowerCase().indexOf(q) >= 0); });
+    var hal = Math.min(st.hal || 1, Math.max(1, Math.ceil(rows.length / PER))), tampil = rows.slice((hal - 1) * PER, hal * PER);
+    var dipilih = d.rows.filter(function (x) { return st.pilih[x.id]; });
+    var chip = function (k, l, n) { return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f="' + k + '">' + l + (n !== undefined ? ' <span class="n">' + n + '</span>' : '') + '</button>'; };
+    var alat = '<div class="kartu" style="margin-bottom:16px"><div class="baris"><div class="chips" style="flex:1">' + chip('SEMUA', 'Semua', r.total) + chip('BELUM', 'Belum', r.BELUM) + chip('TETAP', 'Tetap', r.TETAP) + chip('BARU', 'Baru', r.BARU) + chip('DIUBAH', 'Diubah', r.DIUBAH) + chip('DIHAPUS', 'Dihapus', r.DIHAPUS) +
+      (r.menunggu ? chip('MENUNGGU', 'Menunggu verifikasi', r.menunggu) : '') + '</div>' + (tulis ? '<button class="btn utama" data-aksi="baru">' + I('plusCircle') + 'Tambah Usulan Data Baru</button>' : '') + '</div>' +
+      '<div class="baris" style="margin-top:14px"><b class="tnum">' + angka(r.terkonfirmasi) + ' dari ' + angka(r.total) + ' data dikonfirmasi</b><div class="bilah lime tebal" style="flex:1;min-width:120px"><i style="width:' + r.persen + '%"></i></div><b class="tnum">' + r.persen + '%</b>' +
+      (r.tanpaRilis ? '<button class="pill p-kuning" style="border:0;cursor:pointer" data-f="TANPA_RILIS">' + I('alert') + r.tanpaRilis + ' data aktif belum berjadwal rilis</button>' : r.aktif ? '<span class="pill p-hijau">' + I('calCheck') + 'Jadwal rilis lengkap</span>' : '') + '</div></div>';
+    var semuaTerpilih = tampil.length && tampil.every(function (x) { return st.pilih[x.id]; });
+    var tabel = '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr>' + (tulis ? '<th style="width:44px"><label class="cek" style="padding:0"><input type="checkbox" data-pilih-semua' + (semuaTerpilih ? ' checked' : '') + ' aria-label="Pilih semua di halaman ini"></label></th>' : '') +
+      '<th style="width:56px">No</th><th>Nama Data</th><th>Prioritas</th><th>Klasifikasi</th><th>Status</th><th>Jadwal Rilis</th><th style="width:60px;text-align:right">Aksi</th></tr></thead><tbody>' +
+      (tampil.length ? tampil.map(function (x) {
+        var u = x.usulan, coret = x.status === 'DIHAPUS';
+        return '<tr class="' + (st.pilih[x.id] ? 'pilih ' : '') + (tulis ? 'ada-cek' : '') + '">' + (tulis ? '<td class="cek-sel"><label class="cek" style="padding:0"><input type="checkbox" data-pilih="' + x.id + '"' + (st.pilih[x.id] ? ' checked' : '') + ' aria-label="Pilih ' + e(x.nama) + '"></label></td>' : '') +
+          '<td class="redup tnum" data-l="No">' + e(x.no) + '</td><td><div class="nama-data">' + (u ? '<span class="titik-usul" data-usul="' + x.id + '" title="Lihat usulan perubahan"></span>' : '') + '<a href="#" data-detail="' + x.id + '" style="text-decoration:none" class="' + (coret ? 'coret' : '') + '">' + e(x.nama) + '</a>' +
+          (u && u.jenis === 'UBAH' && u.nama_usulan !== x.nama ? '<small>' + I('arrowR', 'kecil') + ' Usulan: ' + e(u.nama_usulan) + '</small>' : '<small>' + e(x.penghasil || d.nama_opd) + (x.jadwal ? ' · ' + e(x.jadwal) : '') + '</small>') +
+          (x.catatan_sumber && x.status === 'BELUM' ? '<small style="color:#A16207">' + I('info', 'kecil') + ' ' + e(x.catatan_sumber.slice(0, 120)) + '</small>' : '') + '</div></td>' +
+          '<td data-l="Prioritas">' + Label.prioritas(x.prioritas) + '</td><td data-l="Klasifikasi">' + Label.klasifikasi(x.klasifikasi) + '</td>' +
+          '<td data-l="Status"><span ' + (u ? 'data-usul="' + x.id + '" style="cursor:pointer"' : '') + '>' + Label.status(x.status, x.verifikasi) + '</span></td>' +
+          '<td data-l="Rilis">' + (x.rilis ? '<span class="tgl-chip">' + I('calendar', 'kecil') + blnTahun(x.rilis) + '</span>' : x.status === 'DIHAPUS' ? '<span class="tgl-chip tk">' + I('calendar', 'kecil') + '-</span>' :
+            tulis && x.status !== 'BELUM' ? '<button class="tgl-chip tk" data-rilis-cepat="' + x.id + '" style="cursor:pointer">' + I('plus', 'kecil') + 'Atur</button>' : '<span class="tgl-chip tk">Belum</span>') + '</td>' +
+          '<td class="aksi-sel" style="text-align:right"><button class="btn hantu ikon k" data-menu="' + x.id + '" aria-label="Aksi untuk ' + e(x.nama) + '">' + I('more') + '</button></td></tr>';
+      }).join('') : '<tr><td colspan="8">' + UI.kosong('data', d.rows.length ? 'Tidak ada data yang cocok' : 'Daftar data OPD ini masih kosong', d.rows.length ? 'Ubah filter atau kata pencarian.' : 'Admin dapat mengimpor daftar data di Pengaturan → Migrasi Data, atau tambahkan usulan data baru.') + '</td></tr>') +
+      '</tbody></table><div class="kaki-tabel"><span class="kecil tebal">Ringkasan Status:</span><span class="pill">Tetap: ' + r.TETAP + '</span><span class="pill p-lavender">Baru: ' + r.BARU + '</span><span class="pill p-kuning">Diubah: ' + r.DIUBAH + '</span><span class="pill p-merah">Dihapus: ' + r.DIHAPUS + '</span><span class="pill p-garis">Belum: ' + r.BELUM + '</span><span class="spasi"></span>' +
+      (rows.length > PER ? '<div class="halaman"><button data-hal="' + (hal - 1) + '"' + (hal <= 1 ? ' disabled' : '') + '>' + I('chevL', 'kecil') + '</button><span class="kecil tebal">' + hal + ' / ' + Math.ceil(rows.length / PER) + '</span><button data-hal="' + (hal + 1) + '"' + (hal * PER >= rows.length ? ' disabled' : '') + '>' + I('chevR', 'kecil') + '</button></div>' : '') +
+      '<a href="#/kalender" class="tebal" style="color:#526600;text-decoration:none;display:inline-flex;gap:6px;align-items:center">' + I('calendar') + 'Lihat Kalender Publikasi ' + Sesi.boot.app.tahun + I('arrowR', 'kecil') + '</a></div></div>';
+    var bisaTetap = dipilih.filter(function (x) { return (x.status === 'BELUM' || x.status === 'TETAP') && x.verifikasi !== 'MENUNGGU'; });
+    var bisaRilis = dipilih.filter(function (x) { return ['TETAP', 'BARU', 'DIUBAH'].indexOf(x.status) >= 0 && x.verifikasi !== 'DITOLAK'; });
+    var massal = dipilih.length ? '<div class="massal"><b>' + dipilih.length + ' data dipilih</b><span class="spasi"></span>' +
+      (bisaTetap.length ? '<button class="btn utama k" data-aksi="tetap-massal">' + I('check') + 'Tandai Tetap (' + bisaTetap.length + ')</button>' : '') +
+      (bisaRilis.length ? '<button class="btn k" data-aksi="rilis-massal" style="background:transparent;color:#fff;border-color:#4A4560">' + I('calendar') + 'Atur rilis (' + bisaRilis.length + ')</button>' : '') +
+      '<button class="btn hantu k" data-aksi="batal-pilih" style="color:#C9C3DD">Batal</button></div>' : '';
+    var cari = function (id) { return d.rows.filter(function (x) { return x.id === id; })[0]; };
+    ctx.on('click', '[data-f]', function (ev, b) { st.f = st.f === b.dataset.f && b.dataset.f !== 'SEMUA' ? 'SEMUA' : b.dataset.f; st.hal = 1; Router.segarkanDiam(); });
+    ctx.on('click', '[data-hal]', function (ev, b) { st.hal = +b.dataset.hal; Router.tampilkan({ diam: true }); });
+    ctx.on('change', '[data-pilih]', function (ev, x) { if (x.checked) st.pilih[x.dataset.pilih] = 1; else delete st.pilih[x.dataset.pilih]; Router.segarkanDiam(); });
+    ctx.on('change', '[data-pilih-semua]', function (ev, x) { tampil.forEach(function (r2) { if (x.checked) st.pilih[r2.id] = 1; else delete st.pilih[r2.id]; }); Router.segarkanDiam(); });
+    ctx.aksi('batal-pilih', function () { st.pilih = {}; Router.segarkanDiam(); });
+    ctx.aksi('tetap-massal', function () { modalTetap(bisaTetap, d.opd); });
+    ctx.aksi('rilis-massal', function () { modalTetap(bisaRilis, d.opd, 'rilis'); });
+    ctx.aksi('baru', function () { Usul.form('BARU', null, d.opd); });
+    ctx.on('click', '[data-usul]', function (ev, b) { var x = cari(b.dataset.usul); if (x.usulan) Usul.laci(x.usulan, x); });
+    ctx.on('click', '[data-detail]', function (ev, b) { ev.preventDefault(); laciDetail(cari(b.dataset.detail)); });
+    ctx.on('click', '[data-rilis-cepat]', function (ev, b) { modalTetap([cari(b.dataset.rilisCepat)], d.opd, 'rilis'); });
+    ctx.on('click', '[data-menu]', function (ev, b) {
+      var x = cari(b.dataset.menu), menunggu = x.verifikasi === 'MENUNGGU', aktif = ['TETAP', 'BARU', 'DIUBAH'].indexOf(x.status) >= 0 && x.verifikasi !== 'DITOLAK';
+      var bisaUbah = tulis && !menunggu && (x.status === 'BELUM' || x.status === 'TETAP' || (x.status === 'DIUBAH' && x.verifikasi === 'DISETUJUI'));
+      UI.menu(b, [
+        tulis && (x.status === 'BELUM' || x.status === 'TETAP') && !menunggu ? { label: x.status === 'TETAP' ? 'Ubah konfirmasi & jadwal rilis' : 'Konfirmasi tetap & jadwal rilis', ikon: 'checkCircle', aksi: function () { modalTetap([x], d.opd); } } : null,
+        tulis && aktif && x.status !== 'TETAP' && !menunggu ? { label: 'Ubah jadwal rilis', ikon: 'calendar', aksi: function () { modalTetap([x], d.opd, 'rilis'); } } : null,
+        bisaUbah ? { label: 'Usulkan perubahan', ikon: 'pencil', aksi: function () { Usul.form('UBAH', x, d.opd); } } : null,
+        bisaUbah ? { label: 'Usulkan penghapusan', ikon: 'trash', aksi: function () { Usul.form('HAPUS', x, d.opd); } } : null,
+        x.usulan ? { label: 'Lihat usulan', ikon: 'filePen', aksi: function () { Usul.laci(x.usulan, x); } } : null,
+        tulis && x.status === 'TETAP' ? { label: 'Batalkan konfirmasi', ikon: 'refresh', aksi: function () { simpan('data.reset', { opd: d.opd, ids: [x.id] }, { sukses: 'Konfirmasi dibatalkan', teks: 'Status kembali menjadi Belum.' }); } } : null,
+        { garis: true }, { label: 'Rincian data', ikon: 'info', aksi: function () { laciDetail(x); } }
+      ]);
+    });
+    return alat + tabel + massal;
+  }
+});
+
+/* =============== KALENDER PUBLIKASI */
+var ULANG = { Bulanan: 1, Triwulanan: 3, Semesteran: 6 };
+Router.daftar('kalender', {
+  judul: function () { return 'Kalender Publikasi ' + Sesi.boot.app.tahun; }, sub: function () { var o = Sesi.opdObj(); return 'Jadwal rilis data sektoral · ' + (Sesi.opd === 'SEMUA' && Sesi.me.peran !== 'OPD' ? 'Semua OPD' : e(o ? o.nama : '')); },
+  cari: 'Cari data atau OPD…', kerangka: 'daftar',
+  muat: function () { return [['data.kalender', { opd: Sesi.p() }]]; },
+  render: function (ctx, h) {
+    var d = h[0], st = ctx.st, th = d.tahun, q = String(st.cari || '').toLowerCase();
+    var items = [];
+    d.item.forEach(function (it) {
+      if (q && (it.nama + ' ' + it.opd).toLowerCase().indexOf(q) < 0) return;
+      items.push(Object.assign({ asli: true }, it));
+      var n = ULANG[it.jadwal]; if (!st.ulang || !n) return;
+      var t = keTgl(it.rilis), hr = t.getDate();
+      for (var m = t.getMonth() + n; m < 12; m += n) { var max = new Date(th, m + 1, 0).getDate(); items.push(Object.assign({}, it, { rilis: th + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + Math.min(hr, max)).slice(-2), asli: false })); }
+    });
+    var perBln = BLN.map(function () { return 0; }); items.forEach(function (it) { perBln[keTgl(it.rilis).getMonth()]++; });
+    var bln = st.bln !== undefined ? st.bln : (function () { var now = new Date(); if (now.getFullYear() === th) return now.getMonth(); for (var i = 0; i < 12; i++) if (perBln[i]) return i; return 0; })();
+    var maks = Math.max(1, Math.max.apply(null, perBln));
+    var ubin = '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">' + BULAN.map(function (b, i) {
+      var a = perBln[i] / maks, warna = perBln[i] ? 'rgba(214,247,107,' + (0.25 + a * 0.75).toFixed(2) + ')' : '#fff';
+      return '<button class="kartu" data-bln="' + i + '" style="border:2px solid ' + (i === bln ? '#1E1B2E' : 'transparent') + ';background:' + warna + ';text-align:left;padding:14px;cursor:pointer"><div class="kecil tebal">' + b + '</div><div style="font:800 24px var(--f-judul)">' + perBln[i] + '</div><div class="redup kecil">rilis data</div></button>';
+    }).join('') + '</div>';
+    var diBulan = items.filter(function (it) { return keTgl(it.rilis).getMonth() === bln; }).sort(function (a, b) { return a.rilis < b.rilis ? -1 : 1; });
+    var tanda = {}; diBulan.forEach(function (it) { tanda[it.rilis] = (tanda[it.rilis] || 0) + 1; });
+    var grup = {}; diBulan.forEach(function (it) { (grup[it.rilis] = grup[it.rilis] || []).push(it); });
+    var daftar = Object.keys(grup).length ? Object.keys(grup).map(function (t) {
+      var dt = keTgl(t);
+      return '<div style="display:grid;grid-template-columns:64px 1fr;gap:14px;padding:12px 0;border-top:1px solid var(--garis)" id="tgl-' + t + '"><div class="chip-ikon peach" style="width:56px;height:56px;flex-direction:column;line-height:1;font:800 20px var(--f-judul)">' + dt.getDate() + '<small style="font:600 11px var(--f-isi)">' + HARI[dt.getDay()].slice(0, 3) + '</small></div><div style="display:grid;gap:8px">' +
+        grup[t].map(function (it) { return '<div class="baris" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>' + e(it.nama) + '</b><div class="redup kecil">' + e(it.opd) + ' · ' + e(it.jadwal || '-') + (it.asli ? '' : ' · pengulangan berkala') + '</div></div>' + Label.status(it.status) + '</div>'; }).join('') + '</div></div>';
+    }).join('') : UI.kosong('data', 'Tidak ada rilis di bulan ini', 'Pilih bulan lain atau aktifkan pengulangan berkala.');
+    var kiri = '<div class="kartu"><div class="kartu-h"><h3>' + BULAN[bln] + ' ' + th + '</h3><span class="kanan redup kecil">' + diBulan.length + ' rilis</span></div>' + kalenderMini(th, bln, tanda) +
+      '<div class="baris" style="margin-top:14px;border-top:1px solid var(--garis);padding-top:12px">' + F.saklar('ulang', !!st.ulang, { data: 'data-ulang' }) + '<span class="kecil"><b>Tampilkan pengulangan berkala</b><br><span class="redup">Bulanan, triwulanan, dan semesteran</span></span></div></div>';
+    ctx.on('click', '[data-bln]', function (ev, b) { st.bln = +b.dataset.bln; Router.segarkanDiam(); });
+    ctx.on('change', '[data-ulang]', function (ev, x) { st.ulang = x.checked; Router.segarkanDiam(); });
+    ctx.on('click', '.kal [data-tgl]', function (ev, x) { var el = document.getElementById('tgl-' + x.dataset.tgl); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    ctx.aksi('excel', function () {
+      Ekspor.excel('Kalender Publikasi ' + th, [{ nama: 'Kalender ' + th, kolom: ['Tanggal Rilis', 'Bulan', 'Nama Data', 'OPD', 'Jadwal Pemutakhiran', 'Status', 'Jenis'],
+        baris: items.slice().sort(function (a, b) { return a.rilis < b.rilis ? -1 : 1; }).map(function (it) { return [it.rilis, BULAN[keTgl(it.rilis).getMonth()], it.nama, it.opd, it.jadwal, it.status, it.asli ? 'Rilis utama' : 'Pengulangan'] }) }]);
+    });
+    ctx.aksi('cetak', function () {
+      Ekspor.pratinjau(Ekspor.tabelHtml('Kalender Publikasi Data Sektoral ' + th, ['Tanggal', 'Nama Data', 'OPD', 'Jadwal', 'Status'],
+        items.slice().sort(function (a, b) { return a.rilis < b.rilis ? -1 : 1; }).map(function (it) { return [tglPendek(it.rilis), it.nama, it.opd, it.jadwal, it.status]; }), Sesi.opd === 'SEMUA' ? 'Semua OPD' : (Sesi.opdObj() || {}).nama), 'Kalender Publikasi');
+    });
+    return (d.tanpaRilis ? '<div class="kartu baris" style="margin-bottom:16px;background:#FEF9C3;box-shadow:none"><span style="color:#A16207">' + I('alert') + '</span><b style="flex:1">' + d.tanpaRilis + ' data aktif belum memiliki jadwal rilis.</b><a class="btn k" href="#/data" onclick="(HST.data=HST.data||{}).f=\'TANPA_RILIS\'">Lengkapi ' + I('arrowR', 'kecil') + '</a></div>' : '') +
+      '<div class="baris" style="margin-bottom:14px"><span class="redup">' + d.item.length + ' data aktif berjadwal' + (st.ulang ? ' · ' + items.length + ' jadwal termasuk pengulangan' : '') + '</span><span class="spasi"></span><button class="btn k" data-aksi="cetak">' + I('printer') + 'Cetak / PDF</button><button class="btn k" data-aksi="excel">' + I('sheet') + 'Unduh Excel</button></div>' +
+      ubin + '<div class="dash" style="margin-top:20px;grid-template-columns:360px minmax(0,1fr)">' + kiri + '<div class="kartu"><div class="kartu-h"><h3>Daftar Rilis ' + BULAN[bln] + '</h3></div>' + daftar + '</div></div>';
+  }
+});
+
+/* =============== USULAN PERUBAHAN */
+Router.daftar('usulan', {
+  judul: 'Usulan Perubahan', sub: function () { return Sesi.opd === 'SEMUA' && Sesi.me.peran !== 'OPD' ? 'Semua OPD' : e((Sesi.opdObj() || {}).nama || ''); },
+  cari: 'Cari nama data atau pengaju…', kerangka: 'daftar',
+  muat: function () { return [['usulan.list', { opd: Sesi.p() }]]; },
+  render: function (ctx, h) {
+    var d = h[0], st = ctx.st, q = String(st.cari || '').toLowerCase(), status = st.status || 'SEMUA', pic = Sesi.peran('SUPER_ADMIN PIC'), tab = st.tab || 'SEMUA';
+    var diampu = Sesi.me.opd_diampu || [];
+    var rows = d.rows.filter(function (u) {
+      return (status === 'SEMUA' || u.status === status) && (!q || (u.nama_usulan + ' ' + u.nama_lama + ' ' + u.pengaju_nama + ' ' + u.opd).toLowerCase().indexOf(q) >= 0) &&
+        (tab === 'SEMUA' || (Sesi.me.peran === 'PIC' ? diampu.indexOf(u.kode_opd) >= 0 : u.milikSaya));
+    });
+    var r = d.ringkas;
+    var alat = '<div class="kartu" style="margin-bottom:18px"><div class="baris">' + (Sesi.me.peran !== 'OPD' ? '<div class="segmen"><button class="' + (tab === 'SEMUA' ? 'aktif' : '') + '" data-tab="SEMUA">Semua OPD</button><button class="' + (tab === 'SAYA' ? 'aktif' : '') + '" data-tab="SAYA">' + (Sesi.me.peran === 'PIC' ? 'OPD Saya' : 'Ajuan Saya') + '</button></div>' : '<div class="segmen"><button class="' + (tab === 'SEMUA' ? 'aktif' : '') + '" data-tab="SEMUA">Semua Usulan OPD</button><button class="' + (tab === 'SAYA' ? 'aktif' : '') + '" data-tab="SAYA">Ajuan Saya</button></div>') +
+      '<span class="spasi"></span><span class="kecil tebal">Status:</span><select class="select" style="width:180px" data-status>' + [['SEMUA', 'Semua Status'], ['MENUNGGU', 'Menunggu (' + r.MENUNGGU + ')'], ['DISETUJUI', 'Disetujui (' + r.DISETUJUI + ')'], ['DITOLAK', 'Ditolak (' + r.DITOLAK + ')'], ['DIBATALKAN', 'Dibatalkan']]
+        .map(function (x) { return '<option value="' + x[0] + '"' + (status === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
+      (Sesi.bisaTulis() ? '<button class="btn utama" data-aksi="ajukan">' + I('plus') + 'Ajukan Perubahan</button>' : '') + '</div></div>';
+    var kartu = rows.length ? '<div class="grid g3">' + rows.map(function (u) {
+      var rc = u.rincian || {}, deskripsi = u.jenis === 'HAPUS' ? 'Usulan penghapusan: ' + u.alasan : u.jenis === 'BARU' ? 'Data baru · ' + (rc.jadwal || '') + (rc.rilis ? ' · rilis ' + tglPendek(rc.rilis) : '') + '. ' + u.alasan :
+        (u.nama_usulan && u.nama_usulan !== u.nama_lama ? 'Dari "' + u.nama_lama + '". ' : '') + u.alasan;
+      var aksi = u.status === 'MENUNGGU' && pic ? '<div class="grid g2" style="gap:10px;width:100%"><button class="btn garis-hijau k" data-setuju="' + u.id + '">' + I('checkCircle') + 'Setujui</button><button class="btn garis-merah k" data-tolak="' + u.id + '">' + I('xCircle') + 'Tolak</button></div>' : '';
+      var kanan = u.status === 'DISETUJUI' ? '<span class="kecil" style="color:#16A34A;margin-left:auto">Terverifikasi PIC</span>' : u.status === 'DITOLAK' ? '<span class="kecil" style="color:#991B1B;margin-left:auto" title="' + e(u.catatan_verifikator) + '">Ditolak: lihat alasan</span>' :
+        u.status === 'MENUNGGU' && u.milikSaya && !pic ? '<button class="btn hantu k" style="margin-left:auto" data-batal="' + u.id + '">Batalkan</button>' : '';
+      return '<div class="kartu kartu-usul klik" data-buka="' + u.id + '"><div class="baris">' + Label.usulan(u.status) + '<span class="pill k">' + e(JENIS_USUL[u.jenis]) + '</span><span class="spasi"></span><span class="redup kecil" style="text-align:right">' + e(u.opd) + '</span></div>' +
+        '<h4>' + e(u.nama_usulan || u.nama_lama) + '</h4><p>' + e(deskripsi.slice(0, 180)) + '</p>' +
+        '<div class="kaki"><div class="avatar kecil" style="background:var(--' + PASTEL[(u.pengaju_nama || '').length % 4] + ')">' + e(String(u.pengaju_nama || '?').split(/\s+/).map(function (s) { return s.charAt(0); }).join('').slice(0, 2).toUpperCase()) + '</div><div><b class="kecil">' + e(u.pengaju_nama) + '</b><div class="redup kecil">' + e(tglPendek(u.dibuat)) + '</div></div>' + kanan + aksi + '</div></div>';
+    }).join('') + '</div>' : '<div class="kartu">' + UI.kosong('data', 'Belum ada usulan', status === 'MENUNGGU' ? 'Tidak ada usulan yang menunggu verifikasi.' : 'Usulan data baru, perubahan, dan penghapusan dari OPD tampil di sini.') + '</div>';
+    var cari = function (id) { return d.rows.filter(function (u) { return u.id === id; })[0]; };
+    ctx.on('click', '[data-tab]', function (ev, b) { st.tab = b.dataset.tab; Router.segarkanDiam(); });
+    ctx.on('change', '[data-status]', function (ev, x) { st.status = x.value; Router.segarkanDiam(); });
+    ctx.on('click', '[data-setuju]', function (ev, b) { ev.stopPropagation(); Usul.putus(cari(b.dataset.setuju), true); });
+    ctx.on('click', '[data-tolak]', function (ev, b) { ev.stopPropagation(); Usul.putus(cari(b.dataset.tolak), false); });
+    ctx.on('click', '[data-batal]', function (ev, b) { ev.stopPropagation(); Usul.batal(cari(b.dataset.batal)); });
+    ctx.on('click', '[data-buka]', function (ev, b) { if (ev.target.closest('button')) return; Usul.laci(cari(b.dataset.buka)); });
+    ctx.aksi('ajukan', function (ev, b) {
+      UI.menu(b, [{ label: 'Usulan data baru', ikon: 'plusCircle', aksi: function () { butuhOpd(function (k) { Usul.form('BARU', null, k); }); } },
+        { label: 'Ubah / hapus data yang ada', ikon: 'database', aksi: function () { Router.ke('#/data'); UI.toast('info', 'Pilih baris data', 'Gunakan tombol ⋮ pada baris lalu pilih Usulkan perubahan / penghapusan.'); } }]);
+    });
+    return alat + kartu;
+  }
+});

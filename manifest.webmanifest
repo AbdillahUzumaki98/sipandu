@@ -1,0 +1,23 @@
+{
+  "name": "SIPANDU — Sistem Pendampingan dan Pemutakhiran Data",
+  "short_name": "SIPANDU",
+  "description": "Desk KAK, pemutakhiran daftar data sektoral 2027, dan pendampingan Romantik Pemkab Kediri.",
+  "id": "./",
+  "start_url": "./#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F7F5",
+  "theme_color": "#1E1B2E",
+  "lang": "id",
+  "categories": ["productivity", "government"],
+  "icons": [
+    { "src": "./img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pemutakhiran Data", "url": "./#/data", "icons": [{ "src": "./img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Desk KAK", "url": "./#/kak", "icons": [{ "src": "./img/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
