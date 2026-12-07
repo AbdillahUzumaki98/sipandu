@@ -11,11 +11,11 @@ function modalAkun(u) {
   var k = K(), opd = Sesi.boot.opd;
   var isi = '<form class="form" id="f-akun"><div class="grid g2" style="gap:14px">' + F.input('username', 'Username', u.username || '', { wajib: true, ph: 'mis. diskominfo.rina', auto: 'off' }) + F.input('nama', 'Nama lengkap', u.nama || '', { wajib: true }) +
     F.input('jabatan', 'Jabatan', u.jabatan || '') + F.input('email', 'Email (opsional)', u.email || '', { tipe: 'email' }) +
-    F.input('no_hp', 'Nomor WhatsApp', u.no_hp || '', { tipe: 'tel', ph: '08…', bantu: 'Dipakai untuk OTP login & notifikasi.' }) + F.select('peran', 'Peran', u.peran, k.peran.map(function (p) { return { v: p.kode, l: p.label }; })) + '</div>' +
+    F.input('no_hp', 'Nomor WhatsApp', u.no_hp || '', { tipe: 'tel', ph: '08…', tip: 'Dipakai untuk OTP login & notifikasi.' }) + F.select('peran', 'Peran', u.peran, k.peran.map(function (p) { return { v: p.kode, l: p.label }; })) + '</div>' +
     '<div data-blok="OPD">' + F.select('kode_opd', 'OPD', u.kode_opd || '', [{ v: '', l: '— pilih OPD —' }].concat(opd.map(function (o) { return { v: o.kode, l: o.nama }; }))) + '</div>' +
     '<div data-blok="PIC" class="field"><div class="lbl">OPD yang didampingi <span class="redup kecil">(kosong = semua OPD; PIC tetap bisa membuka OPD mana pun)</span></div><div style="max-height:200px;overflow:auto;border:1px solid var(--garis);border-radius:10px;padding:6px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">' +
     opd.map(function (o) { return '<label class="cek kecil"><input type="checkbox" name="opd_diampu" data-grup="1" value="' + o.kode + '"' + ((u.opd_diampu || []).indexOf(o.kode) >= 0 ? ' checked' : '') + '><span>' + e(o.singkatan) + '</span></label>'; }).join('') + '</div></div>' +
-    '<div class="grid g2" style="gap:14px;align-items:end">' + F.input('password', u.id ? 'Sandi baru (opsional)' : 'Sandi (opsional)', '', { tipe: 'password', auto: 'new-password', bantu: 'Kosongkan bila pengguna masuk dengan OTP WhatsApp.' }) +
+    '<div class="grid g2" style="gap:14px;align-items:end">' + F.input('password', u.id ? 'Sandi baru (opsional)' : 'Sandi (opsional)', '', { tipe: 'password', auto: 'new-password', tip: 'Kosongkan bila pengguna masuk dengan OTP WhatsApp.' }) +
     '<label class="baris" style="padding-bottom:22px">' + F.saklar('aktif', u.aktif !== false) + '<b>Akun aktif</b></label></div></form>';
   var m = UI.modal({ judul: u.id ? 'Ubah Akun' : 'Tambah Akun', ikon: u.id ? 'user' : 'userPlus', isi: isi, lebar: true,
     kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('save') + 'Simpan akun</button>' });
@@ -119,10 +119,10 @@ var Admin = {
     var isi = '<div class="dash"><form class="kartu form" id="f-tpl"><div class="kartu-h" style="margin:0"><h3>Identitas & Template Berita Acara</h3><button type="button" class="kanan btn utama k" data-aksi="simpan">' + I('save') + 'Simpan</button></div>' +
       '<div class="grid g2" style="gap:14px">' + F.input('NAMA_INSTANSI', 'Nama instansi penyelenggara', s.NAMA_INSTANSI) + F.input('NAMA_PEMDA', 'Nama pemerintah daerah', s.NAMA_PEMDA) +
       F.input('KOTA', 'Kota (tempat tanda tangan)', s.KOTA) + F.input('BATAS_DESK', 'Batas akhir desk', s.BATAS_DESK, { tipe: 'date' }) + '</div>' +
-      F.input('APP_URL', 'Alamat aplikasi (GitHub Pages)', s.APP_URL, { ph: 'https://username.github.io/sipandu', bantu: 'Dipakai untuk tautan di WhatsApp dan QR verifikasi PDF.' }) +
+      F.input('APP_URL', 'Alamat aplikasi (GitHub Pages)', s.APP_URL, { ph: 'https://username.github.io/sipandu', tip: 'Dipakai untuk tautan di WhatsApp dan QR verifikasi PDF.' }) +
       '<h4 style="font-size:15px;margin-top:6px">Kop surat</h4>' + F.input('BA_KOP_1', 'Baris 1', s.BA_KOP_1) + F.input('BA_KOP_2', 'Baris 2', s.BA_KOP_2) + F.input('BA_KOP_3', 'Baris 3 (alamat)', s.BA_KOP_3) +
       '<h4 style="font-size:15px;margin-top:6px">Isi</h4>' + F.area('BA_JUDUL', 'Judul', s.BA_JUDUL, { baris: 2 }) + F.input('BA_TEMPAT', 'Tempat desk', s.BA_TEMPAT) +
-      F.area('BA_PEMBUKA', 'Paragraf pembuka', s.BA_PEMBUKA, { baris: 4, bantu: 'Variabel: {hari} {tanggal} {tempat} {opd}' }) + F.area('BA_PENUTUP', 'Pernyataan penutup', s.BA_PENUTUP, { baris: 2 }) +
+      F.area('BA_PEMBUKA', 'Paragraf pembuka', s.BA_PEMBUKA, { baris: 4, tip: 'Variabel: {hari} {tanggal} {tempat} {opd}' }) + F.area('BA_PENUTUP', 'Pernyataan penutup', s.BA_PENUTUP, { baris: 2 }) +
       F.area('BA_CATATAN_HUKUM', 'Catatan indikasi kebijakan', s.BA_CATATAN_HUKUM, { baris: 2 }) + '<div class="grid g2" style="gap:14px;align-items:end">' + F.input('BA_JABATAN_PIC', 'Label jabatan PIC', s.BA_JABATAN_PIC) +
       '<label class="baris" style="padding-bottom:10px">' + F.saklar('BA_TTD_KEPALA', s.BA_TTD_KEPALA === 'YA') + '<span><b>Tambahkan kolom Kepala OPD</b><br><span class="redup kecil">"Mengetahui" di bawah tanda tangan</span></span></label></div></form>' +
       '<div class="kolom kolom-kanan"><div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('eye') + '</div><h3>Pratinjau</h3></div><p class="redup kecil" style="margin-top:0">Lihat hasil template dengan contoh data sebelum menyimpan.</p><button class="btn blok" data-aksi="contoh">' + I('printer') + 'Pratinjau contoh BA</button></div></div></div>';
@@ -144,7 +144,7 @@ var Admin = {
   fonnte: function (ctx, h, st) {
     var p = h[0], f = p.fonnte, blast = h[1].rows, s = p.setting, m = p.matriks;
     var kiri = '<div class="kolom"><div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('chat') + '</div><div><h3>Integrasi Fonnte</h3><div class="sub">WhatsApp Gateway API · token disimpan di Script Properties</div></div><span class="kanan pill ' + (f.ada ? 'p-hijau' : 'p-kuning') + '">' + (f.ada ? 'Terhubung' : 'Belum diatur') + '</span></div>' +
-      '<form class="form" id="f-token">' + F.input('token', 'Token API Fonnte', '', { tipe: 'password', auto: 'off', ph: f.ada ? f.samar + ' (biarkan kosong bila tidak berubah)' : 'Tempel token dari md.fonnte.com → Device → Token', bantu: 'Token tidak pernah ditampilkan utuh atau dikirim ke peramban.' }) + '</form>' +
+      '<form class="form" id="f-token">' + F.input('token', 'Token API Fonnte', '', { tipe: 'password', auto: 'off', ph: f.ada ? f.samar + ' (biarkan kosong bila tidak berubah)' : 'Tempel token dari md.fonnte.com → Device → Token', tip: 'Token tidak pernah ditampilkan utuh atau dikirim ke peramban.' }) + '</form>' +
       (f.device ? '<div class="baris kecil" style="margin:10px 0"><i style="width:8px;height:8px;border-radius:50%;background:#16A34A"></i>Device aktif: ' + e(f.device) + '</div>' : '') + (f.cek ? '<div class="redup kecil">Cek terakhir: ' + e(f.cek) + '</div>' : '') +
       '<div class="baris" style="margin-top:14px"><button class="btn utama" data-aksi="token">' + I('save') + 'Simpan token</button><button class="btn" data-aksi="tes"' + (f.ada ? '' : ' disabled') + '>' + I('activity') + 'Test Koneksi</button>' +
       (f.ada ? '<button class="btn hantu" data-aksi="hapus-token" style="color:#991B1B">' + I('trash') + 'Hapus</button>' : '') + '</div></div>' +
@@ -154,7 +154,7 @@ var Admin = {
       '</div><div class="grid g2" style="gap:14px;margin-top:12px">' + F.input('BLAST_BATCH', 'Ukuran batch blast per menit', s.BLAST_BATCH, { tipe: 'number', min: 1, maks: 50 }) + F.input('BLAST_JEDA', 'Jeda antar pesan (detik)', s.BLAST_JEDA, { tipe: 'number', min: 2, maks: 30 }) + '</div>' +
       '<div class="baris" style="margin-top:14px"><span class="spasi"></span><button class="btn utama" data-aksi="matriks">' + I('save') + 'Simpan pengaturan notifikasi</button></div></div></div>';
     var kanan = '<div class="kolom kolom-kanan"><div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('megaphone') + '</div><div><h3>Blast WhatsApp</h3><div class="sub">Dikirim ber-batch lewat antrean · opt-out dihormati</div></div></div>' +
-      '<form class="form" id="f-blast">' + F.input('judul', 'Judul (untuk riwayat)', '', { ph: 'mis. Pengingat batas desk' }) + F.area('pesan', 'Isi pesan', '', { baris: 4, ph: 'Yth. {nama} ({opd}), mohon lengkapi konfirmasi daftar data 2027 sebelum …', bantu: 'Variabel: {nama} {opd} {instansi} {link}' }) +
+      '<form class="form" id="f-blast">' + F.input('judul', 'Judul (untuk riwayat)', '', { ph: 'mis. Pengingat batas desk' }) + F.area('pesan', 'Isi pesan', '', { baris: 4, ph: 'Yth. {nama} ({opd}), mohon lengkapi konfirmasi daftar data 2027 sebelum …', tip: 'Variabel: {nama} {opd} {instansi} {link}' }) +
       '<div class="field"><label>Sasaran</label><select class="select" name="sasaran" data-sasaran><option value="SEMUA">Semua akun aktif</option><option value="PERAN:OPD">Semua Pengelola Data OPD</option><option value="PERAN:PIC">Semua PIC / Petugas</option><option value="BA_BELUM">OPD yang BA-nya belum final</option><option value="DATA_BELUM">OPD yang masih punya data belum dikonfirmasi</option></select><div class="bantu" data-jml>Menghitung penerima…</div></div></form>' +
       '<button class="btn utama blok" data-aksi="blast" style="margin-top:12px">' + I('send') + 'Kirim blast</button></div>' +
       '<div class="kartu"><div class="kartu-h"><h3>Antrean & Riwayat</h3><button class="kanan btn k" data-aksi="proses">' + I('refresh') + 'Proses sekarang</button></div><div data-antrean class="redup kecil">Memuat status antrean…</div>' +
@@ -181,11 +181,18 @@ var Admin = {
     ctx.aksi('token', function () { var v = UI.bacaForm($('#f-token', ctx.el)); if (!v.token) return UI.toast('peringatan', 'Isi token terlebih dahulu'); simpanToken(v.token, 'Token Fonnte disimpan'); });
     ctx.aksi('hapus-token', function () { UI.konfirmasi({ judul: 'Hapus token Fonnte?', teks: 'Notifikasi WhatsApp & OTP berhenti sampai token diisi lagi.', ya: 'Hapus', bahaya: true }).then(function (y) { if (y) simpanToken('__HAPUS__', 'Token dihapus'); }); });
     ctx.aksi('tes', function () {
-      UI.konfirmasi({ judul: 'Test koneksi Fonnte', jenis: 'info', ikon: 'activity', teks: 'Memeriksa status device di Fonnte.', tambahan: '<label class="baris" style="text-align:left;width:100%">' + F.saklar('k', true, { data: 'data-kirim' }) + '<span class="kecil">Kirim juga pesan uji ke nomor WA saya</span></label>', ya: 'Test',
-        ambil: function (el) { return { kirim: $('[data-kirim]', el).checked }; } }).then(function (r) {
+      UI.konfirmasi({ judul: 'Test koneksi Fonnte', jenis: 'info', ikon: 'activity', teks: 'Memeriksa status perangkat dan mengirim pesan uji.',
+        tambahan: '<div class="form" style="text-align:left;width:100%"><label class="baris">' + F.saklar('k', true, { data: 'data-kirim' }) + '<span class="kecil">Kirim pesan uji</span></label>' +
+          F.input('tujuan', 'Nomor WhatsApp tujuan', '', { ph: 'Kosongkan = nomor akun saya', tipe: 'tel' }) +
+          '<p class="kecil redup" style="margin:0">Gunakan nomor yang <b>berbeda</b> dari nomor perangkat Fonnte.</p></div>', ya: 'Test',
+        ambil: function (el) { return { kirim: $('[data-kirim]', el).checked, tujuan: ($('[name=tujuan]', el) || {}).value || '' }; } }).then(function (r) {
         if (!r) return; var ov = UI.memuat('Menghubungi Fonnte…');
-        T('admin.fonnteTes', { kirim: r.kirim }).then(function (x) { ov.selesai(); var dv = x.device;
-          UI.alert({ jenis: dv.ok ? 'sukses' : 'galat', judul: dv.ok ? 'Fonnte terhubung' : 'Device tidak terhubung', teks: (dv.device ? 'Device ' + dv.device + ' · status ' + dv.status : dv.pesan || 'Periksa token dan scan QR di Fonnte.') + (x.kirim ? (x.kirim.ok ? ' · Pesan uji terkirim ke ' + x.kirim.ke : ' · Pesan uji gagal: ' + x.kirim.pesan) : '') });
+        T('admin.fonnteTes', { kirim: r.kirim, tujuan: r.tujuan }).then(function (x) { ov.selesai(); var dv = x.device, k = x.kirim;
+          var baris = ['Perangkat: ' + (dv.device ? dv.device + ' · ' + (dv.status || '-') : (dv.pesan || 'tidak terbaca'))];
+          if (dv.kuota) baris.push('Kuota: ' + dv.kuota);
+          if (k) baris.push('Pesan uji ke ' + k.ke + ': ' + (k.ok ? 'diterima Fonnte' : 'ditolak') + (k.pesan ? ' (' + k.pesan + ')' : ''));
+          if (!dv.ok) baris.push('Perangkat belum connect: buka md.fonnte.com → Device → Connect, lalu pindai QR dari WhatsApp di HP.');
+          UI.alert({ jenis: dv.ok && (!k || k.ok) ? 'sukses' : 'galat', judul: dv.ok ? (k && !k.ok ? 'Pesan uji ditolak' : 'Fonnte terhubung') : 'Perangkat tidak terhubung', html: true, teks: '<div style="text-align:left">' + baris.map(e).join('<br>') + (k && k.mentah ? '<details class="kecil" style="margin-top:8px"><summary>Respons Fonnte</summary><code style="word-break:break-all">' + e(k.mentah) + '</code></details>' : '') + '</div>' });
           Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); });
       });
     });

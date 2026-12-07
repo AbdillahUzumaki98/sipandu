@@ -5,25 +5,70 @@ var JENIS_USUL = { BARU: 'Data baru', UBAH: 'Perubahan', HAPUS: 'Penghapusan' };
 var Usul = {
   /* Form usulan: BARU (data baru), UBAH (nama/atribut), HAPUS */
   form: function (jenis, row, kodeOpd) {
-    var k = K(), r = row || {}, th = Sesi.boot.app.tahun;
-    var tetap = function (sekarang, opsi) { return [{ v: '', l: '— tidak berubah' + (sekarang ? ' (' + sekarang + ')' : '') + ' —' }].concat(opsi); };
-    var judul = jenis === 'BARU' ? 'Tambah Usulan Data Baru' : jenis === 'UBAH' ? 'Usulkan Perubahan Data' : 'Usulkan Penghapusan Data';
-    var isi = '<form class="form" id="f-usul">' + (row ? '<div class="banding"><div class="bk"><div class="redup kecil">Data saat ini' + (r.no ? ' · No. ' + e(r.no) : '') + '</div><b>' + e(r.nama) + '</b></div></div>' : '') +
-      (jenis === 'HAPUS' ? '<p class="redup kecil" style="margin:0">Nama data lama tetap tampil dengan status <b>Dihapus</b> sampai PIC memverifikasi.</p>' :
-        F.input('nama_usulan', jenis === 'BARU' ? 'Nama data statistik sektoral' : 'Nama data baru (kosongkan bila tidak berubah)', jenis === 'UBAH' ? '' : '', { wajib: jenis === 'BARU', ph: jenis === 'UBAH' ? r.nama : 'mis. Indeks Kepuasan Masyarakat terhadap Layanan Digital' }) +
-        (jenis === 'UBAH' ? '<div class="grid g2" style="gap:14px">' + F.select('prioritas', 'Prioritas', '', tetap(r.prioritas, k.prioritas)) + F.select('jadwal', 'Jadwal pemutakhiran', '', tetap(r.jadwal, k.jadwal)) +
-          F.input('satuan', 'Satuan data', '', { ph: r.satuan ? 'sekarang: ' + r.satuan : 'mis. persen, indeks, orang' }) + F.select('klasifikasi', 'Klasifikasi data', '', tetap(r.klasifikasi, k.klasifikasi)) + '</div>' +
-          F.area('dasar_hukum', 'Dasar hukum baru (kosongkan bila tidak berubah)', '', { baris: 2, ph: r.dasar_hukum || '' }) :
-          '<div class="grid g2" style="gap:14px">' + F.select('prioritas', 'Prioritas', 'Nonprioritas', k.prioritas) + F.select('jadwal', 'Jadwal pemutakhiran', 'Tahunan', k.jadwal) +
-          F.input('satuan', 'Satuan data', '', { ph: 'mis. persen, indeks, orang' }) + F.select('klasifikasi', 'Klasifikasi data', 'Data Terbuka', k.klasifikasi) + '</div>' + F.area('dasar_hukum', 'Dasar hukum / keterangan', '', { baris: 2 })) +
-        F.rilis(r.rilis || '', { bantu: 'Setiap data aktif wajib memiliki jadwal rilis ' + th + '.' })) +
-      F.area('alasan', 'Penjelasan / alasan ' + (jenis === 'BARU' ? 'usulan' : jenis === 'UBAH' ? 'perubahan' : 'penghapusan'), '', { wajib: true, baris: 3, ph: 'Jelaskan alasan agar PIC dapat memverifikasi' }) + '</form>';
-    var m = UI.modal({ judul: judul, ikon: jenis === 'HAPUS' ? 'trash' : jenis === 'BARU' ? 'plusCircle' : 'pencil', warna: jenis === 'HAPUS' ? 'rose' : 'lavender', isi: isi,
-      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn ' + (jenis === 'HAPUS' ? 'bahaya' : 'utama') + '" data-kirim>' + I('send') + 'Ajukan usulan</button>' });
-    $('[data-kirim]', m.el).onclick = function () {
-      var fm = $('#f-usul', m.el), v = UI.bacaForm(fm);
+    var k = K(), r = row || {}, th = Sesi.boot.app.tahun, ubah = jenis === 'UBAH', baru = jenis === 'BARU', hapus = jenis === 'HAPUS';
+    var judul = baru ? 'Usulan Data Baru' : ubah ? 'Usulan Perubahan Data' : 'Usulan Penghapusan Data';
+    var ATR = [['nama_usulan', 'Nama data', r.nama], ['prioritas', 'Prioritas', r.prioritas], ['jadwal', 'Jadwal pemutakhiran', r.jadwal], ['satuan', 'Satuan', r.satuan], ['klasifikasi', 'Klasifikasi', r.klasifikasi], ['dasar_hukum', 'Dasar hukum', r.dasar_hukum]];
+    var ALASAN = hapus ? ['Data tidak lagi dihasilkan OPD', 'Kegiatan penghasil data dihentikan', 'Duplikat dengan data lain', 'Kewenangan berpindah ke OPD lain']
+      : ubah ? ['Nomenklatur berubah', 'Penyesuaian RPJMD / Renstra', 'Perubahan periode pemutakhiran', 'Perbaikan klasifikasi data']
+        : ['Kebutuhan indikator RPJMD', 'Program / kegiatan baru', 'Permintaan Walidata', 'Data rutin yang belum terdaftar'];
+    var pilih = function (nama, nilai, opsi) { return '<div class="pilih-chip" data-pilih="' + nama + '">' + opsi.map(function (o) { return '<button type="button" class="' + (o === nilai ? 'aktif' : '') + '" data-v="' + e(o) + '">' + e(o) + '</button>'; }).join('') + '<input type="hidden" name="' + nama + '" value="' + e(nilai || '') + '"></div>'; };
+    var medan = function (a) {                                    // isian "baru" untuk satu atribut
+      if (a[0] === 'nama_usulan') return '<input class="input" name="nama_usulan" placeholder="Nama data yang baru">';
+      if (a[0] === 'satuan') return '<input class="input" name="satuan" placeholder="mis. persen, indeks, orang">';
+      if (a[0] === 'dasar_hukum') return '<textarea class="textarea" name="dasar_hukum" rows="2" placeholder="Dasar hukum yang baru"></textarea>';
+      if (a[0] === 'jadwal') return '<select class="select" name="jadwal"><option value="">Pilih jadwal</option>' + k.jadwal.map(function (o) { return '<option>' + e(o) + '</option>'; }).join('') + '</select>';
+      return pilih(a[0], '', k[a[0]] || []);
+    };
+    var nomor = 0, bagian = function (judulB, isiB, tip) { nomor++; return '<section class="usul-bag"><div class="usul-bag-h"><span class="no">' + nomor + '</span><h4>' + judulB + (tip ? Tip(tip) : '') + '</h4></div>' + isiB + '</section>'; };
+    var kartuData = row ? '<div class="usul-data' + (hapus ? ' hapus' : '') + '"><div class="kecil redup">Data saat ini' + (r.no ? ' · No. ' + e(r.no) : '') + '</div><b>' + e(r.nama) + '</b><div class="usul-atr">' +
+      [r.prioritas, r.jadwal, r.klasifikasi, r.satuan].filter(Boolean).map(function (x) { return '<span>' + e(x) + '</span>'; }).join('') + (r.rilis ? '<span>Rilis ' + e(tglPendek(r.rilis)) + '</span>' : '') + '</div></div>' : '';
+    var isi = '<form class="form usul" id="f-usul">' + kartuData;
+    if (ubah) {
+      isi += bagian('Pilih yang berubah', '<div class="usul-toggle">' + ATR.map(function (a) { return '<button type="button" data-atr="' + a[0] + '">' + I('plus', 'kecil') + e(a[1]) + '</button>'; }).join('') + '</div>' +
+        '<div class="usul-banding" data-banding>' + ATR.map(function (a) {
+          return '<div class="usul-baris" data-baris="' + a[0] + '" hidden><div class="lama"><small>' + e(a[1]) + ' sekarang</small><span>' + e(a[2] || '—') + '</span></div><div class="panah">' + I('arrowR') + '</div><div class="baru"><small>' + e(a[1]) + ' baru</small>' + medan(a) + '</div></div>';
+        }).join('') + '<p class="usul-kosong redup kecil" data-kosong>Klik atribut di atas untuk mengusulkan perubahan.</p></div>', 'Hanya atribut yang Anda pilih yang ikut diusulkan. Nama lama tetap tampil di daftar dengan penanda usulan sampai PIC memverifikasi.');
+    } else if (baru) {
+      isi += bagian('Identitas data', F.input('nama_usulan', 'Nama data statistik sektoral', '', { wajib: true, ph: 'mis. Indeks Kepuasan Masyarakat terhadap Layanan Digital' }) +
+        '<div class="grid g2" style="gap:14px">' + F.input('satuan', 'Satuan data', '', { ph: 'mis. persen, indeks, orang' }) + F.select('jadwal', 'Jadwal pemutakhiran', 'Tahunan', k.jadwal) + '</div>');
+      isi += bagian('Atribut', '<div class="field"><label>Prioritas</label>' + pilih('prioritas', 'Nonprioritas', k.prioritas) + '</div><div class="field"><label>Klasifikasi data' + Tip('**Data Terbuka**: boleh dipublikasikan. **Terbatas**: hanya untuk instansi tertentu. **Tertutup**: dikecualikan sesuai peraturan.') + '</label>' + pilih('klasifikasi', 'Data Terbuka', k.klasifikasi) + '</div>' +
+        F.area('dasar_hukum', 'Dasar hukum / keterangan', '', { baris: 2 }));
+    }
+    if (!hapus) isi += bagian('Jadwal rilis ' + th, F.rilis(r.rilis || '', {}), 'Setiap data aktif wajib memiliki tanggal rilis ' + th + '. Gunakan tombol cepat untuk akhir triwulan, semester, atau tahun.');
+    else isi += '<div class="usul-peringatan">' + I('alert') + '<span>Data akan bertanda <b>Dihapus</b> setelah usulan diajukan. Nama lama tetap tampil sampai PIC memverifikasi.</span></div>';
+    isi += bagian('Alasan', '<div class="usul-alasan">' + ALASAN.map(function (x) { return '<button type="button" data-alasan="' + e(x) + '">' + e(x) + '</button>'; }).join('') + '</div>' +
+      '<textarea class="textarea" name="alasan" rows="3" placeholder="Tulis alasan singkat untuk PIC"></textarea>', 'Pilih alasan cepat lalu lengkapi bila perlu. Alasan dibaca PIC saat memverifikasi.');
+    isi += '<div class="usul-ringkas" data-ringkas hidden></div></form>';
+    var m = UI.modal({ judul: judul, ikon: hapus ? 'trash' : baru ? 'plusCircle' : 'pencil', warna: hapus ? 'rose' : 'lavender', isi: isi, lebar: true,
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn ' + (hapus ? 'bahaya' : 'utama') + '" data-kirim>' + I('send') + 'Ajukan usulan</button>' });
+    var el = m.el, fm = $('#f-usul', el);
+    var ringkas = function () {                                     // ringkasan langsung sebelum diajukan
+      var v = UI.bacaForm(fm), it = [];
+      if (ubah) ATR.forEach(function (a) { if (v[a[0]]) it.push('<li><span class="redup">' + e(a[1]) + ':</span> ' + e(a[2] || '—') + ' → <b>' + e(v[a[0]]) + '</b></li>'); });
+      if (!hapus && v.rilis) it.push('<li><span class="redup">Rilis:</span> <b>' + e(tglPanjang(v.rilis)) + '</b></li>');
+      var rg = $('[data-ringkas]', el); rg.hidden = !it.length; rg.innerHTML = '<div class="kecil tebal">Ringkasan usulan</div><ul>' + it.join('') + '</ul>';
+    };
+    el.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-atr],[data-pilih] button,[data-alasan]'); if (!t) return;
+      if (t.dataset.atr) {
+        var bar = $('[data-baris="' + t.dataset.atr + '"]', el), on = bar.hidden; bar.hidden = !on; t.classList.toggle('aktif', on); t.innerHTML = I(on ? 'check' : 'plus', 'kecil') + e(t.textContent);
+        if (!on) $$('input,select,textarea', bar).forEach(function (x) { x.value = ''; }), $$('.pilih-chip button', bar).forEach(function (x) { x.classList.remove('aktif'); });
+        else { var f1 = $('input:not([type=hidden]),select,textarea', bar); if (f1) f1.focus(); }
+        $('[data-kosong]', el).hidden = !!$('[data-baris]:not([hidden])', el);
+      } else if (t.dataset.alasan) {
+        var ta = $('[name=alasan]', el); ta.value = ta.value.trim() ? ta.value.trim() + '; ' + t.dataset.alasan : t.dataset.alasan; t.classList.add('aktif'); ta.focus();
+      } else {
+        var grup = t.closest('[data-pilih]'); $$('button', grup).forEach(function (x) { x.classList.toggle('aktif', x === t); }); $('input', grup).value = t.dataset.v;
+      }
+      ringkas();
+    });
+    fm.addEventListener('input', ringkas); fm.addEventListener('change', ringkas);
+    $('[data-kirim]', el).onclick = function () {
+      var v = UI.bacaForm(fm);
+      if (ubah && !ATR.some(function (a) { return v[a[0]]; }) && !(v.rilis && v.rilis !== (r.rilis || ''))) return UI.toast('peringatan', 'Belum ada perubahan', 'Pilih atribut yang berubah, lalu isi nilai barunya.');
+      if (!String(v.alasan || '').trim()) return UI.tandaiGalat(fm, { alasan: 'Alasan wajib diisi.' });
       v.opd = kodeOpd; v.jenis = jenis; if (row) v.id_data = row.id;
-      simpan('usulan.ajukan', v, { form: fm, popup: true, sukses: 'Usulan diajukan', teks: 'Menunggu verifikasi PIC. Status baris ditandai ' + (jenis === 'BARU' ? 'Baru' : jenis === 'UBAH' ? 'Diubah' : 'Dihapus') + '.' }).then(function () { m.tutup(); });
+      simpan('usulan.ajukan', v, { form: fm, popup: true, sukses: 'Usulan diajukan', teks: 'Menunggu verifikasi PIC. Status baris ditandai ' + (baru ? 'Baru' : ubah ? 'Diubah' : 'Dihapus') + '.' }).then(function () { m.tutup(); });
     };
   },
   /* Laci rincian usulan: nama lama tetap ditampilkan, usulan di bawahnya */

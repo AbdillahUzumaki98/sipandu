@@ -8,7 +8,7 @@ var Login = {
     Shell.terpasang = false; document.body.classList.remove('masuk');
     var app = document.getElementById('app'), uname = bacaLokal('sipandu_uname') || '';
     app.className = '';
-    app.innerHTML = '<div class="layar-login"><div><div class="kartu-login">' +
+    app.innerHTML = '<div class="layar-login"><div class="login-tengah"><div class="kartu-login">' +
       '<div class="logo-l">' + I('landmark') + '</div><h1>SIPANDU</h1><p class="tagline">Pemkab Kediri • Sistem Pendampingan<br>dan Pemutakhiran Data Sektoral</p>' +
       (pesan ? '<div class="pill p-kuning" style="height:auto;padding:8px 12px;white-space:normal;margin-bottom:14px;width:100%">' + I('info') + e(pesan) + '</div>' : '') +
       '<div class="segmen gelap" style="width:100%;margin-bottom:18px"><button type="button" data-tab="sandi" style="flex:1">Password</button><button type="button" data-tab="otp" style="flex:1">OTP WhatsApp</button></div>' +
@@ -21,7 +21,7 @@ var Login = {
       '<div class="baris kecil"><span class="redup" data-hitung></span><span class="spasi"></span><button type="button" class="btn hantu k" data-ulang disabled>Kirim ulang</button></div>' +
       '<button class="btn utama l blok" type="button" data-verif>Verifikasi & Masuk ' + I('arrowR') + '</button></div></div></form>' +
       (DEMO ? '<div class="akun-demo"><div class="kecil tebal">Mode demo — pilih akun untuk mencoba:</div>' + Demo.akun.map(function (a) { return '<button type="button" data-demo="' + a.username + '">' + I(a.ikon) + '<span><b>' + e(a.label) + '</b> · ' + e(a.username) + ' / ' + e(a.password) + '</span></button>'; }).join('') + '</div>' : '') +
-      '</div><p class="kaki-login">© ' + new Date().getFullYear() + ' Dinas Komunikasi dan Informatika Kab. Kediri · v' + VERSI + '<br><button class="btn hantu k" id="btn-pasang" hidden style="margin-top:6px">' + I('install') + 'Pasang aplikasi</button></p></div></div>' +
+      '<button class="btn hantu k blok" id="btn-pasang" hidden style="margin-top:10px">' + I('install') + 'Pasang aplikasi</button></div></div><footer class="kaki-login">© ' + new Date().getFullYear() + ' Dinas Komunikasi dan Informatika Kabupaten Kediri · SIPANDU v' + VERSI + '</footer></div>' +
       (DEMO ? '<div class="pita-demo di-login">' + I('info', 'kecil') + 'Mode demo · data di peramban ini <button onclick="Demo.reset()">Reset</button></div>' : '');
     var f = $('#f-login');
     var setTab = function (t) {
@@ -91,9 +91,10 @@ var Login = {
     T('auth.otpMinta', { username: u }).then(function (d) {
       Login.sibuk(btn, false);
       $('[data-otp-1]').hidden = true; $('[data-otp-2]').hidden = false;
-      $('[data-info-otp]').innerHTML = 'Kode dikirim ke WhatsApp <b>' + e(d.hp) + '</b>. Berlaku 5 menit, sekali pakai. Kode lama otomatis tidak berlaku.';
+      $('[data-info-otp]').innerHTML = 'Kode dikirim ke WhatsApp <b>' + e(d.hp) + '</b>' + Tip('Kode berlaku 5 menit dan hanya sekali pakai. Meminta kode baru membuat kode lama tidak berlaku.', 'Tentang kode OTP') +
+        '<div class="status-kirim" data-status-kirim><span class="titik"></span><span>Mengirim ke WhatsApp…</span></div>';
       $$('.kotak-otp input').forEach(function (k) { k.value = ''; }); $('.kotak-otp input').focus();
-      UI.toast('sukses', 'Kode terkirim', 'Periksa WhatsApp ' + d.hp + '.');
+      if (!d.demoKode) Login.lacakOtp(d.ref, d.hp);
       if (d.demoKode) UI.alert({ jenis: 'info', judul: 'Kode OTP (mode demo)', teks: 'Di mode demo kode tidak dikirim ke WhatsApp. Kode Anda: ' + d.demoKode });
       var sisa = 30, ul = $('[data-ulang]'); ul.disabled = true; clearInterval(Login.otpTimer);
       Login.otpTimer = setInterval(function () {
@@ -102,6 +103,23 @@ var Login = {
       }, 1000);
     }, function (er) { Login.sibuk(btn, false); UI.galat(er); });
   },
+  /* status kirim nyata dari antrean: Terkirim / Gagal + alasan dari Fonnte */
+  lacakOtp: function (ref, hp) {
+    var no = ++Login.lacakKe, el = function () { return $('[data-status-kirim]'); };
+    var tulis = function (kelas, teks, tip) { var x = el(); if (!x || no !== Login.lacakKe) return; x.className = 'status-kirim ' + kelas; x.innerHTML = '<span class="titik"></span><span>' + teks + '</span>' + (tip ? Tip(tip, 'Penjelasan status') : ''); };
+    if (!ref) return tulis('gagal', 'Kode tidak dapat dikirim', 'Nomor WhatsApp akun ini tidak valid. Hubungi admin SIPANDU.');
+    var coba = 0, jalan = function () {
+      if (no !== Login.lacakKe || !el()) return;
+      API.panggil('auth.otpStatus', { ref: ref }, { diam: true }).then(function (r) {
+        if (r.status === 'Terkirim') return tulis('ok', 'Terkirim ke WhatsApp ' + e(hp), 'Fonnte sudah meneruskan pesan. Bila belum masuk dalam 1 menit: pastikan perangkat Fonnte berstatus **connect**, dan nomor tujuan bukan nomor perangkat Fonnte itu sendiri.');
+        if (r.status === 'Gagal' || r.status === 'Batal') return tulis('gagal', 'Gagal dikirim: ' + e(r.respon || r.status), 'Tunjukkan pesan ini ke admin. Admin dapat memeriksa di Pengaturan → Integrasi Fonnte → Antrean & Riwayat.');
+        if (r.respon && r.percobaan) tulis('ulang', 'Mencoba ulang: ' + e(r.respon), 'Pengiriman pertama ditolak Fonnte. Sistem mencoba lagi otomatis hingga 3 kali.');
+        if (++coba < 8) setTimeout(jalan, coba < 3 ? 1500 : 3000); else tulis('ulang', 'Masih dalam antrean pengiriman', 'Pesan menunggu giliran kirim. Tunggu sebentar atau tekan Kirim ulang setelah hitung mundur selesai.');
+      }, function () { if (++coba < 8) setTimeout(jalan, 3000); });
+    };
+    API.panggil('notif.kuras', {}, { diam: true }).then(jalan, jalan);
+  },
+  lacakKe: 0,
   verifOtp: function (btn) {
     if (btn.disabled) return;
     var pin = $$('.kotak-otp input').map(function (k) { return k.value; }).join('');
@@ -131,7 +149,7 @@ function kalenderMini(tahun, bulan, tanda) {
 var WARNA_AKSI = function (a) { return /usulan\.verifikasi|ba\.finalkan|data\.tetap/.test(a) ? '#16A34A' : /usulan|kak/.test(a) ? '#A16207' : /hapus|reset|batal/.test(a) ? '#991B1B' : /notif|blast|admin/.test(a) ? '#C9C3DD' : '#1E1B2E'; };
 
 Router.daftar('dashboard', {
-  judul: function () { return 'Selamat datang, ' + e(namaDepan(Sesi.me.nama)) + ' 👋'; },
+  judul: function () { return 'Dashboard'; },
   sub: function () { var me = Sesi.me, o = Sesi.opdObj(); return '<span class="peran-chip">' + e(me.peranLabel + (me.nama_opd ? ' - ' + me.nama_opd : Sesi.opd !== 'SEMUA' && o ? ' · ' + o.singkatan : ' · Semua OPD')) + '</span>'; },
   cari: 'Cari data, OPD, atau kegiatan…', kerangka: 'dash',
   muat: function () { return [['dash.data', { opd: Sesi.p() }]]; },
@@ -146,16 +164,25 @@ Router.daftar('dashboard', {
     var donat = '<div class="kartu"><div class="kartu-h"><h3>Ringkasan Lampu Kesiapan</h3><span class="kanan redup kecil">Total ' + lampuTotal + ' sub kegiatan</span></div>' +
       (lampuTotal ? '<div class="donat-wrap">' + Grafik.donat([{ nilai: kak.HIJAU, warna: '#16A34A', label: 'Hijau' }, { nilai: kak.KUNING, warna: '#B45309', label: 'Kuning' }, { nilai: kak.MERAH, warna: '#991B1B', label: 'Merah' }], { tengah: persen(kak.HIJAU, lampuTotal) + '%', sub: 'Siap Desk', ukuran: 190 }) +
         '<div class="donat-baris">' + [['Hijau (Siap)', '#16A34A', kak.HIJAU], ['Kuning (Perbaikan)', '#B45309', kak.KUNING], ['Merah (Belum Siap)', '#991B1B', kak.MERAH]].map(function (x) { return '<div><i style="background:' + x[1] + '"></i>' + x[0] + '<b>' + x[2] + ' (' + persen(x[2], lampuTotal) + '%)</b></div>'; }).join('') + '</div></div>'
-        : UI.kosong('kak', 'Belum ada KAK yang diuji', 'Mulai Desk KAK untuk melihat lampu kesiapan.', '<a class="btn utama k" href="#/kak">' + I('plus') + 'Buka Desk KAK</a>')) + '</div>';
+        : UI.kosong('kak', 'Belum ada KAK yang diuji', '', '<a class="btn utama k" href="#/kak">' + I('plus') + 'Buka Desk KAK</a>')) + '</div>';
+    var dt0 = t.data, paiData = '<div class="kartu"><div class="kartu-h"><div><h3>Persentase Pemutakhiran Data' + Tip('Komposisi status seluruh daftar data ' + (semua ? 'semua OPD' : e(d.nama_opd)) + '. Arahkan kursor ke irisan untuk melihat jumlahnya.') + '</h3></div><span class="kanan pill ' + (dt0.persen >= 100 ? 'p-hijau' : 'p-lavender') + '">' + dt0.persen + '% dikonfirmasi</span></div>' +
+      (dt0.total ? Grafik.pai([{ label: 'Tetap', nilai: dt0.TETAP, warna: WARNA.TETAP }, { label: 'Baru', nilai: dt0.BARU, warna: WARNA.BARU }, { label: 'Diubah', nilai: dt0.DIUBAH, warna: WARNA.DIUBAH }, { label: 'Dihapus', nilai: dt0.DIHAPUS, warna: WARNA.DIHAPUS }, { label: 'Belum', nilai: dt0.BELUM, warna: '#D9D7DE' }], { label: 'Persentase pemutakhiran data' })
+        : UI.kosong('data', 'Daftar data belum ada', '', '')) + '</div>';
+    var paiOpd = '';
+    if (semua && d.perOpd) {
+      var sb = { selesai: 0, jalan: 0, belum: 0 }; d.perOpd.forEach(function (o) { if (o.total && o.persen >= 100) sb.selesai++; else if (o.persen > 0) sb.jalan++; else sb.belum++; });
+      paiOpd = '<div class="kartu"><div class="kartu-h"><div><h3>Progres Pemutakhiran per OPD' + Tip('**Selesai**: semua data OPD sudah dikonfirmasi. **Berjalan**: sebagian sudah. **Belum mulai**: belum ada data yang dikonfirmasi.') + '</h3></div><span class="kanan pill">' + d.perOpd.length + ' OPD</span></div>' +
+        Grafik.pai([{ label: 'Selesai', nilai: sb.selesai, warna: '#16A34A' }, { label: 'Berjalan', nilai: sb.jalan, warna: '#E9B949' }, { label: 'Belum mulai', nilai: sb.belum, warna: '#C9C5D6' }], { label: 'Sebaran progres OPD' }) + '</div>';
+    }
     var tr = d.tren, lab = tr.map(function (x) { var dd = keTgl(x.tgl); return dd.getDate() + ' ' + BLN[dd.getMonth()]; });
-    var garis = '<div class="kartu"><div class="kartu-h"><div><h3>Progres Konfirmasi Data</h3><div class="sub">Kumulatif 14 hari terakhir · ' + e(d.nama_opd) + '</div></div><span class="kanan pill">' + t.data.persen + '% terkonfirmasi</span></div>' +
+    var garis = '<div class="kartu"><div class="kartu-h"><div><h3>Progres Konfirmasi Data' + Tip('Jumlah kumulatif data yang dikonfirmasi selama 14 hari terakhir · ' + d.nama_opd) + '</h3></div><span class="kanan pill">' + t.data.persen + '% terkonfirmasi</span></div>' +
       Grafik.garis([{ nama: 'Tetap', warna: WARNA.TETAP, nilai: tr.map(function (x) { return x.TETAP; }) }, { nama: 'Baru', warna: WARNA.BARU, nilai: tr.map(function (x) { return x.BARU; }) },
         { nama: 'Diubah', warna: WARNA.DIUBAH, nilai: tr.map(function (x) { return x.DIUBAH; }) }, { nama: 'Dihapus', warna: WARNA.DIHAPUS, nilai: tr.map(function (x) { return x.DIHAPUS; }) }], lab, { label: 'Progres konfirmasi data' }) +
       '<div style="border-top:1px solid var(--garis);padding-top:12px;margin-top:6px">' + Grafik.legenda([['Tetap', WARNA.TETAP], ['Baru', WARNA.BARU], ['Diubah', WARNA.DIUBAH], ['Dihapus', WARNA.DIHAPUS]]) + '</div></div>';
     var bawah;
     if (semua && d.perOpd) {
       var urut = d.perOpd.slice().sort(function (a, b) { return a.persen - b.persen || b.total - a.total; });
-      bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Progres per OPD</h3><div class="sub">Diurutkan dari yang paling perlu didampingi</div></div><div class="kanan">' + Label.ba('FINAL') + ' ' + t.ba.FINAL + ' / ' + t.opd + ' BA final <a class="btn k" href="#/laporan">Laporan ' + I('arrowR', 'kecil') + '</a></div></div>' +
+      bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Progres per OPD' + Tip('Diurutkan dari OPD yang paling perlu didampingi. Klik baris untuk membuka OPD tersebut.') + '</h3></div><div class="kanan">' + Label.ba('FINAL') + ' ' + t.ba.FINAL + ' / ' + t.opd + ' BA final <a class="btn k" href="#/laporan">Laporan ' + I('arrowR', 'kecil') + '</a></div></div>' +
         '<div style="display:grid;gap:4px">' + urut.slice(0, 8).map(function (o) {
           return '<div class="baris" style="padding:8px 4px;border-bottom:1px solid var(--garis-2);cursor:pointer" data-opd-klik="' + o.kode + '"><b style="width:150px;flex:none">' + e(o.singkatan) + '</b><div class="bilah tebal" style="flex:1"><i style="width:' + o.persen + '%"></i></div><span class="tnum tebal" style="width:44px;text-align:right">' + o.persen + '%</span><span class="redup kecil" style="width:70px;text-align:right">' + o.total + ' data</span>' + Label.ba(o.ba) + '</div>';
         }).join('') + '</div></div>';
@@ -168,7 +195,7 @@ Router.daftar('dashboard', {
         [t.romantik.YA + t.romantik.TIDAK > 0, 'Jawab penyaring Romantik', t.romantik.YA ? 'Ada pengumpulan data' : t.romantik.TIDAK ? 'Tidak ada pengumpulan data' : 'belum dijawab', '#/romantik'],
         [t.ba.FINAL > 0, 'Berita Acara Desk final', t.ba.FINAL ? 'sudah final' : t.ba.DRAF ? 'masih draf' : 'belum dibuat', '#/ba']];
       var selesai = langkah.filter(function (x) { return x[0]; }).length;
-      bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Langkah Desk OPD</h3><div class="sub">Setiap OPD pulang dengan Berita Acara Desk (PDF)</div></div><span class="kanan pill ' + (selesai === 6 ? 'p-hijau' : 'p-lavender') + '">' + selesai + ' / 6 selesai</span></div>' +
+      bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Langkah Desk OPD' + Tip('Enam langkah sampai Berita Acara Desk final. PDF Berita Acara dikirim ke WhatsApp pengelola data.') + '</h3></div><span class="kanan pill ' + (selesai === 6 ? 'p-hijau' : 'p-lavender') + '">' + selesai + ' / 6 selesai</span></div>' +
         '<div class="bilah lime tebal" style="margin-bottom:12px"><i style="width:' + persen(selesai, 6) + '%"></i></div><div style="display:grid;gap:2px">' + langkah.map(function (x, i) {
           return '<a href="' + x[3] + '" class="baris" style="text-decoration:none;padding:10px 6px;border-radius:10px"><span class="chip-ikon k ' + (x[0] ? 'mint' : 'abu') + '">' + (x[0] ? I('check') : '<b>' + (i + 1) + '</b>') + '</span><span style="flex:1"><b>' + x[1] + '</b><br><span class="redup kecil">' + x[2] + '</span></span>' + I('chevR', 'kecil') + '</a>';
         }).join('') + '</div></div>';
@@ -182,7 +209,7 @@ Router.daftar('dashboard', {
       '<div style="border-top:1px solid var(--garis);margin-top:12px;padding-top:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px">' + (d.rilis.length ? d.rilis.slice(0, 4).map(function (r) {
         var dt = keTgl(r.rilis);
         return '<div class="baris" style="flex-wrap:nowrap"><div class="chip-ikon k peach" style="flex-direction:column;line-height:1;font:700 13px var(--f-judul)">' + dt.getDate() + '<small style="font:500 10px var(--f-isi)">' + BLN[dt.getMonth()] + '</small></div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + e(r.nama) + '">' + e(r.nama) + '</b><span class="redup kecil">' + e(r.opd) + ' · ' + e(r.jadwal || '-') + '</span></div></div>';
-      }).join('') : '<p class="redup kecil" style="margin:0">Belum ada jadwal rilis. Isi saat mengonfirmasi data.</p>') +
+      }).join('') : '<p class="redup kecil" style="margin:0">Belum ada jadwal rilis.</p>') +
       '<a class="btn k blok" href="#/kalender">' + I('calendar') + 'Kalender Publikasi ' + Sesi.boot.app.tahun + '</a></div></div>';
     var akt = '<div class="kartu"><div class="kartu-h"><h3>Aktivitas Terbaru</h3>' + (Sesi.peran('SUPER_ADMIN') ? '<a class="kanan kecil tebal" style="color:#526600;text-decoration:none" href="#/pengaturan?tab=log">Lihat Semua</a>' : '<span class="kanan">' + I('history') + '</span>') + '</div>' +
       (d.aktivitas.length ? '<div class="aktivitas">' + d.aktivitas.map(function (a) { return '<div class="it"><span class="dot" style="background:' + WARNA_AKSI(a.aksi) + '"></span><div><p>' + e(a.ringkasan) + '</p><small>' + e(waktuLalu(a.waktu)) + (a.oleh ? ' • ' + e(a.oleh) : '') + (a.opd && semua ? ' • ' + e(a.opd) : '') + '</small></div></div>'; }).join('') + '</div>'
@@ -191,7 +218,8 @@ Router.daftar('dashboard', {
     ctx.on('click', '[data-ke]', function (ev, b) { Router.ke(b.dataset.ke); });
     ctx.on('click', '[data-opd-klik]', function (ev, b) { Shell.gantiOpd(b.dataset.opdKlik); });
     ctx.on('click', '.kal [data-tgl]', function () { Router.ke('#/kalender'); });
-    return '<div class="dash"><div class="kolom">' + stat + '<div class="grid g2">' + donat + garis + '</div>' + bawah + '</div><div class="kolom kolom-kanan">' + kal + akt + '</div></div>';
+    var baris1 = '<div class="grid g2">' + paiData + (paiOpd || donat) + '</div>', baris2 = paiOpd ? '<div class="grid g2">' + donat + garis + '</div>' : garis;
+    return '<div class="dash"><div class="kolom">' + stat + baris1 + baris2 + bawah + '</div><div class="kolom kolom-kanan">' + kal + akt + '</div></div>';
   }
 });
 
@@ -241,13 +269,13 @@ Router.daftar('cek', {
   muat: function (q, r) { return [['ba.cek', { id: r.args[0] || '', k: r.args[1] || '' }]]; },
   render: function (ctx, h) {
     var d = h[0];
-    return '<div class="layar-login"><div class="kartu-login" style="width:min(520px,100%)"><div class="logo-l">' + I(d.valid ? 'shield' : 'alert') + '</div><h1 style="font-size:24px">' + (d.valid ? 'Berita Acara Sah' : 'Tidak Dapat Diverifikasi') + '</h1>' +
+    return '<div class="layar-login"><div class="login-tengah"><div class="kartu-login" style="width:min(520px,100%)"><div class="logo-l">' + I(d.valid ? 'shield' : 'alert') + '</div><h1 style="font-size:24px">' + (d.valid ? 'Berita Acara Sah' : 'Tidak Dapat Diverifikasi') + '</h1>' +
       (d.valid ? '<p class="tagline">Dokumen ini tercatat di SIPANDU Pemkab Kediri.</p><div style="display:grid;gap:8px">' +
         [['Nomor', d.nomor], ['Perangkat Daerah', d.opd], ['Tanggal desk', tglPanjang(d.tanggal_desk)], ['Difinalkan', tglPanjang(d.difinalkan)],
           ['Daftar data', d.data ? d.data.total + ' data (tetap ' + d.data.TETAP + ', baru ' + d.data.BARU + ', diubah ' + d.data.DIUBAH + ', dihapus ' + d.data.DIHAPUS + ')' : '-'],
           ['Kesiapan KAK', d.kak ? d.kak.total + ' sub kegiatan (hijau ' + d.kak.HIJAU + ', kuning ' + d.kak.KUNING + ', merah ' + d.kak.MERAH + ')' : '-']]
           .map(function (x) { return '<div class="baris" style="border-bottom:1px solid var(--garis);padding:8px 0;align-items:flex-start;flex-wrap:nowrap"><span class="redup" style="width:140px;flex:none">' + x[0] + '</span><b>' + e(x[1]) + '</b></div>'; }).join('') + '</div>'
         : '<p class="tagline">Kode verifikasi tidak cocok atau berita acara belum final. Hubungi Diskominfo Kabupaten Kediri.</p>') +
-      '<p class="kaki-login"><a href="./#/dashboard">Buka SIPANDU</a></p></div></div>';
+      '<p style="text-align:center;margin:18px 0 0"><a class="btn hantu k" href="./#/dashboard">Buka SIPANDU</a></p></div></div><footer class="kaki-login">© ' + new Date().getFullYear() + ' Dinas Komunikasi dan Informatika Kabupaten Kediri</footer></div>';
   }
 });

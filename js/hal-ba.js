@@ -37,7 +37,7 @@ Router.daftar('ba', {
       '<form class="form" id="f-ba"><div class="grid g2" style="gap:14px">' + F.input('tanggal_desk', 'Tanggal desk', b.tanggal_desk || isoHari(), { tipe: 'date', mati: !bisaEdit, wajib: true }) +
       '<div class="field"><label>PIC SIPANDU</label><input class="input" value="' + e(b.pic_nama || d.saya.nama) + '" disabled></div>' +
       F.input('perwakilan_nama', 'Nama perwakilan OPD yang hadir', b.perwakilan_nama || '', { mati: !bisaEdit, wajib: true }) + F.input('perwakilan_jabatan', 'Jabatan perwakilan', b.perwakilan_jabatan || '', { mati: !bisaEdit }) +
-      F.input('perwakilan_hp', 'Nomor WhatsApp perwakilan', b.perwakilan_hp || '', { tipe: 'tel', mati: !bisaEdit, ph: '08…', bantu: 'PDF final dikirim ke nomor ini dan ke pengelola data OPD.' }) + '</div>' +
+      F.input('perwakilan_hp', 'Nomor WhatsApp perwakilan', b.perwakilan_hp || '', { tipe: 'tel', mati: !bisaEdit, ph: '08…', tip: 'PDF final dikirim ke nomor ini dan ke pengelola data OPD.' }) + '</div>' +
       F.area('catatan', 'Catatan hasil desk', b.catatan || '', { mati: !bisaEdit, baris: 3 }) +
       '<div class="field"><div class="lbl">Tindak lanjut</div><div id="tl" style="display:grid;gap:8px">' + ((b.tindak_lanjut || []).length ? b.tindak_lanjut.map(barisTl).join('') : bisaEdit ? barisTl() : '<span class="redup kecil">Tidak ada.</span>') + '</div>' +
       (bisaEdit ? '<button type="button" class="btn hantu k" data-aksi="tambah-tl" style="justify-self:start">' + I('plus') + 'Tambah tindak lanjut</button>' : '') + '</div></form></div>';

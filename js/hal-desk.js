@@ -20,7 +20,7 @@ function butuhOpd(lanjut) {
 
 /* =============== MODUL A: DESK KAK */
 Router.daftar('kak', {
-  judul: 'Desk KAK (Modul A)', sub: 'Evaluasi Kesiapan Kerangka Acuan Kerja Sub Kegiatan OPD', cari: 'Cari sub kegiatan atau OPD…', kerangka: 'daftar',
+  judul: 'Desk KAK', sub: function () { return 'Kerangka Acuan Kerja sub kegiatan OPD' + Tip('Setiap sub kegiatan punya dua bagian: **dokumen KAK** (isian bertab sesuai format Perbup 12/2024, bisa dicetak lengkap dengan sampul) dan **evaluasi desk** (checklist lampu kesiapan).'); }, cari: 'Cari sub kegiatan atau OPD…', kerangka: 'daftar',
   muat: function () { return [['kak.list', { opd: Sesi.p() }]]; },
   render: function (ctx, h) {
     var d = h[0], st = ctx.st, f = st.f || 'SEMUA', q = String(st.cari || '').toLowerCase(), r = d.ringkas, tulis = Sesi.bisaTulis();
@@ -35,7 +35,8 @@ Router.daftar('kak', {
     var daftar = rows.length ? rows.map(function (x, i) {
       var buka = st.buka === x.id, dr = st.draf[x.id] || {}, ceklis = dr.checklist || x.checklist, hasil = lampuKlien(ceklis), out = dr.output || x.output_kebijakan;
       var boleh = tulis && !(Sesi.me.peran === 'OPD' && x.status === 'SUBMIT');
-      var kepala = '<div class="kepala-ak" data-buka="' + x.id + '"><div class="chip-ikon ' + PASTEL[i % 4] + '">' + I(ikonSub[i % ikonSub.length]) + '</div><div class="ak-judul"><h4>' + e(x.nama_sub) + '</h4><div class="sub">' + e(x.opd) + (x.kode_sub ? ' · ' + e(x.kode_sub) : '') + '</div></div>' +
+      var kepala = '<div class="kepala-ak" data-buka="' + x.id + '"><div class="chip-ikon ' + PASTEL[i % 4] + '">' + I(ikonSub[i % ikonSub.length]) + '</div><div class="ak-judul"><h4>' + e(x.nama_sub) + '</h4><div class="sub">' + e(x.opd) + (x.kegiatan ? ' · ' + e(x.kegiatan) : x.kode_sub ? ' · ' + e(x.kode_sub) : '') + '</div></div>' +
+        '<span class="pill k lengkap" data-tip="Kelengkapan isian wajib dokumen KAK"><i style="--p:' + (x.kelengkapan || 0) + '"></i>' + (x.kelengkapan || 0) + '%</span>' +
         '<span data-lampu-pill="' + x.id + '">' + Label.lampu(hasil.lampu) + '</span>' + (x.status === 'SUBMIT' ? '<span class="pill p-navy k">Submit</span>' : '<span class="pill k">Draf</span>') + '<span class="chev">' + I('chevD') + '</span></div>';
       if (!buka) return '<div class="kartu akordeon">' + kepala + '</div>';
       var aspek = Object.keys(K().kakAspek).map(function (a, j) {
@@ -50,7 +51,7 @@ Router.daftar('kak', {
         '<div class="field"><label>Catatan desk</label><textarea class="textarea" rows="2" data-catatan="' + x.id + '"' + (boleh ? '' : ' disabled') + ' placeholder="Catatan pendamping atau OPD (opsional)">' + e(dr.catatan !== undefined ? dr.catatan : x.catatan) + '</textarea></div>' +
         '<div class="aksi-bawah">' + (x.diperbarui ? '<span class="redup kecil" style="margin-right:auto">Diperbarui ' + e(waktuLalu(x.diperbarui)) + (x.oleh ? ' oleh ' + e(x.oleh) : '') + '</span>' : '') +
         (boleh ? '<button class="btn hantu k" data-hapus="' + x.id + '" style="color:#991B1B">' + I('trash') + 'Hapus</button><button class="btn hantu" data-simpan="' + x.id + '" data-status="DRAFT">Simpan Draft</button>' : '') +
-        '<button class="btn" data-pdf="' + x.id + '">' + I('printer') + 'Lihat PDF</button>' + (boleh ? '<button class="btn utama" data-simpan="' + x.id + '" data-status="SUBMIT">' + I('send') + 'Submit</button>' : '') + '</div></div></div>';
+        '<button class="btn" data-pdf="' + x.id + '">' + I('printer') + 'Cetak evaluasi</button><a class="btn" href="#/kakdok?id=' + x.id + '">' + I('fileText') + (boleh ? 'Isi dokumen KAK' : 'Lihat dokumen KAK') + '</a>' + (boleh ? '<button class="btn utama" data-simpan="' + x.id + '" data-status="SUBMIT">' + I('send') + 'Submit</button>' : '') + '</div></div></div>';
     }).join('') : '<div class="kartu">' + UI.kosong('kak', r.total ? 'Tidak ada yang cocok' : 'Belum ada formulir KAK', r.total ? 'Ubah filter atau kata pencarian.' : 'Buat formulir KAK untuk setiap sub kegiatan yang memanfaatkan atau menghasilkan data.', tulis && !r.total ? '<button class="btn utama" data-aksi="baru">' + I('filePlus') + 'Buat Formulir KAK</button>' : '') + '</div>';
 
     var cari = function (id) { return d.rows.filter(function (x) { return x.id === id; })[0]; };
@@ -95,13 +96,14 @@ Router.daftar('kak', {
       butuhOpd(function (kode) {
         var o = Sesi.opdObj(kode);
         var m = UI.modal({ judul: 'Buat Formulir KAK', ikon: 'filePlus', warna: 'peach', isi: '<form class="form" id="f-kak"><div class="pill p-lavender" style="justify-self:start">' + I('building') + e(o ? o.nama : kode) + '</div>' +
-          F.input('nama_sub', 'Nama sub kegiatan', '', { wajib: true, ph: 'mis. Penyelenggaraan Statistik Sektoral di Lingkup Daerah' }) + F.input('kode_sub', 'Kode sub kegiatan (opsional)', '', { ph: 'mis. 2.21.02.1.01' }) + '</form>',
-          kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-buat>' + I('plus') + 'Buat & isi checklist</button>' });
+          F.input('kegiatan', 'Nama kegiatan', '', { wajib: true, ph: 'mis. Pengelolaan Administrasi Kewilayahan', tip: 'Sesuai RKA/DPA. Nama ini menjadi judul sampul KAK.' }) +
+          F.input('nama_sub', 'Nama sub kegiatan', '', { wajib: true, ph: 'mis. Penyelenggaraan Statistik Sektoral di Lingkup Daerah' }) + F.input('kode_sub', 'Kode sub kegiatan', '', { ph: 'mis. 2.21.02.1.01' }) + '</form>',
+          kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-buat>' + I('plus') + 'Buat & isi dokumen</button>' });
         $('[data-buat]', m.el).onclick = function () {
           var fm = $('#f-kak', m.el), v = UI.bacaForm(fm);
-          if (!v.nama_sub) return UI.tandaiGalat(fm, { nama_sub: 'Nama sub kegiatan wajib diisi.' });
-          simpan('kak.simpan', { opd: kode, nama_sub: v.nama_sub, kode_sub: v.kode_sub, checklist: {}, status: 'DRAFT' }, { form: fm, sukses: 'Formulir KAK dibuat', teks: 'Lengkapi checklist kesiapan di bawah.', render: false })
-            .then(function (r2) { m.tutup(); st.buka = r2.row.id; st.f = 'SEMUA'; Router.tampilkan({ diam: true }); });
+          if (!v.kegiatan || !v.nama_sub) return UI.tandaiGalat(fm, !v.kegiatan ? { kegiatan: 'Nama kegiatan wajib diisi.' } : { nama_sub: 'Nama sub kegiatan wajib diisi.' });
+          simpan('kak.simpan', { opd: kode, nama_sub: v.nama_sub, kode_sub: v.kode_sub, checklist: {}, status: 'DRAFT', isi: { kegiatan: v.kegiatan, sub_kegiatan: v.nama_sub, kode_sub: v.kode_sub } }, { form: fm, sukses: 'Formulir KAK dibuat', teks: 'Lengkapi dokumen per tab.', render: false })
+            .then(function (r2) { m.tutup(); st.buka = r2.row.id; st.f = 'SEMUA'; Router.ke('#/kakdok?id=' + r2.row.id); });
         };
       });
     });
@@ -200,3 +202,137 @@ Router.daftar('romantik', {
     return '<div style="display:grid;gap:20px">' + tanya + isi + '</div>';
   }
 });
+
+/* =============== DOKUMEN KAK: isian bertab sesuai Format KAK Kegiatan Statistik Sektoral + keluaran sampul & isi */
+var KakDok = {
+  isian: function () {                                         // kunci → definisi isian (dari boot)
+    if (KakDok._m) return KakDok._m;
+    var m = {}; (K().kakFormat || []).forEach(function (t) { t.bagian.forEach(function (b) { b.isian.forEach(function (f) { m[f[0]] = { k: f[0], label: f[1], jenis: f[2], wajib: !!f[3], petunjuk: f[4], tab: t.id }; }); }); });
+    return (KakDok._m = m);
+  },
+  terisi: function (v) { return Array.isArray(v) ? v.some(function (r) { return r && r[1] && r[1].length; }) : String(v == null ? '' : v).trim() !== ''; },
+  awal: function (d) {                                         // isian bawaan untuk dokumen baru
+    var b = K().kakBawaan || {}, isi = Object.assign({}, d.isi || {}), ID = ['kegiatan', 'sub_kegiatan', 'kode_sub', 'program', 'unit_kerja'];
+    var kosong = !Object.keys(isi).some(function (k) { return ID.indexOf(k) < 0 && KakDok.terisi(isi[k]); });
+    var isiBila = function (k, v) { if (!KakDok.terisi(isi[k]) && v) isi[k] = v; };
+    if (kosong) Object.keys(b).forEach(function (k) { if (!KakDok.terisi(isi[k])) isi[k] = JSON.parse(JSON.stringify(b[k])); });
+    isiBila('sub_kegiatan', d.nama_sub); isiBila('kode_sub', d.kode_sub); isiBila('tahun_anggaran', String(Sesi.boot.app.tahun || ''));
+    isiBila('tahun_susun', String(new Date().getFullYear())); isiBila('kepala_jabatan', 'Kepala ' + (d.opd_nama || d.opd || '')); isiBila('tempat', 'Kediri');
+    if (kosong) isiBila('tanggal', isoHari());
+    return isi;
+  },
+  medan: function (f, v, boleh) {
+    var mati = boleh ? '' : ' disabled', id = 'kk-' + f.k;
+    if (f.jenis === 'area') return '<textarea class="textarea tumbuh" id="' + id + '" data-k="' + f.k + '" rows="' + (String(v || '').split('\n').length > 3 ? 6 : 3) + '"' + mati + '>' + e(v || '') + '</textarea>';
+    if (f.jenis === 'tanggal') return '<input class="input" type="date" id="' + id + '" data-k="' + f.k + '" value="' + e(v || '') + '"' + mati + '>';
+    if (f.jenis === 'angka') return '<input class="input" inputmode="numeric" id="' + id + '" data-k="' + f.k + '" value="' + e(v || '') + '"' + mati + (f.k === 'pagu' ? ' data-rupiah' : '') + '>' + (f.k === 'pagu' ? '<div class="kecil redup" data-rupiah-teks>' + (v ? 'Rp ' + angka(v) : '') + '</div>' : '');
+    if (f.jenis.indexOf('pilih:') === 0) return '<div class="pilih-chip" data-pilih-k>' + f.jenis.slice(6).split('|').map(function (o) { return '<button type="button" class="' + (o === v ? 'aktif' : '') + '" data-v="' + e(o) + '"' + mati + '>' + e(o) + '</button>'; }).join('') + '<input type="hidden" data-k="' + f.k + '" value="' + e(v || '') + '"></div>';
+    if (f.jenis === 'jadwal') {
+      var rows = Array.isArray(v) && v.length ? v : [['', []]];
+      return '<div class="jadwal-kak" data-jadwal="' + f.k + '"><div class="jdw-g"><div class="jdw-h"><span>Tahapan</span>' + BLN.map(function (b) { return '<span>' + b + '</span>'; }).join('') + '<span></span></div>' +
+        rows.map(function (r) { return KakDok.barisJadwal(r, boleh); }).join('') + '</div>' + (boleh ? '<button type="button" class="btn hantu k" data-jdw-tambah>' + I('plus') + 'Tambah tahapan</button>' : '') + '</div>';
+    }
+    return '<input class="input" id="' + id + '" data-k="' + f.k + '" value="' + e(v || '') + '"' + mati + '>';
+  },
+  barisJadwal: function (r, boleh) {
+    var mati = boleh ? '' : ' disabled';
+    return '<div class="jdw-r"><input class="input" data-jdw-nama value="' + e(r[0] || '') + '" placeholder="Nama tahapan"' + mati + '>' +
+      BLN.map(function (b, i) { var on = (r[1] || []).indexOf(i + 1) >= 0; return '<button type="button" class="jdw-c' + (on ? ' on' : '') + '" data-bln="' + (i + 1) + '" aria-pressed="' + on + '" aria-label="' + BULAN[i] + '"' + mati + '></button>'; }).join('') +
+      (boleh ? '<button type="button" class="btn hantu ikon k" data-jdw-hapus aria-label="Hapus tahapan">' + I('x') + '</button>' : '<span></span>') + '</div>';
+  },
+  kumpul: function (el) {                                      // baca seluruh isian dari DOM
+    var isi = {};
+    $$('[data-k]', el).forEach(function (x) { isi[x.dataset.k] = x.value; });
+    $$('[data-jadwal]', el).forEach(function (j) {
+      isi[j.dataset.jadwal] = $$('.jdw-r', j).map(function (r) { return [$('[data-jdw-nama]', r).value.trim(), $$('.jdw-c.on', r).map(function (c) { return Number(c.dataset.bln); })]; }).filter(function (r) { return r[0]; });
+    });
+    return isi;
+  },
+  cetak: function (d, isi, word) {
+    Ekspor.logika().then(function () {
+      var html = CC.htmlKAKDok(d, isi, d.opd_nama || d.opd, templateCetak(), { lambang: new URL('img/lambang-kediri.png', location.href).href, tandaDraf: !word });
+      var nama = 'KAK ' + (isi.kegiatan || d.nama_sub || '').replace(/[^\w\s-]/g, '').trim().slice(0, 80);
+      if (!word) return Ekspor.pratinjau(html, nama);
+      var blob = new Blob(['﻿', html.replace('<html>', '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">')], { type: 'application/msword' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama + '.doc'; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      UI.toast('sukses', 'Dokumen Word diunduh', nama + '.doc');
+    });
+  }
+};
+
+Router.daftar('kakdok', {
+  induk: 'kak', kerangka: 'daftar',
+  judul: 'Dokumen KAK', sub: function () { return 'Format KAK Kegiatan Statistik Sektoral OPD' + Tip('Disusun mengikuti Perbup Kediri Nomor 12 Tahun 2024 dan Pedoman Penyusunan KAK Statistik Sektoral. Arahkan kursor ke ikon i di setiap isian untuk melihat petunjuk pengisian.'); },
+  muat: function (q) { return q.id ? [['kak.get', { id: q.id }]] : []; },
+  render: function (ctx, h) {
+    if (!h[0]) { Router.ke('#/kak'); return ''; }
+    var d = h[0], st = ctx.st, fmt = K().kakFormat || [], m = KakDok.isian();
+    if (st.id !== d.id || st.ver !== d.diperbarui) { st.id = d.id; st.ver = d.diperbarui; st.isi = KakDok.awal(d); st.ubah = false; st.tab = st.tab || fmt[0].id; }
+    var isi = st.isi, boleh = Sesi.bisaTulis() && !(Sesi.me.peran === 'OPD' && d.status === 'SUBMIT');
+    var hitungTab = function (t) { var w = [], ok = 0; t.bagian.forEach(function (b) { b.isian.forEach(function (f) { if (f[3]) { w.push(f[0]); if (KakDok.terisi(isi[f[0]])) ok++; } }); }); return { ok: ok, n: w.length }; };
+    var lengkap = function () { var w = Object.keys(m).filter(function (k) { return m[k].wajib; }); return Math.round(w.filter(function (k) { return KakDok.terisi(isi[k]); }).length / w.length * 100); };
+    var pct = lengkap();
+    var kepala = '<div class="kartu kak-kepala"><div class="cincin" style="--p:' + pct + '" data-cincin><b>' + pct + '%</b></div><div class="kak-judul"><div class="kecil redup">' + e(d.opd_nama || d.opd) + (d.kode_sub ? ' · ' + e(d.kode_sub) : '') + '</div>' +
+      '<h2 data-judul-kak>' + e(isi.kegiatan || d.nama_sub) + '</h2><div class="baris kecil">' + (d.status === 'SUBMIT' ? '<span class="pill p-navy k">Submit</span>' : '<span class="pill k">Draf</span>') + '<span data-tip="Lampu evaluasi desk (checklist kesiapan) di halaman Desk KAK">' + Label.lampu(d.lampu) + '</span>' +
+      '<span class="redup" data-status-simpan>' + (d.diperbarui ? 'Tersimpan ' + e(waktuLalu(d.diperbarui)) : 'Belum disimpan') + '</span></div></div>' +
+      '<div class="kak-aksi"><a class="btn hantu" href="#/kak">' + I('chevL') + 'Daftar KAK</a><button class="btn" data-aksi="word">' + I('download') + 'Word</button><button class="btn" data-aksi="cetak">' + I('printer') + 'Pratinjau & PDF</button>' +
+      (boleh ? '<button class="btn utama" data-aksi="simpan">' + I('save') + 'Simpan</button>' : '') + '</div></div>';
+    var tabs = '<div class="kak-tab" role="tablist">' + fmt.map(function (t, i) {
+      var c = hitungTab(t);
+      return '<button role="tab" data-tab="' + t.id + '" class="' + (st.tab === t.id ? 'aktif' : '') + '" aria-selected="' + (st.tab === t.id) + '"><span class="no">' + (c.ok === c.n && c.n ? I('check', 'kecil') : i + 1) + '</span><span class="tl">' + e(t.label) + '<small data-hit="' + t.id + '">' + c.ok + '/' + c.n + ' wajib</small></span></button>';
+    }).join('') + '</div>';
+    var panel = fmt.map(function (t, i) {
+      return '<section class="kak-panel" data-panel="' + t.id + '"' + (st.tab === t.id ? '' : ' hidden') + '>' + t.bagian.map(function (b) {
+        return '<div class="kartu kak-bab"><h3 class="bab">' + e(b.bab) + '</h3>' +
+          '<div class="kak-grid">' + (b.bab === 'IDENTITAS KEGIATAN' ? '<div class="field"><label>Perangkat Daerah</label><input class="input" value="' + e(d.opd_nama || d.opd) + '" disabled></div>' : '') + b.isian.map(function (f) {
+            var df = m[f[0]], lebar = df.jenis === 'area' || df.jenis === 'jadwal' || df.jenis.indexOf('pilih:') === 0 || f[0] === 'kegiatan' || f[0] === 'program' || f[0] === 'sub_kegiatan';
+            return '<div class="field' + (lebar ? ' penuh' : '') + '" data-field="' + f[0] + '"><label for="kk-' + f[0] + '">' + e(f[1]) + (f[3] ? ' <span class="wajib-b">*</span>' : '') + Tip(f[4], 'Petunjuk ' + f[1]) + '</label>' + KakDok.medan(df, isi[f[0]], boleh) + '</div>';
+          }).join('') + '</div></div>';
+      }).join('') + '<div class="kak-nav">' + (i ? '<button class="btn" data-ke-tab="' + fmt[i - 1].id + '">' + I('chevL') + e(fmt[i - 1].label) + '</button>' : '<span></span>') +
+        (i < fmt.length - 1 ? '<button class="btn utama" data-ke-tab="' + fmt[i + 1].id + '">' + e(fmt[i + 1].label) + I('chevR') + '</button>' : '<button class="btn utama" data-aksi="cetak">' + I('printer') + 'Lihat hasil KAK</button>') + '</div></section>';
+    }).join('');
+    var segar = function () {                                   // perbarui indikator tanpa merender ulang (fokus tetap)
+      st.isi = KakDok.kumpul(ctx.el); isi = st.isi; st.ubah = true;
+      fmt.forEach(function (t) { var c = hitungTab(t), x = $('[data-hit="' + t.id + '"]', ctx.el); if (x) x.textContent = c.ok + '/' + c.n + ' wajib'; var no = $('[data-tab="' + t.id + '"] .no', ctx.el); if (no) no.innerHTML = c.ok === c.n && c.n ? I('check', 'kecil') : String(fmt.indexOf(t) + 1); });
+      var p2 = lengkap(), cc = $('[data-cincin]', ctx.el); cc.style.setProperty('--p', p2); cc.querySelector('b').textContent = p2 + '%';
+      $('[data-judul-kak]', ctx.el).textContent = isi.kegiatan || d.nama_sub;
+      $('[data-status-simpan]', ctx.el).textContent = 'Ada perubahan belum disimpan';
+      $('[data-status-simpan]', ctx.el).className = 'kuning-teks';
+    };
+    var gantiTab = function (id) {
+      st.tab = id; $$('[data-panel]', ctx.el).forEach(function (p) { p.hidden = p.dataset.panel !== id; });
+      $$('[data-tab]', ctx.el).forEach(function (b) { var on = b.dataset.tab === id; b.classList.toggle('aktif', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+      var k = $('.kak-tab', ctx.el); if (k && k.getBoundingClientRect().top < 0) k.scrollIntoView({ block: 'start' });
+    };
+    ctx.on('click', '[data-tab]', function (ev, b) { gantiTab(b.dataset.tab); });
+    ctx.on('click', '[data-ke-tab]', function (ev, b) { gantiTab(b.dataset.keTab); });
+    ctx.on('input', '[data-k],[data-jdw-nama]', function (ev, x) {
+      if (x.matches('textarea')) { x.style.height = 'auto'; x.style.height = x.scrollHeight + 'px'; }
+      if (x.hasAttribute('data-rupiah')) { x.value = x.value.replace(/\D/g, ''); $('[data-rupiah-teks]', x.parentNode).textContent = x.value ? 'Rp ' + angka(x.value) : ''; }
+      segar();
+    });
+    ctx.on('click', '[data-pilih-k] button', function (ev, b) { var g = b.closest('[data-pilih-k]'); $$('button', g).forEach(function (x) { x.classList.toggle('aktif', x === b); }); $('[data-k]', g).value = b.dataset.v; segar(); });
+    ctx.on('click', '.jdw-c', function (ev, b) { var on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); segar(); });
+    ctx.on('click', '[data-jdw-tambah]', function (ev, b) { var g = $('.jdw-g', b.parentNode); g.insertAdjacentHTML('beforeend', KakDok.barisJadwal(['', []], true)); $('.jdw-r:last-child [data-jdw-nama]', g).focus(); });
+    ctx.on('click', '[data-jdw-hapus]', function (ev, b) { b.closest('.jdw-r').remove(); segar(); });
+    var simpanKak = function () {
+      st.isi = KakDok.kumpul(ctx.el);
+      var kurang = Object.keys(m).filter(function (k) { return m[k].wajib && !KakDok.terisi(st.isi[k]); });
+      return simpan('kak.simpan', { id: d.id, opd: d.kode_opd, isi: st.isi }, { sukses: 'Dokumen KAK tersimpan', teks: kurang.length ? kurang.length + ' isian wajib belum terisi.' : 'Semua isian wajib sudah lengkap.', render: false })
+        .then(function (r2) { st.ubah = false; st.ver = r2.row.diperbarui; var s2 = $('[data-status-simpan]', ctx.el); if (s2) { s2.textContent = 'Tersimpan baru saja'; s2.className = 'redup'; } return r2; });
+    };
+    ctx.aksi('simpan', simpanKak);
+    ctx.aksi('cetak', function () { KakDok.cetak(d, KakDok.kumpul(ctx.el)); });
+    ctx.aksi('word', function () { KakDok.cetak(d, KakDok.kumpul(ctx.el), true); });
+    KakDok.simpanAktif = boleh ? simpanKak : null;
+    ctx.nanti(function () { $$('textarea.tumbuh', ctx.el).forEach(function (x) { x.style.height = 'auto'; x.style.height = Math.max(x.scrollHeight, 76) + 'px'; }); });
+    return '<div class="kak-dok">' + kepala + tabs + panel + '</div>';
+  }
+});
+
+/* Ctrl+S menyimpan dokumen KAK yang sedang dibuka */
+document.addEventListener('keydown', function (ev) {
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S') && location.hash.indexOf('#/kakdok') === 0 && KakDok.simpanAktif) { ev.preventDefault(); KakDok.simpanAktif(); }
+});
+window.addEventListener('beforeunload', function (ev) { var st = HST.kakdok; if (st && st.ubah && location.hash.indexOf('#/kakdok') === 0) { ev.preventDefault(); ev.returnValue = ''; } });

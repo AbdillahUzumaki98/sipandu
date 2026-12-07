@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.0', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.1', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -16,7 +16,7 @@ CC.SKEMA = {
   USULAN: ['id', 'kode_opd', 'id_data', 'jenis', 'nama_lama', 'nama_usulan', 'rincian', 'alasan', 'status', 'pengaju_id', 'pengaju_nama',
     'dibuat', 'verifikator_id', 'verifikator_nama', 'catatan_verifikator', 'diverifikasi'],
   KAK: ['id', 'kode_opd', 'kode_sub', 'nama_sub', 'checklist', 'output_kebijakan', 'catatan', 'lampu', 'skor', 'status', 'dihapus',
-    'dibuat', 'diperbarui', 'oleh'],
+    'dibuat', 'diperbarui', 'oleh', 'isi', 'kelengkapan'],
   ROMANTIK: ['id', 'kode_opd', 'judul', 'cara', 'tanggal_lapangan', 'checklist', 'catatan', 'dihapus', 'dibuat', 'diperbarui', 'oleh'],
   BERITA_ACARA: ['id', 'kode_opd', 'nomor', 'tanggal_desk', 'pic_id', 'pic_nama', 'pic_jabatan', 'perwakilan_nama', 'perwakilan_jabatan',
     'perwakilan_hp', 'tindak_lanjut', 'catatan', 'ringkasan', 'status', 'url_pdf', 'file_id', 'kirim_wa', 'kode_cek', 'dibuat',
@@ -44,9 +44,9 @@ var R_PANTAU = ['SUPER_ADMIN', 'PIMPINAN', 'PIC'];
 
 CC.MENU = [
   { id: 'dashboard', label: 'Dashboard', ikon: 'grid', peran: R_SEMUA, bawah: 1 },
-  { id: 'kak', label: 'Desk KAK', ikon: 'clipboard', peran: R_SEMUA, bawah: 1 },
   { id: 'data', label: 'Pemutakhiran Data', pendek: 'Data 2027', ikon: 'database', peran: R_SEMUA, bawah: 1 },
   { id: 'romantik', label: 'Romantik', ikon: 'badge', peran: R_SEMUA, bawah: 1 },
+  { id: 'kak', label: 'Desk KAK', ikon: 'clipboard', peran: R_SEMUA, bawah: 1 },
   { id: 'usulan', label: 'Usulan Perubahan', ikon: 'filePen', peran: R_SEMUA },
   { id: 'ba', label: 'Berita Acara', ikon: 'fileText', peran: R_SEMUA },
   { id: 'laporan', label: 'Laporan', ikon: 'chart', peran: R_PANTAU },
@@ -119,6 +119,88 @@ CC.KAK_ITEMS = [
   { kode: 'C2', aspek: 'C', teks: 'Indikasi bentuk kebijakan (SK, SE, Perbup, Perda) teridentifikasi', wajib: false },
   { kode: 'C3', aspek: 'C', teks: 'Keterkaitan dengan RPJMD tercantum', wajib: false }
 ];
+/* Format KAK Kegiatan Statistik Sektoral OPD (Perbup Kediri No. 12/2024 + Pedoman KAK Statistik Sektoral).
+   tab → bagian (bab dokumen) → isian [kunci, label, jenis, wajib, petunjuk]. jenis: teks | area | angka | tanggal | pilih:<a|b|c> */
+CC.KAK_FORMAT = [
+  { id: 'identitas', label: 'Identitas', bagian: [{ bab: 'IDENTITAS KEGIATAN', isian: [
+    ['unit_kerja', 'Bidang / Unit Kerja', 'teks', 1, 'Bidang atau unit kerja yang bertanggung jawab terhadap penyelenggaraan kegiatan.'],
+    ['program', 'Nama Program', 'teks', 1, 'Nama program sebagaimana tercantum dalam RKA/DPA OPD.'],
+    ['kegiatan', 'Nama Kegiatan', 'teks', 1, 'Nama kegiatan sebagaimana tercantum dalam RKA/DPA OPD. Nama ini menjadi judul sampul KAK.'],
+    ['sub_kegiatan', 'Nama Subkegiatan', 'teks', 1, 'Nama subkegiatan sebagaimana tercantum dalam RKA/DPA OPD.'],
+    ['kode_sub', 'Kode Subkegiatan', 'teks', 0, 'Kode rekening subkegiatan, mis. 2.21.02.1.01.'],
+    ['tahun_anggaran', 'Tahun Anggaran', 'angka', 1, 'Tahun anggaran pelaksanaan kegiatan (tampil di sampul).'],
+    ['tahun_susun', 'Tahun Penyusunan', 'angka', 1, 'Tahun dokumen KAK disusun (tampil di bagian bawah sampul).'],
+    ['indikator_kinerja', 'Indikator dan Target Kinerja', 'area', 1, 'Indikator dan target kinerja sasaran, program, kegiatan, serta subkegiatan secara berjenjang (cascading).']] }] },
+  { id: 'pendahuluan', label: 'Pendahuluan & Tujuan', bagian: [
+    { bab: 'A. PENDAHULUAN', isian: [
+      ['latar_belakang', 'Latar Belakang', 'area', 1, 'Uraikan: (a) kondisi/permasalahan pembangunan yang butuh dukungan data; (b) kebutuhan data statistik OPD; (c) ketersediaan data saat ini; (d) kesenjangan data; (e) data yang belum tersedia, belum mutakhir, atau perlu ditingkatkan kualitasnya; (f) urgensi kegiatan bagi perencanaan daerah.'],
+      ['dasar_hukum', 'Dasar Hukum', 'area', 1, 'Peraturan yang menjadi landasan kegiatan. Daftar bawaan sudah terisi; sesuaikan dengan regulasi yang berlaku dan relevan.']] },
+    { bab: 'B. MAKSUD DAN TUJUAN', isian: [
+      ['maksud', 'Maksud', 'area', 1, 'Maksud diselenggarakannya kegiatan statistik, khususnya memenuhi kebutuhan data sektoral untuk perencanaan, pelaksanaan, evaluasi, dan pengambilan kebijakan.'],
+      ['tujuan', 'Tujuan', 'area', 1, 'Hasil spesifik yang terukur. Contoh: tersedianya data [nama data] Tahun [tahun] yang akurat, mutakhir, dan dapat dipertanggungjawabkan.']] }] },
+  { id: 'sasaran', label: 'Sasaran & Output', bagian: [{ bab: 'C. SASARAN, OUTPUT, DAN OUTCOME', isian: [
+    ['sasaran', 'Sasaran Kegiatan', 'area', 1, 'Sasaran yang ingin dicapai, termasuk kelompok atau objek yang menjadi sasaran pengumpulan data.'],
+    ['output', 'Output (Keluaran)', 'area', 1, 'Produk konkret: (a) dataset statistik sektoral; (b) metadata statistik; (c) instrumen pengumpulan data; (d) tabulasi dan hasil pengolahan; (e) laporan hasil kegiatan; (f) publikasi statistik.'],
+    ['outcome', 'Outcome (Hasil/Manfaat)', 'area', 1, 'Manfaat dan pemanfaatan data untuk kebijakan, perencanaan pembangunan, evaluasi kinerja OPD, dan pelayanan publik.'],
+    ['indikator_output', 'Indikator dan Target Kinerja', 'area', 1, 'Indikator dan target output kegiatan statistik serta keterkaitannya dengan indikator kinerja program, kegiatan, dan subkegiatan OPD.'],
+    ['penerima_manfaat', 'Penerima Manfaat', 'area', 0, 'Pihak yang memperoleh manfaat: OPD penyelenggara, OPD lain, pemerintah daerah, masyarakat, atau pemangku kepentingan lain.']] }] },
+  { id: 'sumber', label: 'Input & Lokasi', bagian: [
+    { bab: 'D. INPUT (SUMBER DAYA)', isian: [
+      ['sumber_dana', 'Sumber Dana', 'teks', 1, 'Mis. APBD Kabupaten Kediri.'],
+      ['pagu', 'Pagu Anggaran (Rp)', 'angka', 1, 'Nilai pagu anggaran subkegiatan dalam rupiah, tanpa titik.'],
+      ['anggaran', 'Rincian & Rasionalisasi Anggaran', 'area', 0, 'Komponen RAB dan rasionalisasi kebutuhan anggaran terhadap target keluaran.'],
+      ['sdm', 'Sumber Daya Manusia', 'area', 1, 'Personel yang terlibat, pembagian tugas, tanggung jawab, serta kebutuhan tenaga teknis statistik atau pendukung.'],
+      ['peralatan', 'Peralatan, Material, dan Instrumen', 'area', 0, 'Kuesioner, formulir pendataan, pedoman wawancara, perangkat komputer, aplikasi, perangkat lunak pengolahan data, dan lainnya.']] },
+    { bab: 'E. LOKASI KEGIATAN', isian: [
+      ['lokasi', 'Lokasi / Lokus Kegiatan', 'area', 1, 'Lokasi pelaksanaan, cakupan wilayah, dan objek pendataan (mis. seluruh kecamatan, desa/kelurahan, fasilitas layanan).'],
+      ['pihak_terkait', 'Perangkat Daerah / Pihak Terkait', 'area', 0, 'OPD, instansi, atau pihak lain yang mendukung kegiatan, beserta bentuk koordinasinya.']] }] },
+  { id: 'metode', label: 'Lingkup & Metode', bagian: [{ bab: 'F. LINGKUP DAN METODE PELAKSANAAN', isian: [
+    ['ruang_lingkup', 'Ruang Lingkup Kegiatan', 'area', 1, 'Batasan substansi, jenis data, variabel, konsep dan definisi, objek pendataan, cakupan wilayah, dan periode referensi data.'],
+    ['ketersediaan_data', 'Ketersediaan dan Sumber Data', 'area', 0, 'Data dasar yang sudah tersedia, sumber data internal/eksternal, kajian sebelumnya, serta hasil pemeriksaan ketersediaan data.'],
+    ['metode_jenis', 'Jenis Metode', 'pilih:Survei|Sensus|Kompilasi Produk Administrasi', 1, 'Pendekatan teknis penyelenggaraan statistik. Untuk survei, tambahkan rancangan kerangka sampel dan metode pengambilan sampel.'],
+    ['metode', 'Uraian Metode & Alasan Pemilihan', 'area', 1, 'Jelaskan metode yang dipakai beserta alasan pemilihannya.'],
+    ['tahapan', 'Tahapan Pelaksanaan Kegiatan', 'area', 1, 'Tahapan sistematis dari identifikasi kebutuhan data sampai publikasi/diseminasi. Daftar bawaan sudah terisi; sesuaikan.'],
+    ['pengolahan', 'Pengolahan dan Analisis Data', 'area', 0, 'Metode pemeriksaan, validasi, pengolahan, tabulasi, dan analisis data.'],
+    ['kualitas', 'Pengendalian Kualitas Data', 'area', 1, 'Pemeriksaan kelengkapan, konsistensi, akurasi, validitas, dan kesesuaian dengan konsep serta definisi.'],
+    ['metadata', 'Pengelolaan Metadata dan Diseminasi', 'area', 0, 'Penyusunan metadata, dokumentasi, serta mekanisme penyimpanan, penyajian, dan publikasi data.']] }] },
+  { id: 'waktu', label: 'Waktu & Volume', bagian: [
+    { bab: 'G. JANGKA WAKTU PELAKSANAAN', isian: [
+      ['jadwal_tabel', 'Jadwal Pelaksanaan', 'jadwal', 1, 'Klik bulan pada setiap tahapan untuk menandai jadwal. Baris tahapan dapat ditambah atau dihapus.'],
+      ['lama', 'Lama Pelaksanaan', 'teks', 1, 'Jangka waktu penyelesaian seluruh tahapan, mis. 6 (enam) bulan, Juni s.d. November.']] },
+    { bab: 'H. SPESIFIKASI TEKNIS DAN VOLUME PEKERJAAN', isian: [
+      ['spesifikasi', 'Spesifikasi Teknis', 'area', 0, 'Desain instrumen, metode pengumpulan data, kriteria responden/sumber data, prosedur pemeriksaan, dan standar pengolahan.'],
+      ['volume', 'Volume Pekerjaan', 'area', 1, 'Target kuantitatif: jumlah variabel, responden, dokumen yang dikompilasi, wilayah pendataan, atau dataset yang dihasilkan.']] }] },
+  { id: 'pengesahan', label: 'Penutup & Pengesahan', bagian: [
+    { bab: 'I. PENUTUP', isian: [['penutup', 'Penutup', 'area', 1, 'Pernyataan bahwa KAK disusun sebagai pedoman operasional. Kalimat bawaan sudah terisi.']] },
+    { bab: 'PENGESAHAN', isian: [
+      ['tempat', 'Tempat Penyusunan', 'teks', 1, 'Mis. Kediri.'],
+      ['tanggal', 'Tanggal Penyusunan', 'tanggal', 1, 'Tanggal KAK ditandatangani.'],
+      ['kepala_jabatan', 'Jabatan Kepala Perangkat Daerah', 'teks', 1, 'Pejabat yang mengesahkan KAK.'],
+      ['kepala_nama', 'Nama Kepala Perangkat Daerah', 'teks', 1, 'Nama jelas beserta gelar.'],
+      ['kepala_pangkat', 'Pangkat / Golongan', 'teks', 0, 'Mis. Pembina Utama Muda (IV/c).'],
+      ['kepala_nip', 'NIP Kepala Perangkat Daerah', 'teks', 1, '18 digit tanpa spasi.'],
+      ['pptk_nama', 'Nama PPTK / Penanggung Jawab', 'teks', 1, 'KAK disusun oleh PPTK.'],
+      ['pptk_nip', 'NIP PPTK', 'teks', 1, '18 digit tanpa spasi.']] }] }
+];
+CC.KAK_BAWAAN = {
+  dasar_hukum: '1. Undang-Undang Nomor 16 Tahun 1997 tentang Statistik;\n2. Peraturan Presiden Nomor 39 Tahun 2019 tentang Satu Data Indonesia;\n3. Peraturan Menteri Dalam Negeri Nomor 5 Tahun 2024 tentang Satu Data Pemerintahan Dalam Negeri;\n4. Peraturan Bupati Kediri Nomor 12 Tahun 2024 tentang Pedoman Penyusunan Kerangka Acuan Kerja;\n5. Peraturan Bupati Kediri tentang Satu Data Kabupaten Kediri;\n6. Peraturan Bupati Kediri tentang Kedudukan, Susunan Organisasi, Tugas dan Fungsi serta Tata Kerja Perangkat Daerah.',
+  tahapan: 'a. Identifikasi kebutuhan data dan tujuan;\nb. Konsultasi dan konfirmasi kebutuhan data;\nc. Identifikasi konsep, definisi, dan variabel;\nd. Pemeriksaan ketersediaan data;\ne. Penyusunan instrumen dan metodologi;\nf. Pengumpulan data;\ng. Pemeriksaan dan validasi data;\nh. Pengolahan dan analisis data;\ni. Penyusunan laporan dan publikasi/diseminasi.',
+  penutup: 'Kerangka Acuan Kerja ini disusun sebagai pedoman operasional penyelenggaraan kegiatan statistik sektoral agar dapat dilaksanakan secara terarah, efektif, efisien, terukur, dan dapat dipertanggungjawabkan.',
+  sumber_dana: 'APBD Kabupaten Kediri', tempat: 'Kediri', metode_jenis: 'Kompilasi Produk Administrasi',
+  jadwal_tabel: [['Perencanaan dan identifikasi kebutuhan data', []], ['Penyusunan instrumen dan metodologi', []], ['Pengumpulan data', []], ['Pemeriksaan dan validasi data', []], ['Pengolahan dan analisis data', []], ['Penyusunan laporan dan publikasi', []]]
+};
+/* daftar isian rata (kunci → definisi) dan kelengkapan isian wajib */
+CC.kakIsian = function () {
+  if (CC._kakIsian) return CC._kakIsian;
+  var m = {}; CC.KAK_FORMAT.forEach(function (t) { t.bagian.forEach(function (b) { b.isian.forEach(function (f) { m[f[0]] = { k: f[0], label: f[1], jenis: f[2], wajib: !!f[3], petunjuk: f[4], tab: t.id, bab: b.bab }; }); }); });
+  return (CC._kakIsian = m);
+};
+CC.kakTerisi = function (v) { return Array.isArray(v) ? v.some(function (r) { return r && r[1] && r[1].length; }) : String(v === undefined || v === null ? '' : v).trim() !== ''; };
+CC.kakKelengkapan = function (isi) {
+  var m = CC.kakIsian(), w = Object.keys(m).filter(function (k) { return m[k].wajib; }), ok = w.filter(function (k) { return CC.kakTerisi((isi || {})[k]); }).length;
+  return w.length ? Math.round(ok / w.length * 100) : 0;
+};
+
 CC.OUTPUT_KEBIJAKAN = ['Belum ditentukan', 'SK', 'SE', 'Perbup', 'Perda', 'Tidak memerlukan regulasi'];
 
 /* Lampu kesiapan (PRD Lampiran A): Hijau = semua wajib & >=80%; Merah = ada wajib kosong & <50%; selain itu Kuning. */
@@ -401,13 +483,14 @@ CC.antreWA = function (event, penerima, vars, refId, opsi) {
   if (!CC.hpValid(penerima.no_hp)) return false;
   var v = { instansi: CC.setting('NAMA_INSTANSI'), link: CC.setting('APP_URL'), nama: penerima.nama || 'Bapak/Ibu' };
   Object.keys(vars || {}).forEach(function (k) { v[k] = vars[k]; });
+  var idAntre = CC.id('ANT');
   CC.env.db.append('ANTRIAN_NOTIF', [{
-    id: CC.id('ANT'), kanal: opsi.kanal || 'WA', tujuan: CC.hp62(penerima.no_hp), nama: CC.str(penerima.nama, 80),
+    id: idAntre, kanal: opsi.kanal || 'WA', tujuan: CC.hp62(penerima.no_hp), nama: CC.str(penerima.nama, 80),
     pesan: opsi.pesanMentah ? String(opsi.pesanMentah) : CC.isiTemplate(ev.pesan, v), event: event, ref_id: refId || '',
     blast_id: opsi.blastId || '', status: 'Antri', percobaan: '0', respon: '', dibuat: CC.ts(), dikirim: '', berkas: opsi.berkas || ''
   }]);
   CC.env.antreBaru();
-  return true;
+  return idAntre;                                              // truthy: dipakai klien untuk melacak status kirim (OTP)
 };
 /* PIC pengampu sebuah OPD (opd_diampu kosong = semua OPD) */
 CC.picPengampu = function (kode) {
@@ -461,9 +544,9 @@ CC.A['auth.otpMinta'] = { publik: true, tulis: true, fn: function (ctx, p) {
   var kode = CC.env.kodeAcak(6), h = CC.env.hashPass(kode, u.id);
   while (ada && ada.h === h) { kode = CC.env.kodeAcak(6); h = CC.env.hashPass(kode, u.id); }   // tidak pernah sama dengan kode sebelumnya
   CC.env.kv.put(kunci, { h: h, x: now + 5 * 60000, c: 0, kirim: now }, 300);                    // menimpa → kode lama langsung tidak berlaku
-  CC.antreWA('OTP_LOGIN', u, { kode: kode }, u.id);
+  var ref = CC.antreWA('OTP_LOGIN', u, { kode: kode }, u.id);
   CC.log({ user: u }, 'auth.otpMinta', 'PENGGUNA', u.id, u.kode_opd, 'Meminta kode OTP');
-  var res = { hp: CC.samarHp(u.no_hp), berlaku: 300 };
+  var res = { hp: CC.samarHp(u.no_hp), berlaku: 300, ref: ref || '' };
   if (CC.env.demo) res.demoKode = kode;
   return res;
 }};
@@ -504,7 +587,7 @@ CC.A['auth.boot'] = { peran: R_SEMUA, fn: function (ctx) {
     badge: { usulan: usulanMenunggu, notif: CC.notifUntuk(u).belum },
     app: { nama: CC.APP.nama, panjang: CC.APP.panjang, versi: CC.APP.versi, tahun: CC.APP.tahunData, demo: !!CC.env.demo, setelan: setelan },
     k: {
-      kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
+      kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, kakFormat: CC.KAK_FORMAT, kakBawaan: CC.KAK_BAWAAN, output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
       romTahap: CC.ROM_TAHAP, cara: CC.CARA_KEGIATAN, statusData: CC.STATUS_DATA, prioritas: CC.PRIORITAS, klasifikasi: CC.KLASIFIKASI,
       jadwal: CC.JADWAL, peran: Object.keys(CC.PERAN).map(function (k) { return { kode: k, label: CC.PERAN[k].label }; })
     }
@@ -526,6 +609,16 @@ CC.A['auth.gantiSandi'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   CC.env.setRev(u.id);
   CC.log(ctx, 'auth.gantiSandi', 'PENGGUNA', u.id, u.kode_opd, 'Mengganti sandi');
   return { token: CC.buatToken(u) };
+}};
+
+/* Status kirim pesan OTP (dilacak lewat id antrean acak; tidak membuka data akun) */
+CC.A['auth.otpStatus'] = { publik: true, fn: function (ctx, p) {
+  var ref = CC.str(p.ref, 40);
+  if (CC.env.demo) return { status: 'Demo' };
+  if (!/^ANT-[A-Z0-9]+$/.test(ref)) throw CC.galat('VALIDATION', 'Referensi tidak valid.');
+  var r = CC.env.db.get('ANTRIAN_NOTIF', ref);
+  if (!r || r.event !== 'OTP_LOGIN') return { status: 'Tidak ada' };
+  return { status: r.status, respon: CC.str(r.respon, 160), percobaan: Number(r.percobaan) || 0 };
 }};
 
 /* ===== Logika_Data.gs ===== */
@@ -764,9 +857,40 @@ CC.kakPublik = function (r) {
   return {
     id: r.id, kode_opd: r.kode_opd, opd: CC.namaOpd(r.kode_opd), kode_sub: r.kode_sub, nama_sub: r.nama_sub,
     checklist: CC.json(r.checklist, {}), output_kebijakan: r.output_kebijakan || 'Belum ditentukan', catatan: r.catatan,
-    lampu: r.lampu, skor: Number(r.skor) || 0, status: r.status || 'DRAFT', diperbarui: r.diperbarui, oleh: r.oleh
+    lampu: r.lampu, skor: Number(r.skor) || 0, status: r.status || 'DRAFT', diperbarui: r.diperbarui, oleh: r.oleh,
+    kelengkapan: Number(r.kelengkapan) || 0, kegiatan: (CC.json(r.isi, {}) || {}).kegiatan || ''
   };
 };
+/* isi dokumen KAK: hanya kunci yang dikenal, teks dipotong wajar; jadwal = [[tahapan, [bulan 1..12]], …] */
+CC.rapikanIsiKAK = function (isi) {
+  var m = CC.kakIsian(), out = {};
+  Object.keys(m).forEach(function (k) {
+    var v = (isi || {})[k], f = m[k];
+    if (v === undefined || v === null) return;
+    if (f.jenis === 'jadwal') {
+      out[k] = (Array.isArray(v) ? v : []).slice(0, 20).map(function (r) {
+        var bln = (Array.isArray(r && r[1]) ? r[1] : []).map(Number).filter(function (b) { return b >= 1 && b <= 12; });
+        return [CC.str(r && r[0], 160), bln.filter(function (b, i) { return bln.indexOf(b) === i; }).sort(function (a, b) { return a - b; })];
+      }).filter(function (r) { return r[0]; });
+    } else if (f.jenis === 'angka') { var n = String(v).replace(/[^\d]/g, ''); if (n) out[k] = n.slice(0, 15); }
+    else if (f.jenis === 'tanggal') { if (CC.validTanggal(v)) out[k] = String(v).slice(0, 10); }
+    else if (f.jenis.indexOf('pilih:') === 0) { if (f.jenis.slice(6).split('|').indexOf(String(v)) >= 0) out[k] = String(v); }
+    else out[k] = CC.str(v, f.jenis === 'area' ? 4000 : 300);
+  });
+  var json = JSON.stringify(out);
+  if (json.length > 45000) throw CC.galat('VALIDATION', 'Isi KAK terlalu panjang (' + Math.round(json.length / 1000) + ' ribu karakter). Ringkas beberapa uraian.');
+  return out;
+};
+
+CC.A['kak.get'] = { peran: R_SEMUA, fn: function (ctx, p) {
+  var r = CC.env.db.get('KAK', p.id);
+  if (!r || r.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Formulir KAK tidak ditemukan.');
+  CC.wajibOpd(ctx, r.kode_opd);
+  var o = CC.kakPublik(r), opd = CC.opdByKode(r.kode_opd) || {};
+  o.isi = CC.json(r.isi, {}) || {};
+  o.opd_nama = opd.nama || r.kode_opd;
+  return o;
+}};
 CC.hitungLampu = function (rows) {
   var h = { total: 0, HIJAU: 0, KUNING: 0, MERAH: 0, submit: 0 };
   rows.forEach(function (r) { h.total++; if (h[r.lampu] !== undefined) h[r.lampu]++; if (r.status === 'SUBMIT') h.submit++; });
@@ -783,19 +907,26 @@ CC.A['kak.list'] = { peran: R_SEMUA, fn: function (ctx, p) {
 
 CC.A['kak.simpan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd);
+  var lama = p.id ? CC.env.db.get('KAK', p.id) : null, id, statusLama = lama ? lama.status : '';
+  if (lama && (lama.kode_opd !== kode || lama.dihapus === 'YA')) throw CC.galat('NOT_FOUND', 'Formulir KAK tidak ditemukan.');
+  if (lama && lama.status === 'SUBMIT' && ctx.user.peran === 'OPD') throw CC.galat('FORBIDDEN', 'KAK yang sudah disubmit hanya dapat diubah oleh PIC.');
+  var isi = p.isi ? CC.rapikanIsiKAK(p.isi) : (lama ? CC.json(lama.isi, {}) || {} : {});   // simpan checklist saja → isi dokumen tetap
+  if (isi.sub_kegiatan && !p.nama_sub) p.nama_sub = isi.sub_kegiatan;
+  if (isi.kode_sub && !p.kode_sub) p.kode_sub = isi.kode_sub;
   CC.wajib(p, [['nama_sub', 'Nama sub kegiatan']]);
-  var ceklis = {};
-  CC.KAK_ITEMS.forEach(function (it) { if (p.checklist && p.checklist[it.kode]) ceklis[it.kode] = true; });
+  var ceklis = {}, sumberCek = p.checklist || (lama ? CC.json(lama.checklist, {}) : {});
+  CC.KAK_ITEMS.forEach(function (it) { if (sumberCek && sumberCek[it.kode]) ceklis[it.kode] = true; });
   var hasil = CC.lampuKAK(ceklis), ts = CC.ts();
-  var output = CC.OUTPUT_KEBIJAKAN.indexOf(p.output_kebijakan) >= 0 ? p.output_kebijakan : 'Belum ditentukan';
-  var status = CC.str(p.status).toUpperCase() === 'SUBMIT' ? 'SUBMIT' : 'DRAFT';
+  var outIn = p.output_kebijakan !== undefined ? p.output_kebijakan : (lama ? lama.output_kebijakan : '');
+  var output = CC.OUTPUT_KEBIJAKAN.indexOf(outIn) >= 0 ? outIn : 'Belum ditentukan';
+  var status = p.status ? (CC.str(p.status).toUpperCase() === 'SUBMIT' ? 'SUBMIT' : 'DRAFT') : (statusLama || 'DRAFT');
   var patch = {
     kode_sub: CC.str(p.kode_sub, 60), nama_sub: CC.str(p.nama_sub, 300), checklist: JSON.stringify(ceklis), output_kebijakan: output,
-    catatan: CC.str(p.catatan, 1000), lampu: hasil.lampu, skor: String(hasil.skor), status: status, diperbarui: ts, oleh: ctx.user.nama
+    catatan: CC.str(p.catatan !== undefined ? p.catatan : (lama ? lama.catatan : ''), 1000), lampu: hasil.lampu, skor: String(hasil.skor), status: status, diperbarui: ts, oleh: ctx.user.nama,
+    isi: JSON.stringify(isi), kelengkapan: String(CC.kakKelengkapan(isi))
   };
-  var lama = p.id ? CC.env.db.get('KAK', p.id) : null, id, statusLama = lama ? lama.status : '';
+  if (p.isi) { patch.nama_sub = CC.str(isi.sub_kegiatan || p.nama_sub, 300); patch.kode_sub = CC.str(isi.kode_sub || '', 60); }
   if (lama) {
-    if (lama.kode_opd !== kode || lama.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Formulir KAK tidak ditemukan.');
     CC.env.db.update('KAK', lama.id, patch); id = lama.id;
   } else {
     id = CC.id('KAK');
@@ -809,7 +940,7 @@ CC.A['kak.simpan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
     CC.picPengampu(kode).forEach(function (pic) { CC.antreWA('KAK_SUBMIT', pic, { opd: opd.nama, sub: patch.nama_sub, lampu: hasil.lampu }, id); });
   }
   CC.log(ctx, 'kak.simpan', 'KAK', id, kode, (status === 'SUBMIT' ? 'Submit' : 'Simpan draf') + ' KAK "' + patch.nama_sub + '" (' + hasil.lampu + ')');
-  return { row: CC.kakPublik(CC.env.db.get('KAK', id)), lampu: hasil };
+  return { row: CC.kakPublik(CC.env.db.get('KAK', id)), lampu: hasil, kelengkapan: Number(patch.kelengkapan) };
 }};
 
 CC.A['kak.hapus'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
@@ -1248,6 +1379,68 @@ CC.htmlKAK = function (r, opd, t) {
   });
   if (r.catatan) h.push('<h2>Catatan</h2><p>' + e(r.catatan).replace(/\n/g, '<br>') + '</p>');
   h.push('<p class="catatan">' + e(t.BA_CATATAN_HUKUM) + '</p></body></html>');
+  return h.join('');
+};
+
+/* Dokumen KAK lengkap: sampul (judul = nama kegiatan) + isi bab A–I + jadwal + pengesahan. opsi.lambang = src gambar lambang daerah. */
+CC.htmlKAKDok = function (r, isi, opdNama, t, opsi) {
+  opsi = opsi || {}; isi = isi || {};
+  var e = CC.esc, m = CC.kakIsian(), h = [], up = function (s) { return e(String(s || '').toUpperCase()); };
+  var teks = function (v) {                                          // baris "1." / "a." / "-" menjadi daftar rapi, lainnya paragraf
+    var baris = String(v || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(String);
+    if (!baris.length) return '<p class="kosong">…</p>';
+    return baris.map(function (x) {
+      var mm = x.match(/^((?:\d{1,2}|[a-z])[.)]|[-•])\s+(.*)$/);
+      return mm ? '<div class="butir"><span>' + e(mm[1]) + '</span><div>' + e(mm[2]) + '</div></div>' : '<p>' + e(x) + '</p>';
+    }).join('');
+  };
+  var rupiah = function (n) { return n ? 'Rp ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',00' : '…'; };
+  var kegiatan = isi.kegiatan || r.nama_sub || '';
+  var css = CC.CSS_CETAK + '@page{size:A4;margin:22mm 20mm 20mm 25mm}body{font-size:11pt;line-height:1.55}' +
+    '.sampul{height:247mm;display:flex;flex-direction:column;align-items:center;text-align:center;font-weight:bold;page-break-after:always}' +
+    '.sampul .j1{font-size:16pt;margin-top:8mm}.sampul .j2{font-size:15pt;margin-top:6mm}.sampul img{width:52mm;margin:24mm 0 26mm}' +
+    '.sampul .t{font-size:12.5pt;line-height:2}.sampul .isi{flex:1}.sampul .bawah{font-size:12.5pt;line-height:2}' +
+    'h2.bab{font-size:11.5pt;margin:16px 0 6px;text-transform:uppercase}h3.sub{font-size:11pt;margin:10px 0 4px}' +
+    '.butir{display:flex;gap:6px;margin:3px 0;text-align:justify}.butir span{flex:none;min-width:18px}.kosong{color:#999}' +
+    'table.idk td{border:none;padding:2px 4px;vertical-align:top}table.idk td:first-child{width:34%}table.idk td:nth-child(2){width:2%}' +
+    'table.jdw th,table.jdw td{font-size:8.5pt;text-align:center;padding:3px 2px}table.jdw td:first-child,table.jdw td:nth-child(2){text-align:left}.on{background:#444;color:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    '.ttd2{width:100%;margin-top:26px;page-break-inside:avoid}.ttd2 td{border:none;width:50%;text-align:center;vertical-align:top;padding:2px}.ttd2 .ruang{height:70px}';
+  h.push('<!DOCTYPE html><html><head><meta charset="utf-8"><title>KAK ' + e(kegiatan) + '</title><style>' + css + '</style></head><body>');
+  h.push('<div class="sampul"><div class="j1">KERANGKA ACUAN KERJA</div><div class="j2">(KAK)</div>' + (opsi.lambang ? '<img src="' + e(opsi.lambang) + '" alt="Lambang Kabupaten Kediri">' : '<div style="height:90mm"></div>') +
+    '<div class="isi t">KEGIATAN ' + up(kegiatan) + '<br>' + up(t.NAMA_PEMDA ? String(t.NAMA_PEMDA).replace(/^Pemerintah\s+/i, '') : 'Kabupaten Kediri') + '<br>TAHUN ANGGARAN ' + e(isi.tahun_anggaran || CC.APP.tahunData) + '</div>' +
+    '<div class="bawah">' + (isi.unit_kerja ? up(isi.unit_kerja) + '<br>' : '') + up(opdNama) + '<br>' + up(t.NAMA_PEMDA ? String(t.NAMA_PEMDA).replace(/^Pemerintah\s+/i, '') : 'Kabupaten Kediri') + '<br>' + e(isi.tahun_susun || String(isi.tanggal || '').slice(0, 4) || '') + '</div></div>');
+  h.push('<h1 style="font-size:13pt;margin-bottom:2px">KERANGKA ACUAN KERJA (KAK)</h1><p class="nomor" style="font-weight:bold">KEGIATAN STATISTIK SEKTORAL ' + up(opdNama) + '<br>TAHUN ANGGARAN ' + e(isi.tahun_anggaran || CC.APP.tahunData) + '</p>');
+  h.push('<h2 class="bab">Identitas Kegiatan</h2><table class="idk">' + [['Perangkat Daerah', opdNama], ['Bidang/Unit Kerja', isi.unit_kerja], ['Nama Program', isi.program], ['Nama Kegiatan', isi.kegiatan], ['Nama Subkegiatan', (isi.sub_kegiatan || r.nama_sub) + (isi.kode_sub ? ' (' + isi.kode_sub + ')' : '')]]
+    .map(function (x) { return '<tr><td>' + e(x[0]) + '</td><td>:</td><td>' + e(x[1] || '…') + '</td></tr>'; }).join('') + '</table>');
+  h.push('<h3 class="sub">Indikator dan Target Kinerja</h3>' + teks(isi.indikator_kinerja));
+  CC.KAK_FORMAT.forEach(function (tab) {
+    tab.bagian.forEach(function (b) {
+      if (b.bab === 'IDENTITAS KEGIATAN' || b.bab === 'PENGESAHAN') return;
+      h.push('<h2 class="bab">' + e(b.bab) + '</h2>');
+      var tunggal = b.isian.length === 1, no = 0;
+      b.isian.forEach(function (f) {
+        var k = f[0], lewat = k === 'pagu' || k === 'anggaran' || k === 'metode';
+        if (!lewat) no++;
+        var judul = tunggal ? '' : '<h3 class="sub">' + no + '. ' + e(f[1]) + '</h3>';
+        if (k === 'sumber_dana') return h.push('<h3 class="sub">' + no + '. Anggaran</h3><table class="idk"><tr><td>Sumber dana</td><td>:</td><td>' + e(isi.sumber_dana || '…') + '</td></tr><tr><td>Pagu anggaran</td><td>:</td><td>' + rupiah(isi.pagu) + '</td></tr></table>');
+        if (k === 'pagu') return;
+        if (k === 'anggaran') return isi.anggaran ? h.push(teks(isi.anggaran)) : null;
+        if (k === 'metode_jenis') return h.push('<h3 class="sub">' + no + '. Metode Pelaksanaan</h3><p>Metode yang digunakan: <b>' + e(isi.metode_jenis || '…') + '</b>.</p>');
+        if (k === 'metode') return h.push(teks(isi.metode));
+        if (f[2] === 'jadwal') {
+          var jd = Array.isArray(isi[k]) ? isi[k] : [];
+          return h.push(judul + '<table class="jdw"><tr><th style="width:4%">No</th><th>Tahapan</th>' + CC.BULAN.map(function (bl) { return '<th style="width:5%">' + bl.slice(0, 3) + '</th>'; }).join('') + '</tr>' +
+            (jd.length ? jd.map(function (row, j) { return '<tr><td class="angka">' + (j + 1) + '</td><td>' + e(row[0]) + '</td>' + CC.BULAN.map(function (bl, n) { return row[1].indexOf(n + 1) >= 0 ? '<td class="on">&#9632;</td>' : '<td></td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="14">…</td></tr>') + '</table>');
+        }
+        h.push(judul + teks(isi[k]));
+      });
+    });
+  });
+  var tgl = isi.tanggal ? CC.tglIndo(isi.tanggal) : '…………… ' + (isi.tahun_susun || '');
+  h.push('<table class="ttd2"><tr><td>Disusun oleh:<br>PPTK / Penanggung Jawab Kegiatan<div class="ruang"></div><b><u>' + e(isi.pptk_nama || '……………………………') + '</u></b><br>NIP. ' + e(isi.pptk_nip || '……………………') + '</td>' +
+    '<td>' + e(isi.tempat || 'Kediri') + ', ' + e(tgl) + '<br>Mengesahkan,<br>' + e(isi.kepala_jabatan || ('Kepala ' + opdNama)) + '<div class="ruang"></div><b><u>' + e(isi.kepala_nama || '……………………………') + '</u></b>' + (isi.kepala_pangkat ? '<br>' + e(isi.kepala_pangkat) : '') + '<br>NIP. ' + e(isi.kepala_nip || '……………………') + '</td></tr></table>');
+  if (r.status !== 'SUBMIT' && opsi.tandaDraf) h.push('<div class="draf">DRAF</div>');
+  h.push('</body></html>');
   return h.join('');
 };
 
