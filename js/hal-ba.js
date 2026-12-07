@@ -36,6 +36,7 @@ Router.daftar('ba', {
     var form = '<div class="kartu"><div class="kartu-h"><h3>Data Desk</h3>' + (bisaEdit ? '<button class="kanan btn utama k" data-aksi="simpan">' + I('save') + 'Simpan Draf</button>' : '') + '</div>' +
       '<form class="form" id="f-ba"><div class="grid g2" style="gap:14px">' + F.input('tanggal_desk', 'Tanggal desk', b.tanggal_desk || isoHari(), { tipe: 'date', mati: !bisaEdit, wajib: true }) +
       '<div class="field"><label>PIC SIPANDU</label><input class="input" value="' + e(b.pic_nama || d.saya.nama) + '" disabled></div>' +
+      ((bisaEdit && (d.hadir || []).length) ? '<div class="field" style="grid-column:1/-1"><div class="lbl">Dari daftar hadir <span class="redup kecil">· klik untuk mengisi</span></div><div class="baris" style="gap:8px">' + d.hadir.map(function (h, i) { return '<button type="button" class="chip" data-aksi="pakai-hadir" data-i="' + i + '" title="' + e(h.sesi) + '">' + I('user', 'kecil') + e(h.nama) + ' <span class="redup kecil">' + (h.jenis === 'PERWAKILAN' ? 'perwakilan' : 'sendiri') + '</span></button>'; }).join('') + '</div></div>' : '') +
       F.input('perwakilan_nama', 'Nama perwakilan OPD yang hadir', b.perwakilan_nama || '', { mati: !bisaEdit, wajib: true }) + F.input('perwakilan_jabatan', 'Jabatan perwakilan', b.perwakilan_jabatan || '', { mati: !bisaEdit }) +
       F.input('perwakilan_hp', 'Nomor WhatsApp perwakilan', b.perwakilan_hp || '', { tipe: 'tel', mati: !bisaEdit, ph: '08…', tip: 'PDF final dikirim ke nomor ini dan ke pengelola data OPD.' }) + '</div>' +
       F.area('catatan', 'Catatan hasil desk', b.catatan || '', { mati: !bisaEdit, baris: 3 }) +
@@ -62,6 +63,7 @@ Router.daftar('ba', {
       v.tindak_lanjut = $$('.tl-baris', ctx.el).map(function (row) { var o = {}; $$('[data-tl]', row).forEach(function (x) { o[x.dataset.tl] = x.value.trim(); }); return o; }).filter(function (t) { return t.aksi; });
       v.opd = d.opd.kode; return v;
     };
+    ctx.aksi('pakai-hadir', function (ev, btn) { var h = d.hadir[+btn.dataset.i], fm = $('#f-ba', ctx.el); if (!h || !fm) return; fm.perwakilan_nama.value = h.nama; if (h.jabatan) fm.perwakilan_jabatan.value = h.jabatan; if (h.hp && h.hp.indexOf('•') < 0) fm.perwakilan_hp.value = h.hp; UI.toast('sukses', 'Diisi dari daftar hadir', h.nama); });
     ctx.aksi('tambah-tl', function () { $('#tl', ctx.el).insertAdjacentHTML('beforeend', barisTl()); $$('.tl-baris', ctx.el).pop().querySelector('input').focus(); });
     ctx.on('click', '[data-hapus-tl]', function (ev, b2) { b2.closest('.tl-baris').remove(); });
     ctx.on('click', '[data-f-data]', function (ev, a) { if (a.dataset.fData) { HST.data = HST.data || {}; HST.data.f = a.dataset.fData; } });

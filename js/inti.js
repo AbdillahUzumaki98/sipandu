@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.2';
+var VERSI = '1.0.3';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -207,7 +207,7 @@ document.addEventListener('click', function (ev) {
 /* =============== klien API (turbo2 §4.1) */
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau');
+aksiBaca('hadir.sesi hadir.daftar hadir.form hadir.status auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 var API = {
@@ -452,6 +452,11 @@ var Router = {
     if (def && def.publik) { Shell.lepas(); return Router._render(def, r, o, document.getElementById('app')); }
     if (!Sesi.token) return Login.tampil();
     if (!Sesi.boot) return;
+    if (!def && Shell.bolehMenu(r.id)) {                                   // menu dari server ada, tetapi berkas halamannya belum ikut terpasang di frontend
+      Shell.pasang(); Router.r = r; var sv = API.versiServer || '?';
+      document.getElementById('isi').innerHTML = '<div class="isi"><div class="kartu">' + UI.kosong('data', 'Tampilan aplikasi belum diperbarui', (sv !== VERSI ? 'Server sudah versi ' + sv + ', tampilan di browser ini masih versi ' + VERSI + '. ' : 'Berkas halaman ini belum ikut terkirim ke situs. ') + 'Admin perlu mengirim folder frontend terbaru ke GitHub; pengguna cukup memuat ulang.', '<button class="btn utama" data-segarkan-aplikasi>' + I('refresh') + 'Muat ulang aplikasi</button>') + '</div></div>';
+      var bt = $('[data-segarkan-aplikasi]'); if (bt) bt.onclick = Router.segarkanAplikasi; return;
+    }
     if (!def || !Shell.bolehMenu(r.id)) { location.replace('#/dashboard'); return; }
     Shell.pasang(); Shell.aktifkan(r.id, def);
     Router.r = r; HST[r.id] = HST[r.id] || {};
@@ -497,6 +502,13 @@ var Router = {
     if (a && isi && isi.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
     if (Router.r && Router.r.id === 'kakdok' && HST.kakdok && HST.kakdok.ubah) return;
     Router.segarkanDiam();
+  },
+  /* buang cache service worker lalu muat ulang: dipakai saat versi tampilan tertinggal dari server */
+  segarkanAplikasi: function () {
+    var tugas = [];
+    try { if (window.caches) tugas.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (x) { }
+    try { if (navigator.serviceWorker) tugas.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (x) { }
+    Promise.all(tugas).catch(function () { }).then(function () { location.reload(); });
   },
   muatUlang: function () { Router.tampilkan({ ulang: true, tetapGulir: true }); }
 };

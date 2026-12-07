@@ -4,12 +4,16 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.2', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.3', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
   PENGGUNA: ['id', 'username', 'nama', 'jabatan', 'email', 'no_hp', 'peran', 'kode_opd', 'opd_diampu', 'pass_hash', 'pass_salt', 'aktif',
-    'status_wa', 'cek_wa', 'optout_wa', 'pref_pengingat', 'notif_baca_ts', 'notif_dibaca', 'sumber', 'dibuat', 'diperbarui'],
+    'status_wa', 'cek_wa', 'optout_wa', 'pref_pengingat', 'notif_baca_ts', 'notif_dibaca', 'sumber', 'dibuat', 'diperbarui',
+    'jenis', 'berlaku_sampai', 'id_hadir'],
+  SESI_HADIR: ['id', 'nama', 'tanggal', 'selesai', 'maks_perwakilan', 'token', 'status', 'dibuat', 'oleh', 'diperbarui'],
+  KEHADIRAN: ['id', 'id_sesi', 'nama', 'kode_opd', 'no_hp', 'jenis', 'tanda', 'id_akun_cocok', 'status', 'id_akun', 'username', 'berlaku_sampai',
+    'waktu', 'diputus_oleh', 'diputus_ts', 'catatan'],
   OPD: ['kode', 'nama', 'singkatan', 'sheet_sumber', 'urutan', 'aktif', 'romantik_ada', 'romantik_oleh', 'romantik_ts', 'diperbarui'],
   DATA_MASTER: ['id', 'kode_opd', 'no', 'nama', 'prioritas', 'penghasil', 'jadwal', 'satuan', 'klasifikasi', 'dasar_hukum', 'status',
     'keterangan', 'rilis', 'id_usulan', 'verifikasi', 'sumber', 'catatan_sumber', 'baris_sumber', 'dihapus', 'dibuat', 'diperbarui', 'oleh'],
@@ -47,6 +51,7 @@ CC.MENU = [
   { id: 'data', label: 'Pemutakhiran Data', pendek: 'Data 2027', ikon: 'database', peran: R_SEMUA, bawah: 1 },
   { id: 'romantik', label: 'Romantik', ikon: 'badge', peran: R_SEMUA, bawah: 1 },
   { id: 'kak', label: 'Desk KAK', ikon: 'clipboard', peran: R_SEMUA, bawah: 1 },
+  { id: 'hadir', label: 'Daftar Hadir', ikon: 'clipCheck', peran: R_PETUGAS },
   { id: 'usulan', label: 'Usulan Perubahan', ikon: 'filePen', peran: R_SEMUA },
   { id: 'ba', label: 'Berita Acara', ikon: 'fileText', peran: R_SEMUA },
   { id: 'laporan', label: 'Laporan', ikon: 'chart', peran: R_PANTAU },
@@ -251,6 +256,10 @@ CC.NOTIF_EVENTS = {
     pesan: 'Usulan {jenis} dari {opd}: "{data}".\nMohon diverifikasi di SIPANDU.' },
   KAK_SUBMIT: { label: 'KAK disubmit OPD (ke PIC pengampu)', bawaan: false,
     pesan: '{opd} menyubmit KAK "{sub}" dengan lampu {lampu}.' },
+  HADIR_DISETUJUI: { label: 'Perwakilan disetujui (akun sementara)', bawaan: true,
+    pesan: 'Yth. {nama},\nAnda terdaftar sebagai perwakilan *{opd}* di SIPANDU sampai {sampai}.\nMasuk: {link}\nPilih OTP WhatsApp, username: *{username}*\n— {instansi}' },
+  HADIR_MASUK: { label: 'Perwakilan baru menunggu persetujuan (ke admin)', bawaan: false,
+    pesan: 'Perwakilan {opd}: {nama} ({hp}) menunggu persetujuan di daftar hadir {sesi}.' },
   BLAST: { label: 'Pesan massal (blast) dari admin', bawaan: true, pesan: '{pesan}' }
 };
 
@@ -317,9 +326,13 @@ CC.handle = function (req) {
 };
 
 /* ---------- token sesi stateless: payload.base64url + "." + HMAC(payload) */
+/* akun aktif = kolom aktif YA dan (bila akun sementara) belum lewat masa berlaku */
+CC.aktif = function (u) { return !!u && u.aktif === 'YA' && !(Number(u.berlaku_sampai) && CC.env.now().getTime() >= Number(u.berlaku_sampai)); };
 CC.buatToken = function (u) {
   var now = Math.max(CC.env.now().getTime(), Number(CC.env.revAt(u.id) || 0));   // token baru selalu sesudah pencabutan terakhir
-  var p = { u: u.id, r: u.peran, o: u.kode_opd || '', n: u.nama || '', i: now, x: now + CC.SESI_JAM * 3600e3 };
+  var b = Number(u.berlaku_sampai || u.b) || 0, x = now + CC.SESI_JAM * 3600e3;
+  var p = { u: u.id, r: u.peran, o: u.kode_opd || '', n: u.nama || '', i: now, x: b ? Math.min(x, b) : x };   // akun sementara: token berakhir bersama akunnya
+  if (b) p.b = b;
   var body = CC.env.b64u(JSON.stringify(p));
   return body + '.' + CC.env.hmac(body);
 };
@@ -332,8 +345,8 @@ CC.verifikasiToken = function (t, sesi) {
   if (!p.x || p.x < now || !CC.PERAN[p.r]) return null;
   var rev = Number(CC.env.revAt(p.u) || 0);
   if (rev && p.i < rev) return null;                                   // sesi dicabut (peran berubah / nonaktif / ganti sandi)
-  var u = { id: p.u, peran: p.r, kode_opd: p.o, nama: p.n };
-  if (sesi && now - p.i > CC.SESI_JAM * 3600e3 / 2) sesi.tokenBaru = CC.buatToken(u);   // sesi bergeser
+  var u = { id: p.u, peran: p.r, kode_opd: p.o, nama: p.n, b: p.b || 0 };
+  if (sesi && now - p.i > CC.SESI_JAM * 3600e3 / 2 && !(p.b && p.x >= p.b)) sesi.tokenBaru = CC.buatToken(u);   // sesi bergeser (tidak melewati masa berlaku)
   return u;
 };
 CC.samaAman = function (a, b) {
@@ -496,13 +509,13 @@ CC.antreWA = function (event, penerima, vars, refId, opsi) {
 /* PIC pengampu sebuah OPD (opd_diampu kosong = semua OPD) */
 CC.picPengampu = function (kode) {
   return CC.env.db.all('PENGGUNA').filter(function (u) {
-    if (u.peran !== 'PIC' || u.aktif !== 'YA') return false;
+    if (u.peran !== 'PIC' || !CC.aktif(u)) return false;
     var d = CC.diampu(u);
     return !d.length || d.indexOf(kode) >= 0;
   });
 };
 CC.penggunaOpd = function (kode) {
-  return CC.env.db.all('PENGGUNA').filter(function (u) { return u.peran === 'OPD' && u.aktif === 'YA' && u.kode_opd === kode; });
+  return CC.env.db.all('PENGGUNA').filter(function (u) { return u.peran === 'OPD' && CC.aktif(u) && u.kode_opd === kode; });
 };
 
 /* ===== Logika_Auth.gs ===== */
@@ -524,9 +537,9 @@ CC.A['auth.login'] = { publik: true, tulis: true, fn: function (ctx, p) {
   CC.cekBatasCoba('login_' + uname);
   var u = CC.penggunaByUsername(uname);
   if (!u && CC.env.darurat(uname, pass)) { CC.resetGagal('login_' + uname); return CC.sesiBaru(ctx, CC.penggunaDarurat(), 'akses darurat'); }
-  if (!u || u.aktif !== 'YA' || !u.pass_hash || !CC.samaAman(CC.env.hashPass(pass, u.pass_salt), u.pass_hash)) {
+  if (!CC.aktif(u) || !u.pass_hash || !CC.samaAman(CC.env.hashPass(pass, u.pass_salt), u.pass_hash)) {
     CC.catatGagal('login_' + uname);
-    if (u && u.aktif === 'YA' && !u.pass_hash) throw CC.galat('AUTH_FAILED', 'Akun ini belum memiliki password. Gunakan tab OTP WhatsApp.');
+    if (CC.aktif(u) && !u.pass_hash) throw CC.galat('AUTH_FAILED', 'Akun ini belum memiliki password. Gunakan tab OTP WhatsApp.');
     throw CC.galat('AUTH_FAILED', 'Username atau password salah.');
   }
   CC.resetGagal('login_' + uname);
@@ -538,7 +551,7 @@ CC.A['auth.otpMinta'] = { publik: true, tulis: true, fn: function (ctx, p) {
   if (!uname) throw CC.galat('VALIDATION', 'Isi username terlebih dahulu.');
   CC.cekBatasCoba('otp_' + uname);
   var u = CC.penggunaByUsername(uname);
-  if (!u || u.aktif !== 'YA') { CC.catatGagal('otp_' + uname); throw CC.galat('AUTH_FAILED', 'Username tidak terdaftar atau akun nonaktif.'); }
+  if (!CC.aktif(u)) { CC.catatGagal('otp_' + uname); throw CC.galat('AUTH_FAILED', 'Username tidak terdaftar atau akun nonaktif.'); }
   if (!CC.hpValid(u.no_hp)) throw CC.galat('AUTH_FAILED', 'Nomor WhatsApp akun ini belum diisi. Hubungi admin SIPANDU.');
   var now = CC.env.now().getTime(), kunci = 'otp_' + u.id, ada = CC.env.kv.get(kunci);
   if (ada && ada.kirim > now - 30000) throw CC.galat('RATE_LIMIT', 'Kode baru saja dikirim. Tunggu 30 detik sebelum meminta lagi.');
@@ -556,7 +569,7 @@ CC.A['auth.otpVerifikasi'] = { publik: true, tulis: true, fn: function (ctx, p) 
   var uname = CC.norm(p.username), pin = CC.str(p.pin).replace(/\D/g, '');
   if (!uname || pin.length !== 6) throw CC.galat('VALIDATION', 'Masukkan 6 digit kode dari WhatsApp.');
   var u = CC.penggunaByUsername(uname);
-  if (!u || u.aktif !== 'YA') throw CC.galat('AUTH_FAILED', 'Username tidak terdaftar atau akun nonaktif.');
+  if (!CC.aktif(u)) throw CC.galat('AUTH_FAILED', 'Username tidak terdaftar atau akun nonaktif.');
   var kunci = 'otp_' + u.id, st = CC.env.kv.get(kunci), now = CC.env.now().getTime();
   if (!st || st.x < now) throw CC.galat('AUTH_FAILED', 'Kode sudah kedaluwarsa. Minta kode baru.');
   if (st.c >= 3) { CC.env.kv.remove(kunci); throw CC.galat('AUTH_FAILED', 'Terlalu banyak percobaan. Minta kode baru.'); }
@@ -572,7 +585,7 @@ CC.A['auth.otpVerifikasi'] = { publik: true, tulis: true, fn: function (ctx, p) 
 /* Boot: satu panggilan berisi semua yang dibutuhkan kerangka aplikasi */
 CC.A['auth.boot'] = { peran: R_SEMUA, fn: function (ctx) {
   var u = CC.penggunaById(ctx.user.id) || (ctx.user.id === 'darurat' ? CC.penggunaDarurat() : null);
-  if (!u || u.aktif !== 'YA') throw CC.galat('AUTH_REQUIRED', 'Akun tidak aktif. Silakan masuk kembali.');
+  if (!CC.aktif(u)) throw CC.galat('AUTH_REQUIRED', 'Akun tidak aktif. Silakan masuk kembali.');
   var diampu = CC.diampu(u);
   var menu = CC.MENU.filter(function (m) { return m.peran === R_SEMUA || m.peran.indexOf(u.peran) >= 0; })
     .map(function (m) { return { id: m.id, label: m.label, pendek: m.pendek || m.label, ikon: m.ikon, bawah: !!m.bawah }; });
@@ -1208,7 +1221,8 @@ CC.A['ba.get'] = { peran: R_SEMUA, fn: function (ctx, p) {
   return {
     opd: { kode: kode, nama: CC.namaOpd(kode) }, ba: CC.baPublik(CC.baTerbaru(kode)), isi: isi, cek: CC.cekBA(isi), template: CC.templateBA(),
     pengelola: CC.penggunaOpd(kode).map(function (u) { return { nama: u.nama, jabatan: u.jabatan, hp: CC.samarHp(u.no_hp), adaHp: CC.hpValid(u.no_hp) }; }),
-    saya: { nama: ctx.user.nama, jabatan: saya.jabatan || CC.setting('BA_JABATAN_PIC') }
+    saya: { nama: ctx.user.nama, jabatan: saya.jabatan || CC.setting('BA_JABATAN_PIC') },
+    hadir: CC.hadirOpd ? CC.hadirOpd(kode, ctx.user.peran === 'SUPER_ADMIN' || ctx.user.peran === 'PIC') : []
   };
 }};
 
@@ -1511,7 +1525,7 @@ CC.akunPublik = function (u) {
   return {
     id: u.id, username: u.username, nama: u.nama, jabatan: u.jabatan, email: u.email, no_hp: CC.hp08(u.no_hp), peran: u.peran,
     peranLabel: CC.PERAN[u.peran] ? CC.PERAN[u.peran].label : u.peran, kode_opd: u.kode_opd, nama_opd: u.kode_opd ? CC.namaOpd(u.kode_opd) : '',
-    opd_diampu: CC.diampu(u), aktif: u.aktif === 'YA', status_wa: u.status_wa || '', cek_wa: u.cek_wa || '', optout_wa: u.optout_wa === 'YA',
+    opd_diampu: CC.diampu(u), aktif: CC.aktif(u), jenis: u.jenis || '', berlaku_sampai: Number(u.berlaku_sampai) || 0, status_wa: u.status_wa || '', cek_wa: u.cek_wa || '', optout_wa: u.optout_wa === 'YA',
     sumber: u.sumber, punyaSandi: !!u.pass_hash, inisial: CC.inisial(u.nama), hpValid: CC.hpValid(u.no_hp)
   };
 };
@@ -1634,7 +1648,7 @@ CC.penerimaBlast = function (sasaran) {
   var agr = (sasaran === 'BA_BELUM' || sasaran === 'DATA_BELUM') ? CC.agregat() : null;
   var seen = {};
   return CC.env.db.all('PENGGUNA').filter(function (u) {
-    if (u.aktif !== 'YA' || !CC.hpValid(u.no_hp) || u.optout_wa === 'YA') return false;
+    if (!CC.aktif(u) || !CC.hpValid(u.no_hp) || u.optout_wa === 'YA') return false;
     var ok = sasaran === 'SEMUA' || (sasaran.indexOf('PERAN:') === 0 && u.peran === sasaran.slice(6)) || (sasaran.indexOf('OPD:') === 0 && u.kode_opd === sasaran.slice(4));
     if (sasaran === 'BA_BELUM') ok = u.peran === 'OPD' && agr[u.kode_opd] && agr[u.kode_opd].baStatus !== 'FINAL';
     if (sasaran === 'DATA_BELUM') ok = u.peran === 'OPD' && agr[u.kode_opd] && agr[u.kode_opd].data.BELUM > 0;
@@ -1667,3 +1681,227 @@ CC.A['admin.blastList'] = { peran: R_ADMIN, fn: function () {
   var rows = CC.env.db.all('BLAST').slice().sort(function (a, b) { return a.dibuat < b.dibuat ? 1 : -1; }).slice(0, 30);
   return { rows: rows };
 }};
+
+/* ===== Logika_Hadir.gs ===== */
+/* Logika_Hadir.gs — Daftar hadir Desk OPD lewat QR (logika bersama: server, mode demo, simulator).
+   Alur: Super Admin membuat sesi → QR berisi tautan publik bertoken → peserta isi Nama, OPD, No WA.
+   - Nomor WA sama dengan akun OPD terdaftar → HADIR (hadir sendiri), akun tetap dipakai.
+   - Nomor berbeda → PERWAKILAN berstatus MENUNGGU; setelah disetujui admin/PIC dibuat akun sementara
+     (login OTP WhatsApp) yang otomatis berakhir 24 jam setelah disetujui atau saat sesi selesai, mana yang lebih dulu.
+   Akun asli tetap aktif bersamaan (banyak pengguna per OPD). */
+
+CC.HADIR_JAM = 24;
+CC.HADIR_TANDA = {
+  NAMA_SAMA: 'Nama sama dengan akun terdaftar, nomor WA berbeda',
+  AKUN_NONAKTIF: 'Nomor cocok dengan akun yang sedang nonaktif',
+  NOMOR_OPD_LAIN: 'Nomor ini terdaftar di OPD lain'
+};
+
+/* waktu selesai sesi (epoch ms). tanggal 'yyyy-MM-dd' + selesai 'HH:mm' dalam zona waktu skrip (Asia/Jakarta, +07:00) */
+CC.hadirSelesaiMs = function (s) {
+  var t = String(s.tanggal || '').slice(0, 10), j = /^\d{2}:\d{2}$/.test(String(s.selesai)) ? s.selesai : '23:59';
+  var ms = Date.parse(t + 'T' + j + ':00+07:00');
+  return isNaN(ms) ? 0 : ms;
+};
+CC.hadirTerbuka = function (s) { return !!s && s.status === 'BUKA' && CC.env.now().getTime() < CC.hadirSelesaiMs(s); };
+CC.tsDariMs = function (ms) {                                         // epoch → 'yyyy-MM-dd HH:mm' WIB untuk tampilan
+  var d = new Date(Number(ms) + 7 * 3600e3), z = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getUTCFullYear() + '-' + z(d.getUTCMonth() + 1) + '-' + z(d.getUTCDate()) + ' ' + z(d.getUTCHours()) + ':' + z(d.getUTCMinutes());
+};
+CC.sesiPublik = function (s, lengkap) {
+  var o = { id: s.id, nama: s.nama, tanggal: s.tanggal, selesai: s.selesai, maks: Number(s.maks_perwakilan) || 2, status: s.status, terbuka: CC.hadirTerbuka(s), selesai_ms: CC.hadirSelesaiMs(s) };
+  if (lengkap) { o.token = s.token; o.dibuat = s.dibuat; o.oleh = s.oleh; }
+  return o;
+};
+CC.hadirPublik = function (r, penuh) {
+  return { id: r.id, id_sesi: r.id_sesi, nama: r.nama, opd: r.kode_opd, nama_opd: CC.namaOpd(r.kode_opd), hp: penuh ? r.no_hp : CC.samarHp(r.no_hp), jenis: r.jenis,
+    tanda: r.tanda ? r.tanda.split(',').filter(String) : [], status: r.status, username: r.username || '', berlaku_sampai: Number(r.berlaku_sampai) || 0,
+    akun_cocok: r.id_akun_cocok ? ((CC.penggunaById(r.id_akun_cocok) || {}).nama || '') : '', waktu: r.waktu, diputus_oleh: r.diputus_oleh || '', catatan: r.catatan || '' };
+};
+CC.sesiByToken = function (t) {
+  t = CC.str(t, 64);
+  if (!/^[A-Za-z0-9]{16,64}$/.test(t)) return null;
+  return CC.env.db.all('SESI_HADIR').filter(function (s) { return CC.samaAman(s.token, t); })[0] || null;
+};
+CC.normNama = function (v) { return CC.norm(v).replace(/[^a-z ]/g, ' ').replace(/\b(drs?|ir|st|se|sh|mm|msi|mt|mpd|spd|skom|amd|ssos|sip|ssi)\b/g, ' ').replace(/\s+/g, ' ').trim(); };
+
+/* ---------- Super Admin: kelola sesi */
+CC.A['hadir.sesi'] = { peran: R_PETUGAS, fn: function () {
+  var rows = CC.env.db.all('KEHADIRAN'), hit = {};
+  rows.forEach(function (r) { var h = hit[r.id_sesi] = hit[r.id_sesi] || { total: 0, menunggu: 0 }; h.total++; if (r.status === 'MENUNGGU') h.menunggu++; });
+  return CC.env.db.all('SESI_HADIR').map(function (s) { var o = CC.sesiPublik(s, true); o.jumlah = hit[s.id] || { total: 0, menunggu: 0 }; return o; })
+    .sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)) || String(b.dibuat).localeCompare(String(a.dibuat)); });
+}};
+
+CC.A['hadir.sesiSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  CC.wajib(p, [['nama', 'Nama kegiatan'], ['tanggal', 'Tanggal']]);
+  if (!CC.validTanggal(p.tanggal)) throw CC.galat('VALIDATION', 'Periksa isian.', { tanggal: 'Format tanggal tidak valid.' });
+  var jam = CC.str(p.selesai || '16:00', 5);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(jam)) throw CC.galat('VALIDATION', 'Periksa isian.', { selesai: 'Format jam HH:MM, mis. 16:00.' });
+  var maks = Math.round(Number(p.maks_perwakilan === undefined || p.maks_perwakilan === '' ? 2 : p.maks_perwakilan));
+  if (!(maks >= 0 && maks <= 20)) throw CC.galat('VALIDATION', 'Periksa isian.', { maks_perwakilan: 'Isi angka 0–20.' });
+  if (CC.hadirSelesaiMs({ tanggal: p.tanggal, selesai: jam }) <= CC.env.now().getTime()) throw CC.galat('VALIDATION', 'Periksa isian.', { selesai: 'Waktu selesai sudah lewat. Pilih tanggal atau jam yang akan datang.' });
+  var ts = CC.ts(), patch = { nama: CC.str(p.nama, 160), tanggal: p.tanggal, selesai: jam, maks_perwakilan: String(maks), diperbarui: ts }, id;
+  if (p.id) {
+    if (!CC.env.db.get('SESI_HADIR', p.id)) throw CC.galat('NOT_FOUND', 'Sesi tidak ditemukan.');
+    id = p.id; CC.env.db.update('SESI_HADIR', id, patch);
+  } else {
+    id = CC.id('HDR');
+    CC.env.db.insert('SESI_HADIR', [Object.assign({ id: id, token: CC.env.sandiAcak(24), status: 'BUKA', dibuat: ts, oleh: ctx.user.nama }, patch)]);
+  }
+  CC.log(ctx, 'hadir.sesiSimpan', 'SESI_HADIR', id, '', (p.id ? 'Mengubah' : 'Membuat') + ' sesi daftar hadir "' + patch.nama + '"');
+  return { sesi: CC.sesiPublik(CC.env.db.get('SESI_HADIR', id), true) };
+}};
+
+CC.A['hadir.sesiStatus'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var s = CC.env.db.get('SESI_HADIR', p.id); if (!s) throw CC.galat('NOT_FOUND', 'Sesi tidak ditemukan.');
+  var patch = { diperbarui: CC.ts() }, ket;
+  if (p.aksi === 'TUTUP' || p.aksi === 'BUKA') { patch.status = p.aksi; ket = p.aksi === 'TUTUP' ? 'Menutup' : 'Membuka'; }
+  else if (p.aksi === 'QR_BARU') { patch.token = CC.env.sandiAcak(24); ket = 'Mengganti QR'; }
+  else throw CC.galat('VALIDATION', 'Aksi tidak dikenal.');
+  CC.env.db.update('SESI_HADIR', s.id, patch);
+  if (p.aksi === 'TUTUP') CC.akhiriPerwakilan(s.id, 'Sesi ditutup');                 // kegiatan selesai → akun sementara berakhir
+  CC.log(ctx, 'hadir.sesiStatus', 'SESI_HADIR', s.id, '', ket + ' sesi "' + s.nama + '"');
+  return { sesi: CC.sesiPublik(CC.env.db.get('SESI_HADIR', s.id), true) };
+}};
+
+CC.A['hadir.daftar'] = { peran: R_PETUGAS, fn: function (ctx, p) {
+  var s = CC.env.db.get('SESI_HADIR', p.id); if (!s) throw CC.galat('NOT_FOUND', 'Sesi tidak ditemukan.');
+  var rows = CC.env.db.all('KEHADIRAN').filter(function (r) { return r.id_sesi === s.id; })
+    .sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); }).map(function (r) { return CC.hadirPublik(r, true); });
+  var rek = { total: rows.length, sendiri: 0, menunggu: 0, disetujui: 0, ditolak: 0, opd: {} };
+  rows.forEach(function (r) {
+    if (r.status === 'HADIR') rek.sendiri++; else if (r.status === 'MENUNGGU') rek.menunggu++; else if (r.status === 'DISETUJUI' || r.status === 'BERAKHIR') rek.disetujui++; else if (r.status === 'DITOLAK') rek.ditolak++;
+    if (r.status !== 'DITOLAK') rek.opd[r.opd] = 1;
+  });
+  rek.opd = Object.keys(rek.opd).length;
+  return { sesi: CC.sesiPublik(s, true), rows: rows, rekap: rek, tanda: CC.HADIR_TANDA };
+}};
+
+/* ---------- Publik: formulir lewat QR */
+CC.A['hadir.form'] = { publik: true, fn: function (ctx, p) {
+  var s = CC.sesiByToken(p.t);
+  if (!s) throw CC.galat('NOT_FOUND', 'Tautan daftar hadir tidak berlaku. Pindai ulang QR di lokasi kegiatan.');
+  return { sesi: CC.sesiPublik(s), opd: CC.opdSemua().map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan }; }), instansi: CC.setting('NAMA_INSTANSI'), kontak: CC.kontakWA() };
+}};
+
+CC.A['hadir.isi'] = { publik: true, tulis: true, fn: function (ctx, p) {
+  var s = CC.sesiByToken(p.t);
+  if (!s) throw CC.galat('NOT_FOUND', 'Tautan daftar hadir tidak berlaku. Pindai ulang QR di lokasi kegiatan.');
+  if (!CC.hadirTerbuka(s)) throw CC.galat('CONFLICT', 'Daftar hadir "' + s.nama + '" sudah ditutup.');
+  var f = {};
+  var nama = CC.str(p.nama, 120), kode = CC.str(p.opd, 40), hp = CC.hp08(p.hp);
+  if (nama.length < 3) f.nama = 'Tulis nama lengkap.';
+  if (!CC.opdByKode(kode)) f.opd = 'Pilih OPD / instansi.';
+  if (!CC.hpValid(hp)) f.hp = 'Nomor WhatsApp tidak valid (contoh 081234567890).';
+  if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa isian.', f);
+  CC.cekBatasCoba('hadir_' + hp);
+  var semua = CC.env.db.all('KEHADIRAN').filter(function (r) { return r.id_sesi === s.id; });
+  var lama = semua.filter(function (r) { return r.no_hp === hp; })[0];
+  if (lama) {                                                          // satu nomor = satu kehadiran per sesi
+    if (lama.kode_opd !== kode) { CC.catatGagal('hadir_' + hp); throw CC.galat('CONFLICT', 'Nomor ini sudah tercatat hadir untuk ' + CC.namaOpd(lama.kode_opd) + ' pada kegiatan ini.'); }
+    return { ref: lama.id, status: lama.status, jenis: lama.jenis, ulang: true };
+  }
+  var akunOpd = CC.env.db.all('PENGGUNA').filter(function (u) { return u.peran === 'OPD' && u.kode_opd === kode && u.jenis !== 'PERWAKILAN'; });
+  var cocok = akunOpd.filter(function (u) { return CC.hp08(u.no_hp) === hp; })[0];
+  var tanda = [], jenis, status;
+  if (cocok) {
+    jenis = 'SENDIRI';
+    if (CC.aktif(cocok)) status = 'HADIR'; else { status = 'MENUNGGU'; tanda.push('AKUN_NONAKTIF'); }
+  } else {
+    jenis = 'PERWAKILAN'; status = 'MENUNGGU';
+    var maks = Number(s.maks_perwakilan); if (isNaN(maks)) maks = 2;
+    var terpakai = semua.filter(function (r) { return r.kode_opd === kode && r.jenis === 'PERWAKILAN' && r.status !== 'DITOLAK'; }).length;
+    if (terpakai >= maks) throw CC.galat('CONFLICT', maks ? 'Kuota perwakilan ' + CC.namaOpd(kode) + ' (' + maks + ' orang) sudah penuh. Hubungi panitia di meja registrasi.' : 'Kegiatan ini tidak menerima perwakilan. Hubungi panitia di meja registrasi.');
+    var nn = CC.normNama(nama);
+    var namaSama = akunOpd.filter(function (u) { var a = CC.normNama(u.nama); return a && nn && (a === nn || a.indexOf(nn) === 0 || nn.indexOf(a) === 0); })[0];
+    if (namaSama) { tanda.push('NAMA_SAMA'); cocok = namaSama; }
+    if (CC.env.db.all('PENGGUNA').some(function (u) { return u.peran === 'OPD' && u.kode_opd !== kode && u.jenis !== 'PERWAKILAN' && CC.hp08(u.no_hp) === hp; })) tanda.push('NOMOR_OPD_LAIN');
+  }
+  var id = CC.id('HDN'), ts = CC.ts();
+  CC.env.db.insert('KEHADIRAN', [{ id: id, id_sesi: s.id, nama: nama, kode_opd: kode, no_hp: hp, jenis: jenis, tanda: tanda.join(','), id_akun_cocok: cocok ? cocok.id : '',
+    status: status, id_akun: jenis === 'SENDIRI' && cocok ? cocok.id : '', username: jenis === 'SENDIRI' && cocok ? cocok.username : '', berlaku_sampai: '', waktu: ts, diputus_oleh: '', diputus_ts: '', catatan: '' }]);
+  CC.log({ user: { nama: nama } }, 'hadir.isi', 'KEHADIRAN', id, kode, (jenis === 'SENDIRI' ? 'Hadir sendiri' : 'Perwakilan menunggu persetujuan') + ' · ' + s.nama);
+  if (status === 'MENUNGGU') {
+    var petugas = CC.env.db.all('PENGGUNA').filter(function (u) { return CC.aktif(u) && (u.peran === 'SUPER_ADMIN' || (u.peran === 'PIC' && CC.diampu(u).indexOf(kode) >= 0)); });
+    petugas.forEach(function (u) { CC.notif(u.id, 'TUGAS', 'hadir', 'Perwakilan menunggu persetujuan', nama + ' · ' + CC.namaOpd(kode) + (tanda.length ? ' · ' + tanda.map(function (t) { return CC.HADIR_TANDA[t]; }).join('; ') : ''), '#/hadir?id=' + s.id); });
+    petugas.filter(function (u) { return u.peran === 'SUPER_ADMIN'; }).forEach(function (u) { CC.antreWA('HADIR_MASUK', u, { opd: CC.namaOpd(kode), nama: nama, hp: CC.samarHp(hp), sesi: s.nama }, id); });
+  }
+  return { ref: id, status: status, jenis: jenis };
+}};
+
+CC.A['hadir.status'] = { publik: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('KEHADIRAN', CC.str(p.ref, 40)), s = r ? CC.env.db.get('SESI_HADIR', r.id_sesi) : null;
+  if (!r || !s || !CC.samaAman(s.token, CC.str(p.t, 64))) throw CC.galat('NOT_FOUND', 'Data kehadiran tidak ditemukan.');
+  var o = { status: r.status, jenis: r.jenis, nama: r.nama, nama_opd: CC.namaOpd(r.kode_opd), berlaku_sampai: Number(r.berlaku_sampai) || 0, catatan: r.status === 'DITOLAK' ? r.catatan : '' };
+  if (r.status === 'HADIR' || r.status === 'DISETUJUI') o.username = r.username;          // hanya tampil di HP orang yang mengisi (butuh token sesi + ref acak)
+  return o;
+}};
+
+/* ---------- Admin/PIC: putuskan perwakilan */
+CC.A['hadir.putus'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('KEHADIRAN', p.id); if (!r) throw CC.galat('NOT_FOUND', 'Data kehadiran tidak ditemukan.');
+  if (ctx.user.peran === 'PIC' && CC.diampu(CC.penggunaById(ctx.user.id) || {}).indexOf(r.kode_opd) < 0) throw CC.galat('FORBIDDEN', 'OPD ini tidak Anda ampu.');
+  if (r.status !== 'MENUNGGU') throw CC.galat('CONFLICT', 'Kehadiran ini sudah diputuskan (' + r.status + ').');
+  var s = CC.env.db.get('SESI_HADIR', r.id_sesi), ts = CC.ts(), now = CC.env.now().getTime();
+  if (p.keputusan === 'TOLAK') {
+    if (!CC.str(p.catatan)) throw CC.galat('VALIDATION', 'Periksa isian.', { catatan: 'Tulis alasan penolakan.' });
+    CC.env.db.update('KEHADIRAN', r.id, { status: 'DITOLAK', catatan: CC.str(p.catatan, 300), diputus_oleh: ctx.user.nama, diputus_ts: ts });
+    CC.log(ctx, 'hadir.putus', 'KEHADIRAN', r.id, r.kode_opd, 'Menolak kehadiran ' + r.nama);
+    return { row: CC.hadirPublik(CC.env.db.get('KEHADIRAN', r.id), true) };
+  }
+  if (p.keputusan !== 'SETUJU') throw CC.galat('VALIDATION', 'Keputusan tidak dikenal.');
+  if (r.jenis === 'SENDIRI') {                                         // akun asli sedang nonaktif → diaktifkan kembali
+    var asli = CC.penggunaById(r.id_akun_cocok);
+    if (!asli) throw CC.galat('NOT_FOUND', 'Akun terdaftar tidak ditemukan.');
+    CC.env.db.update('PENGGUNA', asli.id, { aktif: 'YA', diperbarui: ts });
+    CC.env.db.update('KEHADIRAN', r.id, { status: 'HADIR', id_akun: asli.id, username: asli.username, catatan: CC.str(p.catatan, 300), diputus_oleh: ctx.user.nama, diputus_ts: ts });
+    CC.log(ctx, 'hadir.putus', 'KEHADIRAN', r.id, r.kode_opd, 'Mengaktifkan kembali akun ' + asli.username + ' (hadir sendiri)');
+    return { row: CC.hadirPublik(CC.env.db.get('KEHADIRAN', r.id), true) };
+  }
+  var selesai = s ? CC.hadirSelesaiMs(s) : 0, sampai = Math.min(now + CC.HADIR_JAM * 3600e3, selesai || Infinity);
+  if (!s || s.status !== 'BUKA' || sampai <= now) throw CC.galat('CONFLICT', 'Sesi kegiatan sudah selesai. Akun perwakilan tidak dapat diaktifkan.');
+  /* satu akun perwakilan per nomor WA per OPD — dipakai ulang di sesi berikutnya */
+  var akun = CC.env.db.all('PENGGUNA').filter(function (u) { return u.jenis === 'PERWAKILAN' && u.kode_opd === r.kode_opd && CC.hp08(u.no_hp) === r.no_hp; })[0];
+  var patch = { nama: r.nama, no_hp: r.no_hp, aktif: 'YA', berlaku_sampai: String(sampai), id_hadir: r.id, diperbarui: ts };
+  if (akun) CC.env.db.update('PENGGUNA', akun.id, patch);
+  else {
+    var dasar = 'pw.' + r.kode_opd.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) + '.' + r.no_hp.slice(-4), uname = dasar, i = 2;
+    while (CC.penggunaByUsername(uname)) uname = dasar + '-' + i++;
+    akun = { id: CC.id('USR'), username: uname };
+    CC.env.db.insert('PENGGUNA', [Object.assign({ id: akun.id, username: uname, jabatan: 'Perwakilan OPD', email: '', peran: 'OPD', kode_opd: r.kode_opd, opd_diampu: '', pass_hash: '', pass_salt: '',
+      status_wa: '', cek_wa: '', optout_wa: 'TIDAK', pref_pengingat: '', notif_baca_ts: '', notif_dibaca: '', sumber: 'Daftar hadir', dibuat: ts, jenis: 'PERWAKILAN' }, patch)]);
+  }
+  var u = CC.env.db.get('PENGGUNA', akun.id);
+  CC.env.db.update('KEHADIRAN', r.id, { status: 'DISETUJUI', id_akun: u.id, username: u.username, berlaku_sampai: String(sampai), catatan: CC.str(p.catatan, 300), diputus_oleh: ctx.user.nama, diputus_ts: ts });
+  CC.antreWA('HADIR_DISETUJUI', u, { opd: CC.namaOpd(r.kode_opd), sampai: CC.tsDariMs(sampai) + ' WIB', username: u.username }, r.id);
+  CC.log(ctx, 'hadir.putus', 'KEHADIRAN', r.id, r.kode_opd, 'Menyetujui perwakilan ' + r.nama + ' · akun ' + u.username + ' s.d. ' + CC.tsDariMs(sampai));
+  return { row: CC.hadirPublik(CC.env.db.get('KEHADIRAN', r.id), true), username: u.username, sampai: sampai };
+}};
+
+/* akun perwakilan yang lewat masa berlaku → nonaktif + sesi diputus. Dipanggil pemicu tiap menit & saat sesi ditutup. */
+CC.akhiriPerwakilan = function (idSesi, alasan) {
+  var now = CC.env.now().getTime(), ts = CC.ts(), n = 0;
+  var kh = CC.env.db.all('KEHADIRAN').filter(function (r) { return r.status === 'DISETUJUI' && (idSesi ? r.id_sesi === idSesi : Number(r.berlaku_sampai) && now >= Number(r.berlaku_sampai)); });
+  kh.forEach(function (r) {
+    CC.env.db.update('KEHADIRAN', r.id, { status: 'BERAKHIR', berlaku_sampai: String(Math.min(Number(r.berlaku_sampai) || now, now)) });
+    var u = r.id_akun ? CC.env.db.get('PENGGUNA', r.id_akun) : null;
+    if (u && u.jenis === 'PERWAKILAN' && u.id_hadir === r.id && u.aktif === 'YA') { CC.env.db.update('PENGGUNA', u.id, { aktif: 'TIDAK', berlaku_sampai: String(Math.min(Number(u.berlaku_sampai) || now, now)), diperbarui: ts }); CC.env.setRev(u.id); n++; }
+  });
+  if (!idSesi) CC.env.db.all('SESI_HADIR').forEach(function (s) { if (s.status === 'BUKA' && now >= CC.hadirSelesaiMs(s) + 24 * 3600e3) CC.env.db.update('SESI_HADIR', s.id, { status: 'TUTUP', diperbarui: ts }); });
+  return n;
+};
+
+CC.A['hadir.kedaluwarsa'] = { peran: R_ADMIN, tulis: true, fn: function (ctx) {
+  var n = CC.akhiriPerwakilan('', 'Masa berlaku habis');
+  if (n) CC.log(ctx, 'hadir.kedaluwarsa', 'PENGGUNA', '', '', n + ' akun perwakilan berakhir');
+  return { berakhir: n };
+}};
+
+/* daftar hadir OPD (2 hari terakhir) untuk mengisi perwakilan di Berita Acara */
+CC.hadirOpd = function (kode, penuh) {
+  var batas = CC.env.now().getTime() - 2 * 24 * 3600e3, sesi = {};
+  CC.env.db.all('SESI_HADIR').forEach(function (s) { if (CC.hadirSelesaiMs(s) >= batas) sesi[s.id] = s; });
+  return CC.env.db.all('KEHADIRAN').filter(function (r) { return r.kode_opd === kode && sesi[r.id_sesi] && /^(HADIR|DISETUJUI|BERAKHIR)$/.test(r.status); })
+    .map(function (r) { var u = r.id_akun ? CC.penggunaById(r.id_akun) : null; return { nama: r.nama, jabatan: (u && u.jenis !== 'PERWAKILAN' && u.jabatan) || '', hp: penuh ? r.no_hp : CC.samarHp(r.no_hp), jenis: r.jenis, sesi: sesi[r.id_sesi].nama }; });
+};

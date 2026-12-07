@@ -1,7 +1,7 @@
 /* sw.js — Service worker SIPANDU: aset statis cache-dulu + segarkan di latar; navigasi jaringan-dulu dengan cadangan offline.
    API Google Apps Script TIDAK PERNAH di-cache. Naikkan VERSI setiap rilis. */
-var VERSI = 'sipandu-v1.0.2';
-var ASET = ['./', './index.html', './css/app.css', './js/config.js', './js/ikon.js', './js/inti.js', './js/hal-umum.js', './js/hal-desk.js', './js/hal-data.js',
+var VERSI = 'sipandu-v1.0.3';
+var ASET = ['./', './index.html', './css/app.css', './js/config.js', './js/ikon.js', './js/inti.js', './js/hal-umum.js', './js/hal-desk.js', './js/hal-hadir.js', './js/qr.js', './js/hal-data.js',
   './js/hal-ba.js', './js/hal-admin.js', './js/logika.js', './js/xlsx.js', './manifest.webmanifest', './img/favicon.svg', './img/icon-192.png', './img/icon-512.png', './img/lambang-kediri.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
@@ -21,8 +21,10 @@ self.addEventListener('fetch', function (e) {
   var font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (url.origin !== location.origin && !font) return;
   e.respondWith(caches.open(VERSI).then(function (c) {
-    return c.match(req, { ignoreSearch: !font }).then(function (ada) {
-      var jaringan = fetch(req).then(function (r) { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(function () { return ada; });
+    // cocokkan alamat persis (termasuk ?v=): berkas versi baru tidak pernah dilayani dari cache versi lama
+    return c.match(req).then(function (ada) {
+      var jaringan = fetch(req).then(function (r) { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; })
+        .catch(function () { return ada || (font ? undefined : c.match(req, { ignoreSearch: true })); });   // luring: pakai salinan apa pun yang ada
       return ada || jaringan;
     });
   }));
