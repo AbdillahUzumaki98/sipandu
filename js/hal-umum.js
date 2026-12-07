@@ -91,11 +91,11 @@ var Login = {
     T('auth.otpMinta', { username: u }).then(function (d) {
       Login.sibuk(btn, false);
       $('[data-otp-1]').hidden = true; $('[data-otp-2]').hidden = false;
-      $('[data-info-otp]').innerHTML = 'Kode dikirim ke WhatsApp <b>' + e(d.hp) + '</b>. Berlaku 5 menit.';
+      $('[data-info-otp]').innerHTML = 'Kode dikirim ke WhatsApp <b>' + e(d.hp) + '</b>. Berlaku 5 menit, sekali pakai. Kode lama otomatis tidak berlaku.';
       $$('.kotak-otp input').forEach(function (k) { k.value = ''; }); $('.kotak-otp input').focus();
       UI.toast('sukses', 'Kode terkirim', 'Periksa WhatsApp ' + d.hp + '.');
       if (d.demoKode) UI.alert({ jenis: 'info', judul: 'Kode OTP (mode demo)', teks: 'Di mode demo kode tidak dikirim ke WhatsApp. Kode Anda: ' + d.demoKode });
-      var sisa = 60, ul = $('[data-ulang]'); ul.disabled = true; clearInterval(Login.otpTimer);
+      var sisa = 30, ul = $('[data-ulang]'); ul.disabled = true; clearInterval(Login.otpTimer);
       Login.otpTimer = setInterval(function () {
         sisa--; var h = $('[data-hitung]'); if (!h) return clearInterval(Login.otpTimer);
         h.textContent = sisa > 0 ? 'Kirim ulang dalam ' + sisa + ' detik' : ''; if (sisa <= 0) { ul.disabled = false; clearInterval(Login.otpTimer); }

@@ -158,7 +158,7 @@ CC.ROM_TAHAP = [
 /* Notifikasi WhatsApp (Fonnte). wajib = tetap dikirim walau saklar matriks mati / penerima opt-out. */
 CC.NOTIF_EVENTS = {
   OTP_LOGIN: { label: 'Kode masuk (OTP)', wajib: true, bawaan: true,
-    pesan: '*{kode}* adalah kode masuk SIPANDU Anda. Berlaku 5 menit.\nJangan bagikan kode ini kepada siapa pun.' },
+    pesan: '*{kode}* adalah kode masuk SIPANDU Anda. Berlaku 5 menit dan hanya sekali pakai.\nJangan bagikan kode ini kepada siapa pun.' },
   RESET_SANDI: { label: 'Sandi sementara dari admin', wajib: true, bawaan: true,
     pesan: 'Yth. {nama},\nSandi sementara SIPANDU Anda: *{sandi}*\nSegera ganti setelah masuk.\n— {instansi}' },
   BA_FINAL: { label: 'Berita Acara Desk final (PDF)', bawaan: true,
@@ -429,6 +429,7 @@ CC.penggunaDarurat = function () {
   return { id: 'darurat', username: 'darurat', nama: 'Akses Darurat', jabatan: 'Super Admin', peran: 'SUPER_ADMIN', kode_opd: '', aktif: 'YA', no_hp: '' };
 };
 CC.sesiBaru = function (ctx, u, cara) {
+  if (u.id) CC.env.kv.remove('otp_' + u.id);                    // login berhasil (sandi/OTP) → sisa kode OTP dihanguskan
   CC.log({ user: u }, 'auth.login', 'PENGGUNA', u.id, u.kode_opd, 'Masuk dengan ' + cara);
   return { token: CC.buatToken(u), me: CC.profil(u) };
 };
@@ -456,9 +457,10 @@ CC.A['auth.otpMinta'] = { publik: true, tulis: true, fn: function (ctx, p) {
   if (!u || u.aktif !== 'YA') { CC.catatGagal('otp_' + uname); throw CC.galat('AUTH_FAILED', 'Username tidak terdaftar atau akun nonaktif.'); }
   if (!CC.hpValid(u.no_hp)) throw CC.galat('AUTH_FAILED', 'Nomor WhatsApp akun ini belum diisi. Hubungi admin SIPANDU.');
   var now = CC.env.now().getTime(), kunci = 'otp_' + u.id, ada = CC.env.kv.get(kunci);
-  if (ada && ada.kirim > now - 60000) throw CC.galat('RATE_LIMIT', 'Kode baru saja dikirim. Tunggu 1 menit sebelum meminta lagi.');
-  var kode = CC.env.kodeAcak(6);
-  CC.env.kv.put(kunci, { h: CC.env.hashPass(kode, u.id), x: now + 5 * 60000, c: 0, kirim: now }, 300);
+  if (ada && ada.kirim > now - 30000) throw CC.galat('RATE_LIMIT', 'Kode baru saja dikirim. Tunggu 30 detik sebelum meminta lagi.');
+  var kode = CC.env.kodeAcak(6), h = CC.env.hashPass(kode, u.id);
+  while (ada && ada.h === h) { kode = CC.env.kodeAcak(6); h = CC.env.hashPass(kode, u.id); }   // tidak pernah sama dengan kode sebelumnya
+  CC.env.kv.put(kunci, { h: h, x: now + 5 * 60000, c: 0, kirim: now }, 300);                    // menimpa → kode lama langsung tidak berlaku
   CC.antreWA('OTP_LOGIN', u, { kode: kode }, u.id);
   CC.log({ user: u }, 'auth.otpMinta', 'PENGGUNA', u.id, u.kode_opd, 'Meminta kode OTP');
   var res = { hp: CC.samarHp(u.no_hp), berlaku: 300 };
