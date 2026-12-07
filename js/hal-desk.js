@@ -107,7 +107,8 @@ Router.daftar('kak', {
         };
       });
     });
-    return stat + alat + '<div style="display:grid;gap:16px">' + daftar + '</div>';
+    ctx.aksi('contoh-kak', function () { BerkasKAK.lihat(); });
+    return stat + BerkasKAK.kartu() + alat + '<div style="display:grid;gap:16px">' + daftar + '</div>';
   }
 });
 
@@ -129,11 +130,8 @@ function formKegiatan(keg) {
     '<div class="grid g2" style="gap:14px">' + F.select('cara', 'Cara pengumpulan', keg.cara || K().cara[0], K().cara) + F.input('tanggal_lapangan', 'Tanggal turun lapangan', keg.tanggal_lapangan || '', { tipe: 'date', wajib: true }) + '</div>' +
     F.area('catatan', 'Catatan (opsional)', keg.catatan || '', { baris: 2 }) + '</form>';
 }
-Router.daftar('romantik', {
-  judul: 'Romantik (Modul C)', sub: 'Rekomendasi Kegiatan Statistik Sektoral ' + 2027, label: 'Pendampingan Romantik', opdWajib: true, tanpaCari: true,
-  muat: function () { return [['rom.get', { opd: Sesi.p() }]]; },
-  render: function (ctx, h) {
-    var d = h[0], st = ctx.st, tulis = Sesi.bisaTulis(), th = Sesi.boot.app.tahun;
+function romRencana(ctx, d) {
+    var st = ctx.st, tulis = Sesi.bisaTulis(), th = Sesi.boot.app.tahun;
     st.ed = st.ed || {};
     var tanya = '<div class="kartu" style="text-align:center;padding:' + (d.ada ? '20px' : '34px 24px') + '"><span class="pill p-lavender">' + I('help') + 'Pertanyaan Penyaring Romantik ' + th + '</span>' +
       '<h2 style="font-size:' + (d.ada ? '20px' : 'clamp(22px,3vw,32px)') + ';font-weight:800;margin:14px auto 8px;max-width:760px;line-height:1.25">Apakah OPD memiliki kegiatan pengumpulan data sendiri pada ' + th + '?</h2>' +
@@ -142,7 +140,7 @@ Router.daftar('romantik', {
       (d.ada ? '<p class="redup kecil" style="margin:10px 0 0">Dijawab ' + e(d.dijawab_oleh || '') + (d.dijawab ? ' · ' + e(waktuLalu(d.dijawab)) : '') + '</p>' : '') + '</div>';
     var isi = '';
     if (d.ada === 'TIDAK') {
-      isi = '<div class="kartu">' + UI.kosong('ok', 'Modul Romantik selesai untuk OPD ini', 'OPD tidak memiliki kegiatan pengumpulan data sendiri pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
+      isi = '<div class="kartu">' + UI.kosong('ok', 'Romantik selesai untuk OPD ini', 'OPD tidak memiliki kegiatan pengumpulan data sendiri pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
     } else if (d.ada === 'YA') {
       isi = (d.kegiatan.length ? d.kegiatan.map(function (keg) {
         var tahap = tahapRomantik(keg), ed = st.ed[keg.id] || keg.checklist, siap = K().romItems.filter(function (it) { return ed[it.kode] === 'SIAP'; }).length, nItem = K().romItems.length;
@@ -173,7 +171,7 @@ Router.daftar('romantik', {
     var cariKeg = function (id) { return d.kegiatan.filter(function (k) { return k.id === id; })[0]; };
     ctx.on('click', '[data-jawab]', function (ev, b) {
       var v = b.dataset.jawab; if (v === d.ada) return;
-      var lanjut = function () { simpan('rom.jawab', { opd: d.opd, ada: v }, { popup: v === 'TIDAK', sukses: v === 'YA' ? 'Jawaban disimpan' : 'Modul Romantik selesai', teks: v === 'YA' ? 'Tambahkan judul kegiatan pengumpulan data.' : 'OPD tidak memiliki pengumpulan data sendiri.' }); };
+      var lanjut = function () { simpan('rom.jawab', { opd: d.opd, ada: v }, { popup: v === 'TIDAK', sukses: v === 'YA' ? 'Jawaban disimpan' : 'Romantik selesai', teks: v === 'YA' ? 'Tambahkan judul kegiatan pengumpulan data.' : 'OPD tidak memiliki pengumpulan data sendiri.' }); };
       if (d.ada === 'YA' && v === 'TIDAK' && d.kegiatan.length) UI.konfirmasi({ judul: 'Ubah jawaban menjadi Tidak?', teks: 'Ada ' + d.kegiatan.length + ' kegiatan tercatat. Data kegiatan tetap tersimpan, tetapi tidak ditampilkan.', ya: 'Ubah' }).then(function (y) { if (y) lanjut(); });
       else lanjut();
     });
@@ -200,6 +198,160 @@ Router.daftar('romantik', {
         { label: 'Hapus kegiatan', ikon: 'trash', bahaya: true, aksi: function () { UI.konfirmasi({ judul: 'Hapus kegiatan?', teks: '"' + keg.judul + '" akan dihapus.', ya: 'Hapus', bahaya: true }).then(function (y) { if (y) simpan('rom.hapus', { id: keg.id }, { sukses: 'Kegiatan dihapus' }); }); } }]);
     });
     return '<div style="display:grid;gap:20px">' + tanya + isi + '</div>';
+  }
+
+/* =============== berkas pendukung KAK: template Word dan contoh KAK (dummy) */
+var BerkasKAK = {
+  TEMPLATE: 'berkas/Format_KAK_Kegiatan_Statistik_Sektoral_OPD.docx', CONTOH: 'berkas/Contoh_KAK_Pembakuan_Nama_Rupabumi_2026.pdf',
+  kartu: function () {
+    return '<div class="kartu berkas-kak"><div class="chip-ikon peach">' + I('fileDown') + '</div><div style="flex:1;min-width:220px"><h3>Template &amp; contoh KAK</h3><div class="sub">Format KAK Kegiatan Statistik Sektoral OPD dan contoh terisi (KAK Pembakuan Nama Rupabumi 2026)</div></div>' +
+      '<div class="kanan baris"><a class="btn" href="' + BerkasKAK.TEMPLATE + '" download="Format_KAK_Kegiatan_Statistik_Sektoral_OPD.docx">' + I('download') + 'Unduh template (.docx)</a><button class="btn utama" data-aksi="contoh-kak">' + I('eye') + 'Lihat contoh KAK</button></div></div>';
+  },
+  lihat: function () {
+    if (window.innerWidth < 768) { window.open(BerkasKAK.CONTOH, '_blank', 'noopener'); return; }     // HP: buka penampil PDF bawaan
+    UI.modal({ judul: 'Contoh KAK · Pembakuan Nama Rupabumi 2026', ikon: 'fileText', warna: 'peach', lebar: true,
+      isi: '<iframe class="pdf-contoh" src="' + BerkasKAK.CONTOH + '#view=FitH" title="Contoh KAK"></iframe>',
+      kaki: '<span class="redup kecil">Contoh dummy untuk acuan pengisian. Isi KAK OPD sesuai kegiatan masing-masing.</span><span class="spasi"></span><a class="btn" href="' + BerkasKAK.CONTOH + '" target="_blank" rel="noopener">' + I('external') + 'Buka di tab baru</a><a class="btn utama" href="' + BerkasKAK.TEMPLATE + '" download>' + I('download') + 'Unduh template</a>' });
+  }
+};
+
+/* =============== ROMANTIK: monev usulan tahun berjalan (9 tahapan) + pendampingan rencana tahun data */
+var Monev = {
+  W: { 1: ['Sudah', '#2A78D6'], 2: ['Belum', '#EB6834'], 0: ['Belum diajukan', '#CFD4DE'] },
+  kegSemua: function (d) { var a = []; d.opd.forEach(function (o) { o.k.forEach(function (k) { a.push(Object.assign({ kode: o.kode, opdNama: o.nama, sh: o.singkatan || o.kode }, k)); }); }); return a; },
+  selesai: function (k) { return k.s.filter(function (x) { return x === 1; }).length; },
+  pct: function (a, b) { return b ? Math.round(a / b * 1000) / 10 : 0; },
+  fmt: function (n) { return String(n).replace('.', ','); },
+  per: function (d) { return d.per ? tglPanjang(d.per) : '-'; },
+  laciDaftar: function (judul, sub, list, d) {
+    var isi = '<p class="redup kecil" style="margin:0 0 10px">' + e(sub) + '</p>' + (list.length ? '<div class="monev-daftar">' + list.map(function (k, i) {
+      return '<button class="monev-item" data-ke-opd="' + e(k.kode) + '"><span class="no">' + (i + 1) + '</span><span><b>' + e(k.opdNama) + '</b><span class="kecil">' + e(k.t) + '</span></span><span class="pill k">' + Monev.selesai(k) + '/9</span></button>';
+    }).join('') + '</div>' : UI.kosong('ok', 'Tidak ada kegiatan', ''));
+    var l = UI.laci({ judul: judul, isi: isi });
+    $$('[data-ke-opd]', l.el).forEach(function (b) { b.onclick = function () { l.tutup(); Monev.keOpd(b.dataset.keOpd); }; });
+  },
+  keOpd: function (kode) { HST.romantik = HST.romantik || {}; HST.romantik.tab = 'usulan'; Sesi.setOpd(kode); Shell.terpasang = false; Router.ke('#/romantik'); Router.tampilkan(); },
+  excel: function (d) {
+    Ekspor.excel('Monev Romantik ' + d.tahun, [{ nama: 'Monev Romantik ' + d.tahun, kolom: ['OPD', 'Kegiatan', 'Jenis'].concat(d.tahap.map(function (t) { return t.k; })).concat(['Tahap selesai']),
+      baris: Monev.kegSemua(d).map(function (k) { return [k.opdNama, k.t, k.jenis].concat(k.s.map(function (x) { return Monev.W[x][0]; })).concat([Monev.selesai(k) + '/9']); })
+        .concat(d.opd.filter(function (o) { return !o.k.length; }).map(function (o) { return [o.nama, '(belum memiliki kegiatan)', ''].concat(d.tahap.map(function () { return ''; })).concat(['']); })) }]);
+  },
+  ubahPer: function (d) {
+    var m = UI.modal({ judul: 'Tanggal data monev', ikon: 'calendar', sempit: true, isi: '<form class="form" id="f-per">' + F.input('per', 'Data per tanggal', d.per || isoHari(), { tipe: 'date', wajib: true, bantu: 'Tampil di kepala halaman Romantik dan berkas Excel.' }) + '</form>',
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('save') + 'Simpan</button>' });
+    $('[data-ok]', m.el).onclick = function () { var fm = $('#f-per', m.el); simpan('monev.per', UI.bacaForm(fm), { form: fm, sukses: 'Tanggal data diperbarui', teks: '' }).then(function () { m.tutup(); }, function () { }); };
+  },
+  /* ---------- dasbor semua OPD (Super Admin, PIC, Pimpinan) */
+  dasbor: function (ctx, d) {
+    var KEG = Monev.kegSemua(d), NK = KEG.length, T = d.tahap, adaK = d.opd.filter(function (o) { return o.k.length; }), tanpa = d.opd.filter(function (o) { return !o.k.length; });
+    var tuntas = KEG.filter(function (k) { return Monev.selesai(k) === 9; }), tulis = Sesi.bisaTulis() && Sesi.me.peran !== 'PIMPINAN';
+    var hit = function (j, v) { return KEG.filter(function (k) { return k.s[j] === v; }); };
+    var kepala = '<div class="kartu monev-kepala"><div class="chip-ikon lavender">' + I('badge') + '</div><div style="flex:1;min-width:220px"><h3>Romantik Usulan ' + e(d.tahun) + '</h3><div class="sub">Monitoring rekomendasi statistik &amp; metadata statistik OPD · data per <b>' + e(Monev.per(d)) + '</b></div></div>' +
+      '<div class="kanan baris">' + (tulis ? '<button class="btn k" data-aksi="per">' + I('calendar') + 'Ubah tanggal data</button>' : '') + '<button class="btn k" data-aksi="excel">' + I('download') + 'Excel</button></div></div>';
+    var kpi = [['OPD dimonitor', d.opd.length, '', 'Perangkat daerah Pemkab Kediri', 'sky', 'building', 'opd'],
+      ['OPD memiliki kegiatan', adaK.length, '/' + d.opd.length, Monev.fmt(Monev.pct(adaK.length, d.opd.length)) + '% cakupan', 'mint', 'checkCircle', 'adaK'],
+      ['Kegiatan statistik sektoral', NK, '', KEG.length ? Monev.fmt(Monev.pct(hit(0, 1).length, NK)) + '% sudah mengajukan Romantik' : '', 'lavender', 'fileText', 'keg'],
+      ['Tuntas 9 tahap', tuntas.length, '/' + NK, Monev.fmt(Monev.pct(tuntas.length, NK)) + '% dari total kegiatan', 'peach', 'badge', 'tuntas']];
+    var kpiHtml = '<div class="monev-kpi">' + kpi.map(function (x) { return '<button class="kartu monev-k" data-kpi="' + x[6] + '"><div class="chip-ikon ' + x[4] + '">' + I(x[5]) + '</div><div><b>' + x[1] + '<small>' + x[2] + '</small></b><span>' + e(x[0]) + '</span><em>' + e(x[3]) + '</em></div></button>'; }).join('') + '</div>';
+    var grup = '', alur = T.map(function (t, j) {
+      var ok = hit(j, 1).length, no = hit(j, 2).length, na = NK - ok - no, g = '';
+      if (t.g !== grup) { grup = t.g; g = '<div class="monev-grup">' + e(t.g === 'Romantik' ? 'Rekomendasi Statistik (Romantik)' : t.g === 'Pengajuan Metadata' ? 'Pengajuan Metadata Statistik' : 'Input Metadata Statistik') + '</div>'; }
+      var seg = function (v, n) { return n ? '<i data-seg="' + j + '-' + v + '" style="width:' + (n / NK * 100) + '%;background:' + Monev.W[v][1] + '" data-tip="' + e(t.k + ' · ' + Monev.W[v][0] + ': ' + n + ' kegiatan (' + Monev.fmt(Monev.pct(n, NK)) + '%). Klik untuk daftar.') + '"></i>' : ''; };
+      return g + '<div class="monev-baris"><span class="no">' + (j + 1) + '</span><span class="lb">' + e(t.k) + '</span><span class="bar">' + seg(1, ok) + seg(2, no) + seg(0, na) + '</span><span class="v"><b>' + Monev.fmt(Monev.pct(ok, NK)) + '%</b><small>' + ok + ' dari ' + NK + '</small></span></div>';
+    }).join('');
+    var legenda = '<div class="monev-legenda">' + [1, 2, 0].map(function (v) { return '<span><i style="background:' + Monev.W[v][1] + '"></i>' + Monev.W[v][0] + '</span>'; }).join('') + '</div>';
+    var kartuAlur = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('activity') + '</div><div><h3>Alur Tahapan Kepatuhan</h3><div class="sub">% kegiatan yang sudah menyelesaikan tiap tahap (n = ' + NK + ' kegiatan)</div></div></div>' + alur + legenda + '</div>';
+    var baris = adaK.map(function (o) { var n = o.k.length, tot = 0; o.k.forEach(function (k) { tot += Monev.selesai(k); }); return { o: o, p: tot / (n * 9) }; }).sort(function (a, b) { return b.p - a.p || String(a.o.singkatan).localeCompare(b.o.singkatan); });
+    var kolomH = ['Pengajuan', 'Rekomendasi', 'Komitmen', 'Kegiatan', 'Variabel', 'Indikator', 'Kegiatan', 'Variabel', 'Indikator'];
+    var matriks = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon sky">' + I('grid') + '</div><div><h3>Matriks Tahapan per OPD</h3><div class="sub">Diurutkan dari capaian tertinggi · klik OPD untuk memperbarui</div></div></div>' +
+      '<div class="tabel-wrap"><table class="tabel monev-mx"><thead><tr><th rowspan="2">OPD</th><th colspan="3" class="g">Romantik</th><th colspan="3" class="g">Pengajuan Metadata</th><th colspan="3" class="g">Input Metadata</th><th rowspan="2">Capaian</th></tr><tr>' + kolomH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      baris.map(function (r) {
+        var o = r.o, n = o.k.length;
+        return '<tr data-ke-opd="' + e(o.kode) + '"><td class="nm">' + monogramOpd(o, 'kecil') + '<span>' + e(o.singkatan || o.kode) + (n > 1 ? ' <em>' + n + ' keg</em>' : '') + '</span></td>' + T.map(function (t, j) {
+          var ok = o.k.filter(function (k) { return k.s[j] === 1; }).length, no = o.k.filter(function (k) { return k.s[j] === 2; }).length, c, tx;
+          if (ok === n) { c = 'c-ok'; tx = '✓'; } else if (ok) { c = 'c-sb'; tx = ok + '/' + n; } else if (no) { c = 'c-no'; tx = '✕'; } else { c = 'c-na'; tx = '–'; }
+          return '<td><span class="sel ' + c + '" data-tip="' + e(o.nama + ' · ' + t.k + ': ' + (ok === n ? 'sudah (semua kegiatan)' : ok ? 'sebagian, ' + ok + ' dari ' + n : no ? 'belum' : 'belum diajukan')) + '">' + tx + '</span></td>';
+        }).join('') + '<td><span class="cap"><i><b style="width:' + Math.round(r.p * 100) + '%;' + (r.p === 1 ? 'background:#1BAF7A' : '') + '"></b></i>' + Math.round(r.p * 100) + '%</span></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="monev-legenda"><span><i style="background:#2A78D6"></i>Semua kegiatan sudah</span><span><i style="background:#9CC1EC"></i>Sebagian sudah</span><span><i style="background:#F6B597"></i>Belum</span><span><i style="background:#F1F3F7;border:1px solid #E5E7EB"></i>Belum diajukan</span></div></div>';
+    var prioritas = [['Surat komitmen belum diserahkan', 'Tahap 3 · Romantik', 2, 2, 'fileText'], ['Metadata variabel & indikator belum diajukan', 'Tahap 5–6 · pengajuan metadata', 4, 2, 'database'], ['Metadata variabel & indikator belum diinput', 'Tahap 8–9 · sudah diajukan, belum diinput', 7, 2, 'upload']];
+    var kartuPrio = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('alert') + '</div><div><h3>Prioritas Tindak Lanjut</h3><div class="sub">Tahap yang masih tertinggal</div></div></div>' + prioritas.map(function (a, i) {
+      var l = hit(a[2], a[3]); return '<button class="monev-prio" data-prio="' + i + '"><div class="chip-ikon k ' + PASTEL[i % 4] + '">' + I(a[4] === 'upload' ? 'download' : a[4]) + '</div><span><b>' + e(a[0]) + '</b><small>' + e(a[1]) + '</small></span><span class="n">' + l.length + '<small>keg · ' + Object.keys(l.reduce(function (m, k) { m[k.kode] = 1; return m; }, {})).length + ' OPD</small></span></button>';
+    }).join('') + '</div>';
+    var jenis = [['Kompilasi Produk Administrasi', KEG.filter(function (k) { return !/surve/i.test(k.jenis); }), 'mint'], ['Survei', KEG.filter(function (k) { return /surve/i.test(k.jenis); }), 'lavender']];
+    var kartuJenis = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('fileText') + '</div><div><h3>Jenis Kegiatan</h3><div class="sub">Cara pengumpulan data</div></div></div>' + jenis.map(function (x, i) {
+      return '<button class="monev-jenis ' + x[2] + '" data-jenis="' + i + '"><span><b>' + e(x[0]) + '</b><small>' + Monev.fmt(Monev.pct(x[1].length, NK)) + '% dari ' + NK + ' kegiatan</small></span><span class="n">' + x[1].length + '</span><i><b style="width:' + (NK ? x[1].length / NK * 100 : 0) + '%"></b></i></button>';
+    }).join('') + '</div>';
+    var kartuTanpa = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon">' + I('building') + '</div><div><h3>OPD Belum Memiliki Kegiatan</h3><div class="sub">' + tanpa.length + ' OPD belum tercatat mengajukan kegiatan</div></div></div><div class="chips">' +
+      tanpa.map(function (o) { return '<button class="chip" data-ke-opd="' + e(o.kode) + '" data-tip="' + e(o.nama + (tulis ? '. Klik untuk menambah kegiatan.' : '')) + '"><i class="titik-o"></i>' + e(o.singkatan || o.kode) + '</button>'; }).join('') + '</div></div>';
+    ctx.aksi('per', function () { Monev.ubahPer(d); });
+    ctx.aksi('excel', function () { Monev.excel(d); });
+    ctx.on('click', '[data-ke-opd]', function (ev, b) { Monev.keOpd(b.dataset.keOpd); });
+    ctx.on('click', '[data-seg]', function (ev, b) { var x = b.dataset.seg.split('-'), j = +x[0], v = +x[1]; Monev.laciDaftar(T[j].k + ' · ' + Monev.W[v][0], 'Tahap ' + (j + 1) + ' dari 9 · klik kegiatan untuk memperbarui', hit(j, v), d); });
+    ctx.on('click', '[data-prio]', function (ev, b) { var a = prioritas[+b.dataset.prio]; Monev.laciDaftar(a[0], a[1], hit(a[2], a[3]), d); });
+    ctx.on('click', '[data-jenis]', function (ev, b) { var x = jenis[+b.dataset.jenis]; Monev.laciDaftar('Kegiatan ' + x[0], x[1].length + ' kegiatan', x[1], d); });
+    ctx.on('click', '[data-kpi]', function (ev, b) {
+      var k = b.dataset.kpi;
+      if (k === 'tuntas') return Monev.laciDaftar('Kegiatan tuntas 9 tahap', 'Romantik, surat rekomendasi & komitmen, serta pengajuan dan input metadata K/V/I selesai', tuntas, d);
+      if (k === 'keg') return Monev.laciDaftar('Seluruh kegiatan statistik sektoral', 'Diurutkan dari progres tertinggi', KEG.slice().sort(function (a, b2) { return Monev.selesai(b2) - Monev.selesai(a); }), d);
+      var l = UI.laci({ judul: k === 'adaK' ? 'OPD memiliki kegiatan' : 'Seluruh OPD yang dimonitor', isi: '<div class="monev-daftar">' + (k === 'adaK' ? adaK : d.opd).map(function (o, i) { return '<button class="monev-item" data-ke-opd="' + e(o.kode) + '"><span class="no">' + (i + 1) + '</span><span><b>' + e(o.nama) + '</b><span class="kecil">' + (o.k.length ? o.k.length + ' kegiatan' : 'Belum memiliki kegiatan') + '</span></span></button>'; }).join('') + '</div>' });
+      $$('[data-ke-opd]', l.el).forEach(function (x) { x.onclick = function () { l.tutup(); Monev.keOpd(x.dataset.keOpd); }; });
+    });
+    return '<div class="monev">' + kepala + kpiHtml + '<div class="monev-grid">' + kartuAlur + '<div class="kolom">' + kartuJenis + kartuPrio + '</div></div>' + matriks + kartuTanpa + '</div>';
+  },
+  /* ---------- per OPD: kartu tiap kegiatan dengan 9 tahapan yang bisa diperbarui (OPD untuk dirinya, Admin/PIC untuk semua) */
+  opd: function (ctx, d) {
+    var st = ctx.st, o = d.opd[0] || { kode: Sesi.p(), nama: '', k: [] }, T = d.tahap, tulis = Sesi.bisaTulis();
+    st.edM = st.edM || {};
+    var grupNama = { 'Romantik': 'Rekomendasi Statistik', 'Pengajuan Metadata': 'Pengajuan Metadata', 'Input Metadata': 'Input Metadata' };
+    var kartu = o.k.map(function (k) {
+      var s = st.edM[k.id] || k.s, n = s.filter(function (x) { return x === 1; }).length, ubah = !!st.edM[k.id];
+      var grup = ['Romantik', 'Pengajuan Metadata', 'Input Metadata'].map(function (g) {
+        return '<div class="monev-tg"><div class="monev-tg-h">' + e(grupNama[g]) + '</div>' + T.map(function (t, j) {
+          if (t.g !== g) return '';
+          return '<div class="monev-tr"><span>' + e(t.k) + '</span><div class="segmen tahap-seg">' + [[1, 'Sudah'], [2, 'Belum'], [0, 'Belum diajukan']].map(function (x) {
+            return '<button class="' + (s[j] === x[0] ? 'aktif v' + x[0] : '') + '" data-mv="' + k.id + '" data-j="' + j + '" data-v="' + x[0] + '"' + (tulis ? '' : ' disabled') + '>' + x[1] + '</button>';
+          }).join('') + '</div></div>';
+        }).join('') + '</div>';
+      }).join('');
+      return '<div class="kartu monev-keg' + (ubah ? ' diubah' : '') + '"><div class="kartu-h"><div class="chip-ikon ' + (n === 9 ? 'mint' : 'lavender') + '">' + I(n === 9 ? 'checkCircle' : 'target') + '</div><div style="flex:1;min-width:200px"><h3>' + e(k.t) + '</h3><div class="sub">' + e(k.jenis) + (k.diperbarui ? ' · diperbarui ' + e(waktuLalu(k.diperbarui)) + (k.oleh ? ' oleh ' + e(k.oleh) : '') : '') + '</div></div>' +
+        '<div class="kanan baris"><span class="pill ' + (n === 9 ? 'p-hijau' : n >= 7 ? 'p-lavender' : 'p-kuning') + '">' + n + '/9 tahap</span>' + (tulis ? '<button class="btn hantu ikon k" data-menu-mk="' + k.id + '" aria-label="Menu kegiatan">' + I('more') + '</button>' : '') + '</div></div>' +
+        '<div class="bilah lime" style="margin:-4px 0 12px"><i style="width:' + Math.round(n / 9 * 100) + '%"></i></div><div class="monev-tgs">' + grup + '</div>' +
+        (tulis ? '<div class="baris" style="margin-top:12px"><span class="redup kecil">' + (ubah ? 'Ada perubahan yang belum disimpan.' : 'Pilih status tiap tahap, lalu simpan.') + '</span><span class="spasi"></span>' + (ubah ? '<button class="btn hantu k" data-batal-mk="' + k.id + '">Batal</button>' : '') + '<button class="btn utama k" data-simpan-mk="' + k.id + '"' + (ubah ? '' : ' disabled') + '>' + I('save') + 'Simpan tahapan</button></div>' : '') + '</div>';
+    }).join('');
+    var kosong = !o.k.length ? '<div class="kartu">' + UI.kosong('data', 'Belum ada kegiatan usulan ' + d.tahun, 'Tambahkan kegiatan statistik sektoral yang diajukan rekomendasinya (Romantik) tahun ' + d.tahun + '.', tulis ? '<button class="btn utama" data-aksi="tambah-mk">' + I('plus') + 'Tambah kegiatan</button>' : '') + '</div>' : '';
+    var cari = function (id) { return o.k.filter(function (k) { return k.id === id; })[0]; };
+    var form = function (k) {
+      var m = UI.modal({ judul: k ? 'Ubah kegiatan' : 'Tambah kegiatan usulan ' + d.tahun, ikon: 'target', isi: '<form class="form" id="f-mk">' + F.input('kegiatan', 'Nama kegiatan statistik sektoral', k ? k.t : '', { wajib: true, ph: 'mis. Kompilasi Data Kesehatan Kabupaten Kediri' }) + F.select('jenis', 'Cara pengumpulan data', k ? k.jenis : 'Kompilasi Produk Administrasi', d.jenis) + '</form>',
+        kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('save') + 'Simpan</button>' });
+      $('[data-ok]', m.el).onclick = function () { var fm = $('#f-mk', m.el), v = UI.bacaForm(fm); simpan('monev.simpan', { opd: o.kode, id: k ? k.id : '', kegiatan: v.kegiatan, jenis: v.jenis, tahap: k ? (st.edM[k.id] || k.s) : [2, 0, 0, 0, 0, 0, 0, 0, 0] }, { form: fm, sukses: k ? 'Kegiatan diperbarui' : 'Kegiatan ditambahkan', teks: k ? '' : 'Perbarui status tiap tahap di kartunya.' }).then(function () { m.tutup(); }, function () { }); };
+    };
+    ctx.on('click', '[data-mv]', function (ev, b) { var k = cari(b.dataset.mv), a = (st.edM[k.id] || k.s).slice(); a[+b.dataset.j] = +b.dataset.v; st.edM[k.id] = a.join('') === k.s.join('') ? null : a; if (!st.edM[k.id]) delete st.edM[k.id]; Router.segarkanDiam(); });
+    ctx.on('click', '[data-batal-mk]', function (ev, b) { delete st.edM[b.dataset.batalMk]; Router.segarkanDiam(); });
+    ctx.on('click', '[data-simpan-mk]', function (ev, b) { var k = cari(b.dataset.simpanMk); simpan('monev.simpan', { opd: o.kode, id: k.id, kegiatan: k.t, jenis: k.jenis, tahap: st.edM[k.id] || k.s }, { sukses: 'Tahapan disimpan', teks: k.t }).then(function () { delete st.edM[k.id]; }, function () { }); });
+    ctx.on('click', '[data-menu-mk]', function (ev, b) {
+      var k = cari(b.dataset.menuMk);
+      UI.menu(b, [{ label: 'Ubah nama / jenis', ikon: 'pencil', aksi: function () { form(k); } },
+        { label: 'Hapus kegiatan', ikon: 'trash', bahaya: true, aksi: function () { UI.konfirmasi({ judul: 'Hapus kegiatan?', teks: '"' + k.t + '" dihapus dari monev Romantik ' + d.tahun + '.', ya: 'Hapus', bahaya: true }).then(function (y) { if (y) simpan('monev.hapus', { id: k.id }, { sukses: 'Kegiatan dihapus' }); }); } }]);
+    });
+    ctx.aksi('tambah-mk', function () { form(null); });
+    var info = '<div class="kartu monev-kepala"><div class="chip-ikon lavender">' + I('badge') + '</div><div style="flex:1;min-width:220px"><h3>Romantik Usulan ' + e(d.tahun) + '</h3><div class="sub">' + e(o.nama) + ' · ' + o.k.length + ' kegiatan · data per ' + e(Monev.per(d)) + Tip('Sembilan tahap: pengajuan Romantik, surat rekomendasi, surat komitmen, pengajuan metadata (kegiatan, variabel, indikator), dan input metadata (kegiatan, variabel, indikator). **Belum diajukan** dipakai bila tahap sebelumnya belum selesai.') + '</div></div>' +
+      '<div class="kanan baris">' + (Sesi.me.peran !== 'OPD' ? '<button class="btn hantu k" data-aksi="semua-opd">' + I('chevL') + 'Semua OPD</button>' : '') + (tulis && o.k.length ? '<button class="btn utama k" data-aksi="tambah-mk">' + I('plus') + 'Tambah kegiatan</button>' : '') + '</div></div>';
+    ctx.aksi('semua-opd', function () { Sesi.setOpd('SEMUA'); Shell.terpasang = false; Router.tampilkan(); });
+    return '<div style="display:grid;gap:20px">' + info + kosong + kartu + '</div>';
+  }
+};
+
+Router.daftar('romantik', {
+  judul: 'Romantik', sub: function () { return Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA' ? 'Monitoring rekomendasi statistik semua OPD' : 'Usulan tahun berjalan dan pendampingan rencana ' + Sesi.boot.app.tahun; },
+  label: 'Romantik', tanpaCari: true,
+  muat: function () { var semua = Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA'; return semua ? [['monev.get', {}]] : [['monev.get', { opd: Sesi.p() }], ['rom.get', { opd: Sesi.p() }]]; },
+  render: function (ctx, h) {
+    if (Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA') return Monev.dasbor(ctx, h[0]);
+    var st = ctx.st, tab = st.tab || 'usulan', th = Sesi.boot.app.tahun, m = h[0];
+    var tabs = '<div class="segmen" role="tablist" style="justify-self:start">' + [['usulan', 'Usulan ' + m.tahun], ['rencana', 'Rencana ' + th]].map(function (x) { return '<button role="tab" aria-selected="' + (tab === x[0]) + '" class="' + (tab === x[0] ? 'aktif' : '') + '" data-tab-rom="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    ctx.on('click', '[data-tab-rom]', function (ev, b) { st.tab = b.dataset.tabRom; Router.segarkanDiam(); });
+    return '<div style="display:grid;gap:16px">' + tabs + (tab === 'usulan' ? Monev.opd(ctx, m) : romRencana(ctx, h[1])) + '</div>';
   }
 });
 
@@ -276,7 +428,7 @@ Router.daftar('kakdok', {
     var kepala = '<div class="kartu kak-kepala"><div class="cincin" style="--p:' + pct + '" data-cincin><b>' + pct + '%</b></div><div class="kak-judul"><div class="kecil redup">' + e(d.opd_nama || d.opd) + (d.kode_sub ? ' · ' + e(d.kode_sub) : '') + '</div>' +
       '<h2 data-judul-kak>' + e(isi.kegiatan || d.nama_sub) + '</h2><div class="baris kecil">' + (d.status === 'SUBMIT' ? '<span class="pill p-navy k">Submit</span>' : '<span class="pill k">Draf</span>') + '<span data-tip="Lampu evaluasi desk (checklist kesiapan) di halaman Desk KAK">' + Label.lampu(d.lampu) + '</span>' +
       '<span class="redup" data-status-simpan>' + (d.diperbarui ? 'Tersimpan ' + e(waktuLalu(d.diperbarui)) : 'Belum disimpan') + '</span></div></div>' +
-      '<div class="kak-aksi"><a class="btn hantu" href="#/kak">' + I('chevL') + 'Daftar KAK</a><button class="btn" data-aksi="word">' + I('download') + 'Word</button><button class="btn" data-aksi="cetak">' + I('printer') + 'Pratinjau & PDF</button>' +
+      '<div class="kak-aksi"><a class="btn hantu" href="#/kak">' + I('chevL') + 'Daftar KAK</a><button class="btn hantu" data-aksi="contoh-kak" data-tip="Contoh KAK terisi: Pembakuan Nama Rupabumi 2026">' + I('eye') + 'Contoh</button><button class="btn" data-aksi="word">' + I('download') + 'Word</button><button class="btn" data-aksi="cetak">' + I('printer') + 'Pratinjau & PDF</button>' +
       (boleh ? '<button class="btn utama" data-aksi="simpan">' + I('save') + 'Simpan</button>' : '') + '</div></div>';
     var tabs = '<div class="kak-tab" role="tablist">' + fmt.map(function (t, i) {
       var c = hitungTab(t);
@@ -324,6 +476,7 @@ Router.daftar('kakdok', {
     };
     ctx.aksi('simpan', simpanKak);
     ctx.aksi('cetak', function () { KakDok.cetak(d, KakDok.kumpul(ctx.el)); });
+    ctx.aksi('contoh-kak', function () { BerkasKAK.lihat(); });
     ctx.aksi('word', function () { KakDok.cetak(d, KakDok.kumpul(ctx.el), true); });
     KakDok.simpanAktif = boleh ? simpanKak : null;
     ctx.nanti(function () { $$('textarea.tumbuh', ctx.el).forEach(function (x) { x.style.height = 'auto'; x.style.height = Math.max(x.scrollHeight, 76) + 'px'; }); });

@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.3';
+var VERSI = '1.0.5';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -207,7 +207,7 @@ document.addEventListener('click', function (ev) {
 /* =============== klien API (turbo2 §4.1) */
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('hadir.sesi hadir.daftar hadir.form hadir.status auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau');
+aksiBaca('monev.get hadir.sesi hadir.daftar hadir.form hadir.status auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 var API = {
@@ -708,6 +708,103 @@ var niatTerakhir = {};
   }, { passive: true });
 });
 
+/* =============== ikon mata di setiap isian sandi (otomatis, termasuk modal & halaman yang dimuat belakangan) */
+var Mata = {
+  pasang: function (root) {
+    $$('input[type=password]:not([data-mata-ok])', root || document).forEach(function (x) {
+      x.setAttribute('data-mata-ok', '1');
+      if (x.parentNode && x.parentNode.querySelector('[data-mata]')) return;                 // layar masuk sudah punya tombolnya sendiri
+      var w = document.createElement('span'); w.className = 'sandi-bungkus'; x.parentNode.insertBefore(w, x); w.appendChild(x);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'mata-sandi'; b.setAttribute('aria-label', 'Tampilkan sandi'); b.innerHTML = I('eye');
+      b.onclick = function () { var buka = x.type === 'password'; x.type = buka ? 'text' : 'password'; b.innerHTML = I(buka ? 'eyeOff' : 'eye'); b.setAttribute('aria-label', buka ? 'Sembunyikan sandi' : 'Tampilkan sandi'); b.setAttribute('aria-pressed', buka); x.focus(); };
+      w.appendChild(b);
+    });
+  },
+  mulai: function () {
+    Mata.pasang();
+    if (window.MutationObserver) new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) if (ms[i].addedNodes.length) { Mata.pasang(); return; } }).observe(document.body, { childList: true, subtree: true });
+  }
+};
+
+/* =============== sesi berakhir setelah 30 menit tanpa aktivitas (berlaku lintas tab lewat localStorage) */
+var Diam = {
+  KUNCI: 'sipandu_aktif', t: null, peringatan: null,
+  baca: function () { try { return localStorage.getItem(Diam.KUNCI); } catch (x) { return null; } },
+  menit: function () { return (Sesi.boot && Sesi.boot.k && Sesi.boot.k.sesiMenit) || 30; },
+  tandai: function () { var n = Date.now(), lama = +(Diam.baca() || 0); if (n - lama > 15000) try { localStorage.setItem(Diam.KUNCI, String(n)); } catch (x) { } },
+  terakhir: function () { return +(Diam.baca() || 0) || Date.now(); },
+  lewat: function () { return Sesi.token && Date.now() - Diam.terakhir() > Diam.menit() * 60e3; },
+  cek: function () {
+    if (!Sesi.token) return;
+    var sisa = Diam.menit() * 60e3 - (Date.now() - Diam.terakhir());
+    if (sisa <= 0) { Diam.akhiri(); return; }
+    if (sisa < 120e3 && !Diam.peringatan) Diam.peringatan = UI.toast('peringatan', 'Sesi hampir berakhir', 'Tidak ada aktivitas hampir ' + Diam.menit() + ' menit. Gerakkan kursor atau sentuh layar untuk tetap masuk.', 110000) || 1;
+    if (sisa >= 120e3) Diam.peringatan = null;
+  },
+  akhiri: function () { Diam.peringatan = null; Sesi.berakhir('Sesi berakhir karena tidak ada aktivitas selama ' + Diam.menit() + ' menit. Silakan masuk kembali.'); },
+  mulai: function () {
+    Diam.tandai();
+    ['pointerdown', 'keydown', 'touchstart', 'wheel', 'mousemove'].forEach(function (ev) { document.addEventListener(ev, Diam.tandai, { passive: true }); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) Diam.cek(); });
+    setInterval(Diam.cek, 20000);
+  }
+};
+
+/* =============== pilihan dengan pencarian (combobox): ketik untuk menyaring, panah atas/bawah, Enter memilih */
+F.cari = function (nama, label, nilai, opsi, o) {
+  o = o || {}; var dipilih = opsi.filter(function (x) { return String(x.v) === String(nilai); })[0];
+  return '<div class="field combo" data-combo><label for="f-' + nama + '-cari">' + e(label) + (o.wajib ? ' <span style="color:#DC2626">*</span>' : '') + '</label>' +
+    '<div class="combo-kotak">' + I('search', 'kecil') + '<input class="input" id="f-' + nama + '-cari" type="text" role="combobox" aria-expanded="false" aria-controls="f-' + nama + '-daftar" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + e(o.ph || 'Ketik untuk mencari…') + '" value="' + e(dipilih ? dipilih.l : '') + '">' +
+    '<input type="hidden" id="f-' + nama + '" name="' + nama + '" value="' + e(dipilih ? dipilih.v : '') + '">' +
+    '<button type="button" class="combo-panah" tabindex="-1" aria-label="Tampilkan semua pilihan">' + I('chevD', 'kecil') + '</button>' +
+    '<ul class="combo-daftar" id="f-' + nama + '-daftar" role="listbox" hidden>' + opsi.map(function (x) {
+      return '<li role="option" data-v="' + e(x.v) + '" data-l="' + e(x.l) + '" data-cari="' + e(Combo.norm(x.l + ' ' + (x.cari || ''))) + '"><span>' + e(x.l) + '</span>' + (x.sub ? '<small>' + e(x.sub) + '</small>' : '') + '</li>';
+    }).join('') + '<li class="combo-kosong" hidden>Tidak ada yang cocok</li></ul></div></div>';
+};
+var Combo = {
+  norm: function (v) { return String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); },
+  akar: function (el) { return el && el.closest ? el.closest('[data-combo]') : null; },
+  buka: function (c, semua) {
+    var inp = $('[role=combobox]', c), ul = $('.combo-daftar', c), kata = semua ? [] : Combo.norm(inp.value).split(' ').filter(String), n = 0;
+    $$('li[data-v]', ul).forEach(function (li) {
+      var cocok = kata.every(function (k) { return li.dataset.cari.indexOf(k) >= 0; });
+      li.hidden = !cocok; li.classList.remove('aktif'); if (cocok) n++;
+      var sp = li.firstChild, lbl = li.dataset.l;
+      sp.innerHTML = kata.length && cocok ? e(lbl).replace(new RegExp('(' + kata.map(function (k) { return k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'gi'), '<mark>$1</mark>') : e(lbl);
+    });
+    $('.combo-kosong', ul).hidden = n > 0; ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); c.classList.add('buka');
+    var pertama = $('li[data-v]:not([hidden])', ul); if (pertama && kata.length) Combo.sorot(c, pertama);
+  },
+  tutup: function (c, kembalikan) {
+    var ul = $('.combo-daftar', c), inp = $('[role=combobox]', c), hid = $('input[type=hidden]', c);
+    ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); c.classList.remove('buka');
+    if (kembalikan) { var li = hid.value ? $('li[data-v="' + CSS.escape(hid.value) + '"]', c) : null; inp.value = li ? li.dataset.l : ''; }
+  },
+  sorot: function (c, li) { $$('li.aktif', c).forEach(function (x) { x.classList.remove('aktif'); }); if (!li) return; li.classList.add('aktif'); $('[role=combobox]', c).setAttribute('aria-activedescendant', li.id || ''); li.scrollIntoView({ block: 'nearest' }); },
+  pilih: function (c, li) {
+    var hid = $('input[type=hidden]', c); hid.value = li.dataset.v; $('[role=combobox]', c).value = li.dataset.l;
+    Combo.tutup(c); hid.dispatchEvent(new Event('change', { bubbles: true }));
+    var f = c.closest('.field'); if (f && f.classList.contains('salah')) { f.classList.remove('salah'); var er = f.querySelector('.err'); if (er) er.remove(); }
+  }
+};
+document.addEventListener('focusin', function (ev) { var c = Combo.akar(ev.target); if (c && ev.target.getAttribute('role') === 'combobox') { ev.target.select(); Combo.buka(c, true); } });
+document.addEventListener('input', function (ev) { var c = Combo.akar(ev.target); if (c && ev.target.getAttribute('role') === 'combobox') { $('input[type=hidden]', c).value = ''; Combo.buka(c); } });
+document.addEventListener('mousedown', function (ev) {
+  var c = Combo.akar(ev.target);
+  $$('[data-combo].buka').forEach(function (x) { if (x !== c) Combo.tutup(x, true); });
+  if (!c) return;
+  var li = ev.target.closest('li[data-v]'); if (li) { ev.preventDefault(); Combo.pilih(c, li); return; }
+  if (ev.target.closest('.combo-panah')) { ev.preventDefault(); var inp = $('[role=combobox]', c); if (c.classList.contains('buka')) Combo.tutup(c, true); else { inp.focus(); Combo.buka(c, true); } }
+});
+document.addEventListener('keydown', function (ev) {
+  var c = Combo.akar(ev.target); if (!c || ev.target.getAttribute('role') !== 'combobox') return;
+  var vis = $$('li[data-v]:not([hidden])', c), cur = $('li.aktif', c), i = vis.indexOf(cur);
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (!c.classList.contains('buka')) Combo.buka(c, true); vis = $$('li[data-v]:not([hidden])', c); i = vis.indexOf($('li.aktif', c)); Combo.sorot(c, vis[Math.max(0, Math.min(vis.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)))]); }
+  else if (ev.key === 'Enter' && c.classList.contains('buka')) { ev.preventDefault(); if (cur) Combo.pilih(c, cur); else if (vis.length === 1) Combo.pilih(c, vis[0]); }
+  else if (ev.key === 'Escape') { if (c.classList.contains('buka')) { ev.stopPropagation(); Combo.tutup(c, true); } }
+  else if (ev.key === 'Tab') { if (cur && c.classList.contains('buka') && $('[role=combobox]', c).value) Combo.pilih(c, cur); else Combo.tutup(c, true); }
+});
+
 /* =============== polling adaptif (hanya saat tab terlihat): 60 dtk aktif, 180 dtk diam */
 var Polling = {
   aktifTerakhir: Date.now(), t: null,
@@ -871,6 +968,7 @@ function mulaiAplikasi() {
     if (Halaman[r.id] && Halaman[r.id].publik) return Router.tampilkan();
     Sesi.pulihkan();
     if (!Sesi.token) { API.hangatkan('login'); return Login.tampil(); }
+    if (Diam.lewat()) { Sesi.hapus(); API.hangatkan('login'); return Login.tampil('Sesi berakhir karena tidak ada aktivitas selama 30 menit. Silakan masuk kembali.'); }
     var bootLama = Sesi.bootTersimpan();
     if (bootLama) {                                                // F5: tampil seketika dari boot & cache tersimpan, segarkan di latar
       Sesi.terapkanBoot(bootLama); Data.pulihkanSesi(); Router.tampilkan(); pascaMasuk();
@@ -885,8 +983,10 @@ function mulaiAplikasi() {
   }).catch(function (er) { document.getElementById('app').innerHTML = '<div class="kartu" style="margin:40px">' + UI.kosong('data', 'Gagal memulai', er.message) + '</div>'; });
 }
 function pascaMasuk() {
+  Diam.tandai();
   if (pascaMasuk.sudah) { Prefetch.peran(); return; }
   pascaMasuk.sudah = true;
-  Prefetch.peran(); Polling.mulai();
+  Prefetch.peran(); Polling.mulai(); Diam.mulai();
 }
 document.addEventListener('DOMContentLoaded', mulaiAplikasi);
+document.addEventListener('DOMContentLoaded', function () { Mata.mulai(); });

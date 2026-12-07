@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.3', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.5', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -21,6 +21,7 @@ CC.SKEMA = {
     'dibuat', 'verifikator_id', 'verifikator_nama', 'catatan_verifikator', 'diverifikasi'],
   KAK: ['id', 'kode_opd', 'kode_sub', 'nama_sub', 'checklist', 'output_kebijakan', 'catatan', 'lampu', 'skor', 'status', 'dihapus',
     'dibuat', 'diperbarui', 'oleh', 'isi', 'kelengkapan'],
+  MONEV_ROMANTIK: ['id', 'tahun', 'kode_opd', 'kegiatan', 'jenis', 'tahap', 'urut', 'dihapus', 'dibuat', 'diperbarui', 'oleh'],
   ROMANTIK: ['id', 'kode_opd', 'judul', 'cara', 'tanggal_lapangan', 'checklist', 'catatan', 'dihapus', 'dibuat', 'diperbarui', 'oleh'],
   BERITA_ACARA: ['id', 'kode_opd', 'nomor', 'tanggal_desk', 'pic_id', 'pic_nama', 'pic_jabatan', 'perwakilan_nama', 'perwakilan_jabatan',
     'perwakilan_hp', 'tindak_lanjut', 'catatan', 'ringkasan', 'status', 'url_pdf', 'file_id', 'kirim_wa', 'kode_cek', 'dibuat',
@@ -56,7 +57,7 @@ CC.MENU = [
   { id: 'ba', label: 'Berita Acara', ikon: 'fileText', peran: R_SEMUA },
   { id: 'laporan', label: 'Laporan', ikon: 'chart', peran: R_PANTAU },
   { id: 'notifikasi', label: 'Notifikasi', ikon: 'bell', peran: R_SEMUA },
-  { id: 'pengaturan', label: 'Pengaturan', ikon: 'settings', peran: R_ADMIN }
+  { id: 'pengaturan', label: 'Pengaturan', ikon: 'settings', peran: R_PETUGAS }
 ];
 
 /* 41 OPD Pemkab Kediri. sheet = tab sumber di spreadsheet daftar data; alias = untuk mencocokkan tab "Pengelola Data". */
@@ -257,7 +258,7 @@ CC.NOTIF_EVENTS = {
   KAK_SUBMIT: { label: 'KAK disubmit OPD (ke PIC pengampu)', bawaan: false,
     pesan: '{opd} menyubmit KAK "{sub}" dengan lampu {lampu}.' },
   HADIR_DISETUJUI: { label: 'Perwakilan disetujui (akun sementara)', bawaan: true,
-    pesan: 'Yth. {nama},\nAnda terdaftar sebagai perwakilan *{opd}* di SIPANDU sampai {sampai}.\nMasuk: {link}\nPilih OTP WhatsApp, username: *{username}*\n— {instansi}' },
+    pesan: 'Yth. {nama},\nAnda terdaftar sebagai perwakilan *{opd}* di SIPANDU sampai {sampai}.\nMasuk: {link}\nUsername: *{username}*\nSandi awal: *{sandi}* (atau pilih OTP WhatsApp)\n— {instansi}' },
   HADIR_MASUK: { label: 'Perwakilan baru menunggu persetujuan (ke admin)', bawaan: false,
     pesan: 'Perwakilan {opd}: {nama} ({hp}) menunggu persetujuan di daftar hadir {sesi}.' },
   BLAST: { label: 'Pesan massal (blast) dari admin', bawaan: true, pesan: '{pesan}' }
@@ -284,7 +285,10 @@ CC.SETTING_DEFAULT = {
   BA_TTD_KEPALA: 'TIDAK',
   BLAST_BATCH: '20',
   BLAST_JEDA: '5',
-  WA_PENGIRIM: '', WA_NAMA_KONTAK: 'Admin Statistik Kominfo', WA_KATA_BALAS: 'Oke'
+  WA_PENGIRIM: '', WA_NAMA_KONTAK: 'Admin Statistik Kominfo', WA_KATA_BALAS: 'Oke',
+  WA_AJAKAN_AKTIF: 'YA',
+  MONEV_TAHUN: '2026', MONEV_PER: '2026-09-02', MONEV_AWAL: '',
+  WA_AJAKAN_TEKS: '📌 Simpan nomor ini sebagai *{kontak}*, lalu balas *{kata}*. Dengan begitu WhatsApp tidak menganggap pesan SIPANDU sebagai spam.'
 };
 CC.SETTING_PUBLIK = ['NAMA_INSTANSI', 'NAMA_PEMDA', 'KOTA', 'BATAS_DESK', 'APP_URL', 'BA_KOP_1', 'BA_KOP_2', 'BA_KOP_3', 'BA_CATATAN_HUKUM'];
 
@@ -296,6 +300,7 @@ CC.SETTING_PUBLIK = ['NAMA_INSTANSI', 'NAMA_PEMDA', 'KOTA', 'BATAS_DESK', 'APP_U
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
 CC.SESI_JAM = 8;
+CC.SESI_MENIT = 30;            // sesi berakhir setelah 30 menit tanpa permintaan; tiap permintaan setelah 5 menit memperpanjang token
 CC._memo = CC._memo || {};
 
 CC.galat = function (code, message, fields) { var e = new Error(message); e.code = code; e.fields = fields || null; return e; };
@@ -330,7 +335,7 @@ CC.handle = function (req) {
 CC.aktif = function (u) { return !!u && u.aktif === 'YA' && !(Number(u.berlaku_sampai) && CC.env.now().getTime() >= Number(u.berlaku_sampai)); };
 CC.buatToken = function (u) {
   var now = Math.max(CC.env.now().getTime(), Number(CC.env.revAt(u.id) || 0));   // token baru selalu sesudah pencabutan terakhir
-  var b = Number(u.berlaku_sampai || u.b) || 0, x = now + CC.SESI_JAM * 3600e3;
+  var b = Number(u.berlaku_sampai || u.b) || 0, x = now + CC.SESI_MENIT * 60e3;
   var p = { u: u.id, r: u.peran, o: u.kode_opd || '', n: u.nama || '', i: now, x: b ? Math.min(x, b) : x };   // akun sementara: token berakhir bersama akunnya
   if (b) p.b = b;
   var body = CC.env.b64u(JSON.stringify(p));
@@ -346,7 +351,7 @@ CC.verifikasiToken = function (t, sesi) {
   var rev = Number(CC.env.revAt(p.u) || 0);
   if (rev && p.i < rev) return null;                                   // sesi dicabut (peran berubah / nonaktif / ganti sandi)
   var u = { id: p.u, peran: p.r, kode_opd: p.o, nama: p.n, b: p.b || 0 };
-  if (sesi && now - p.i > CC.SESI_JAM * 3600e3 / 2 && !(p.b && p.x >= p.b)) sesi.tokenBaru = CC.buatToken(u);   // sesi bergeser (tidak melewati masa berlaku)
+  if (sesi && now - p.i > 5 * 60e3 && !(p.b && p.x >= p.b)) sesi.tokenBaru = CC.buatToken(u);   // sesi bergeser (tidak melewati masa berlaku)
   return u;
 };
 CC.samaAman = function (a, b) {
@@ -485,6 +490,12 @@ CC.matriksNotif = function () {
   Object.keys(CC.NOTIF_EVENTS).forEach(function (k) { hasil[k] = m[k] === undefined ? CC.NOTIF_EVENTS[k].bawaan : !!m[k]; });
   return hasil;
 };
+/* ajakan simpan kontak di bawah setiap pesan WA otomatis (bisa dimatikan di Pengaturan → Integrasi Fonnte) */
+CC.ajakanWA = function () {
+  if (CC.setting('WA_AJAKAN_AKTIF') === 'TIDAK') return '';
+  return CC.isiTemplate(CC.setting('WA_AJAKAN_TEKS') || CC.SETTING_DEFAULT.WA_AJAKAN_TEKS, {
+    kontak: CC.setting('WA_NAMA_KONTAK') || 'Admin Statistik Kominfo', kata: CC.setting('WA_KATA_BALAS') || 'Oke' }).trim();
+};
 CC.antreWA = function (event, penerima, vars, refId, opsi) {
   opsi = opsi || {};
   var ev = CC.NOTIF_EVENTS[event];
@@ -497,10 +508,12 @@ CC.antreWA = function (event, penerima, vars, refId, opsi) {
   if (!CC.hpValid(penerima.no_hp)) return false;
   var v = { instansi: CC.setting('NAMA_INSTANSI'), link: CC.setting('APP_URL'), nama: penerima.nama || 'Bapak/Ibu' };
   Object.keys(vars || {}).forEach(function (k) { v[k] = vars[k]; });
-  var idAntre = CC.id('ANT');
+  var idAntre = CC.id('ANT'), ajakan = (opsi.kanal || 'WA') === 'WA' ? CC.ajakanWA() : '';
+  var isi = opsi.pesanMentah ? String(opsi.pesanMentah) : CC.isiTemplate(ev.pesan, v);
+  if (ajakan && isi.indexOf(ajakan) < 0) isi += '\n\n' + ajakan;
   CC.env.db.append('ANTRIAN_NOTIF', [{
     id: idAntre, kanal: opsi.kanal || 'WA', tujuan: CC.hp62(penerima.no_hp), nama: CC.str(penerima.nama, 80),
-    pesan: opsi.pesanMentah ? String(opsi.pesanMentah) : CC.isiTemplate(ev.pesan, v), event: event, ref_id: refId || '',
+    pesan: isi, event: event, ref_id: refId || '',
     blast_id: opsi.blastId || '', status: 'Antri', percobaan: '0', respon: '', dibuat: CC.ts(), dikirim: '', berkas: opsi.berkas || ''
   }]);
   CC.env.antreBaru();
@@ -601,7 +614,7 @@ CC.A['auth.boot'] = { peran: R_SEMUA, fn: function (ctx) {
     badge: { usulan: usulanMenunggu, notif: CC.notifUntuk(u).belum },
     app: { nama: CC.APP.nama, panjang: CC.APP.panjang, versi: CC.APP.versi, tahun: CC.APP.tahunData, demo: !!CC.env.demo, setelan: setelan },
     k: {
-      kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, kakFormat: CC.KAK_FORMAT, kakBawaan: CC.KAK_BAWAAN, kontakWA: CC.kontakWA(), output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
+      sesiMenit: CC.SESI_MENIT, kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, kakFormat: CC.KAK_FORMAT, kakBawaan: CC.KAK_BAWAAN, kontakWA: CC.kontakWA(), output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
       romTahap: CC.ROM_TAHAP, cara: CC.CARA_KEGIATAN, statusData: CC.STATUS_DATA, prioritas: CC.PRIORITAS, klasifikasi: CC.KLASIFIKASI,
       jadwal: CC.JADWAL, peran: Object.keys(CC.PERAN).map(function (k) { return { kode: k, label: CC.PERAN[k].label }; })
     }
@@ -1036,6 +1049,118 @@ CC.A['rom.hapus'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   CC.env.db.update('ROMANTIK', r.id, { dihapus: 'YA', diperbarui: CC.ts(), oleh: ctx.user.nama });
   CC.log(ctx, 'rom.hapus', 'ROMANTIK', r.id, r.kode_opd, 'Menghapus kegiatan Romantik "' + r.judul + '"');
   return { id: r.id };
+}};
+
+/* ---------- Monev Romantik (usulan tahun berjalan): 9 tahapan per kegiatan, diperbarui Admin/PIC (semua OPD) dan OPD (miliknya).
+   tahap = 9 karakter: 1 sudah · 2 belum · 0 belum diajukan (tahap sebelumnya belum). Data awal dari "Dashboard Monev Romantik Kediri" per 02/09/2026. */
+CC.MONEV_TAHAP = [
+  { k: 'Pengajuan Romantik', s: 'Romantik', g: 'Romantik' }, { k: 'Terbit Surat Rekomendasi', s: 'Rekomendasi', g: 'Romantik' }, { k: 'Surat Komitmen', s: 'Komitmen', g: 'Romantik' },
+  { k: 'Pengajuan MS Kegiatan', s: 'Ajuan MS-K', g: 'Pengajuan Metadata' }, { k: 'Pengajuan MS Variabel', s: 'Ajuan MS-V', g: 'Pengajuan Metadata' }, { k: 'Pengajuan MS Indikator', s: 'Ajuan MS-I', g: 'Pengajuan Metadata' },
+  { k: 'Input MS Kegiatan', s: 'Input MS-K', g: 'Input Metadata' }, { k: 'Input MS Variabel', s: 'Input MS-V', g: 'Input Metadata' }, { k: 'Input MS Indikator', s: 'Input MS-I', g: 'Input Metadata' }
+];
+CC.MONEV_AWAL = [["DISPERTABUN", "Kompilasi Data Palawija Kabupaten Kediri", "111111111"],
+  ["BAPENDA", "Kompilasi Data Realisasi Penerimaan Pajak Daerah Kabupaten Kediri", "111111111"],
+  ["DISKOMINFO", "Kompilasi Data infrastruktur Teknologi Informasi Di Pemerintah Kabupaten Kediri", "111122100"],
+  ["DISKOMINFO", "Kompilasi Data Produksi Konten dan Diseminasi Pemerintah Kabupaten Kediri", "111122100"],
+  ["DISKOMINFO", "Kompilasi Data Sektoral Kabupaten Kediri", "111122100"],
+  ["BAPPEDA", "Kompilasi Data Dokumen Perencanaan dan Evaluasi Kabupaten Kediri", "111122100"],
+  ["DISKAN", "Survey Rumah Tangga Budidaya Perikanan Kabupaten Kediri", "111111111"],
+  ["BRIDA", "Kompilasi Data Indeks Inovasi Daerah Kabupaten Kediri", "112122100"],
+  ["BKPSDM", "Kompilasi Data Kepegawaian Pemerintah Kabupaten Kediri", "111111122"],
+  ["DPMPTSP", "Kompilasi Data Kinerja Penanaman Modal Kabupaten Kediri", "111111122"],
+  ["BKAD", "Kompilasi Data Keuangan Pemerintah Daerah Kabupaten Kediri", "111122100"],
+  ["DISPARBUD", "Kompilasi Data Kunjungan Objek Daya Tarik Wisata Kabupaten Kediri", "111111111"],
+  ["DISHUB", "Survei Ruas Kinerja Ruas Jalan Kabupaten Kediri", "111111111"],
+  ["DINSOS", "Kompilasi Data Penyandang Disabilitas Kabupaten Kediri", "111122100"],
+  ["DISPENDUKCAPIL", "Kompilasi Data Agregat Kependudukan Kabupaten Kediri", "112111122"],
+  ["DINKES", "Kompilasi Data Kesehatan Kabupaten Kediri", "111122100"],
+  ["PUPR", "Survei Kondisi Jalan Kabupaten Kediri", "111122100"],
+  ["PEREKONOMIAN", "Kompilasi Data Bantuan Instalasi Rumah (IR) / Sambungan Rumah (SR) Listrik PLN Untuk Warga Kurang Mampu di Kabupaten Kediri", "111111122"],
+  ["DISDIK", "Kompilasi Data Kependidikan Kabupaten Kediri", "111122100"],
+  ["DISDIK", "Kompilasi Data Anak Tidak Sekolah di Kabupaten Kediri", "111111122"],
+  ["DISDIK", "Kompilasi Data Rehabilitasi, Revitalisasi dan Digitalisasi Untuk Sekolah Kabupaten Kediri", "111111122"],
+  ["BPBD", "Kompilasi Data Kejadian Bencana Kabupaten Kediri", "111111122"],
+  ["DPKP", "Kompilasi Data Rumah Tidak Layak Huni Kabupaten Kediri", "111122100"],
+  ["DPKP", "Kompilasi Data Pengelolaan Air limbah Domestik Kabupaten Kediri", "111122100"],
+  ["DKPP", "Kompilasi Data Peta Ketahanan dan Kerentanan Pangan Kabupaten Kediri", "111122100"],
+  ["DKPP", "Kompilasi Data Neraca Bahan Makanan kabupaten Kediri", "111122100"],
+  ["DISKOPUSMIK", "Kompilasi Data Keragaan Koperasi Kabupaten Kediri", "111111122"],
+  ["DISARPUS", "Kompilasi Data Pengawasan Kearsipan Pemerintah Kabupaten Kediri", "111122100"],
+  ["BAKESBANGPOL", "Kompilasi Data Organisasi Masyarakat (Ormas) Kabupaten Kediri", "111122100"],
+  ["BAKESBANGPOL", "Kompilasi Data Partai Politik Kabupaten Kediri", "111122100"],
+  ["DISNAKER", "Kompilasi Data Ketenagakerjaan Kabupaten Kediri", "112111122"],
+  ["DPMPD", "Kompilasi Data Anggaran Pendapatan Belanja Desa Kabupaten Kediri", "111122100"],
+  ["SATPOLPP", "Kompilasi Data Ketentraman dan Ketertiban umum kabupaten Kediri", "111122100"],
+  ["SATPOLPP", "Kompilasi Data Kejadian Kebakaran Kabupaten Kediri", "111122100"],
+  ["DISDAGIN", "Survei Harga Bahan Pokok di Pasar", "111122100"],
+  ["TAPEM", "Pengumpulan Data Pembakuan Nama Rupa Bumi", "111122100"]];
+CC.monevTahun = function () { return CC.str(CC.setting('MONEV_TAHUN') || '2026', 4); };
+/* data awal dimuat sekali (id tetap, jadi aman bila dua permintaan pertama datang bersamaan) */
+CC.monevSiapkan = function () {
+  if (CC.setting('MONEV_AWAL') === 'YA') return;
+  var th = CC.monevTahun(), ada = {}, ts = CC.ts(), baru = [];
+  CC.env.db.all('MONEV_ROMANTIK').forEach(function (r) { ada[r.id] = 1; });
+  CC.MONEV_AWAL.forEach(function (x, i) {
+    var id = 'MRT-AWAL-' + (i + 1);
+    if (!ada[id] && CC.opdByKode(x[0])) baru.push({ id: id, tahun: th, kode_opd: x[0], kegiatan: x[1], jenis: /^surve/i.test(x[1]) ? 'Survei' : 'Kompilasi Produk Administrasi', tahap: x[2], urut: String(i + 1), dihapus: '', dibuat: ts, diperbarui: ts, oleh: 'Data awal monev 02/09/2026' });
+  });
+  if (baru.length) CC.env.db.insert('MONEV_ROMANTIK', baru);
+  CC.setSetting('MONEV_AWAL', 'YA');
+};
+CC.monevTahapArr = function (s) { s = String(s || ''); var a = []; for (var i = 0; i < 9; i++) { var c = s.charAt(i); a.push(c === '1' ? 1 : c === '2' ? 2 : 0); } return a; };
+CC.monevPublik = function (r) { return { id: r.id, opd: r.kode_opd, t: r.kegiatan, jenis: r.jenis, s: CC.monevTahapArr(r.tahap), diperbarui: r.diperbarui, oleh: r.oleh }; };
+CC.monevRows = function (kode) {
+  var th = CC.monevTahun(), lihat = {};
+  return CC.env.db.all('MONEV_ROMANTIK').filter(function (r) {
+    if (r.dihapus === 'YA' || String(r.tahun) !== th || (kode && r.kode_opd !== kode) || lihat[r.id]) return false;
+    lihat[r.id] = 1; return true;
+  }).sort(function (a, b) { return (Number(a.urut) || 9999) - (Number(b.urut) || 9999) || (a.dibuat < b.dibuat ? -1 : 1); });
+};
+
+CC.A['monev.get'] = { peran: R_SEMUA, fn: function (ctx, p) {
+  CC.monevSiapkan();
+  var u = ctx.user, semua = u.peran !== 'OPD' && (!p.opd || String(p.opd).toUpperCase() === 'SEMUA');
+  var kode = semua ? '' : CC.wajibOpd(ctx, p.opd), rows = CC.monevRows(kode), per = {};
+  rows.forEach(function (r) { (per[r.kode_opd] = per[r.kode_opd] || []).push(CC.monevPublik(r)); });
+  var daftar = CC.env.db.all('OPD').filter(function (o) { return o.aktif !== 'TIDAK' && (semua || o.kode === kode); })
+    .sort(function (a, b) { return (Number(a.urutan) || 0) - (Number(b.urutan) || 0); })
+    .map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, k: per[o.kode] || [] }; });
+  return { tahun: CC.monevTahun(), per: CC.setting('MONEV_PER'), tahap: CC.MONEV_TAHAP, jenis: CC.CARA_KEGIATAN, semua: semua, opd: daftar };
+}};
+
+CC.A['monev.simpan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  var kode = CC.wajibOpd(ctx, p.opd);
+  CC.wajib(p, [['kegiatan', 'Nama kegiatan']]);
+  var tahap = Array.isArray(p.tahap) ? p.tahap.map(function (x) { return x === 1 || x === '1' ? '1' : x === 2 || x === '2' ? '2' : '0'; }).join('') : String(p.tahap || '');
+  if (!/^[012]{9}$/.test(tahap)) throw CC.galat('VALIDATION', 'Status 9 tahapan tidak lengkap.');
+  var ts = CC.ts(), patch = { kegiatan: CC.str(p.kegiatan, 300), jenis: CC.CARA_KEGIATAN.indexOf(p.jenis) >= 0 ? p.jenis : CC.CARA_KEGIATAN[1], tahap: tahap, diperbarui: ts, oleh: ctx.user.nama };
+  var lama = p.id ? CC.env.db.get('MONEV_ROMANTIK', p.id) : null, id;
+  if (p.id && (!lama || lama.dihapus === 'YA' || lama.kode_opd !== kode)) throw CC.galat('NOT_FOUND', 'Kegiatan tidak ditemukan.');
+  if (lama) { CC.env.db.update('MONEV_ROMANTIK', lama.id, patch); id = lama.id; }
+  else {
+    id = CC.id('MRT');
+    CC.env.db.insert('MONEV_ROMANTIK', [Object.assign({ id: id, tahun: CC.monevTahun(), kode_opd: kode, urut: String(9000 + CC.env.db.all('MONEV_ROMANTIK').length), dihapus: '', dibuat: ts }, patch)]);
+  }
+  var n = tahap.split('').filter(function (c) { return c === '1'; }).length;
+  CC.log(ctx, 'monev.simpan', 'MONEV_ROMANTIK', id, kode, (lama ? 'Memperbarui' : 'Menambah') + ' kegiatan Romantik "' + patch.kegiatan + '" (' + n + '/9 tahap)');
+  return { row: CC.monevPublik(CC.env.db.get('MONEV_ROMANTIK', id)) };
+}};
+
+CC.A['monev.hapus'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('MONEV_ROMANTIK', p.id);
+  if (!r || r.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Kegiatan tidak ditemukan.');
+  CC.wajibOpd(ctx, r.kode_opd);
+  if (ctx.user.peran === 'OPD' && r.kode_opd !== ctx.user.kode_opd) throw CC.galat('FORBIDDEN', 'Bukan kegiatan OPD Anda.');
+  CC.env.db.update('MONEV_ROMANTIK', r.id, { dihapus: 'YA', diperbarui: CC.ts(), oleh: ctx.user.nama });
+  CC.log(ctx, 'monev.hapus', 'MONEV_ROMANTIK', r.id, r.kode_opd, 'Menghapus kegiatan Romantik "' + r.kegiatan + '"');
+  return { id: r.id };
+}};
+
+CC.A['monev.per'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+  if (!CC.validTanggal(p.per)) throw CC.galat('VALIDATION', 'Periksa isian.', { per: 'Format tanggal tidak valid.' });
+  CC.setSetting('MONEV_PER', p.per);
+  CC.log(ctx, 'monev.per', 'PENGATURAN', 'MONEV_PER', '', 'Tanggal data monev Romantik: ' + p.per);
+  return { per: p.per };
 }};
 
 /* ===== Logika_BA.gs ===== */
@@ -1620,7 +1745,8 @@ CC.A['admin.pengaturanSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ct
     if (!CC.SETTING_DEFAULT.hasOwnProperty(k) || k === 'NOTIF_MATRIKS') return;
     var v = CC.str(nilai[k], 3000);
     if (k === 'BATAS_DESK' && v && !CC.validTanggal(v)) throw CC.galat('VALIDATION', 'Periksa isian.', { BATAS_DESK: 'Format tanggal tidak valid.' });
-    if (k === 'NOTIF_WA_AKTIF' || k === 'BA_TTD_KEPALA') v = v === 'YA' ? 'YA' : 'TIDAK';
+    if (k === 'NOTIF_WA_AKTIF' || k === 'BA_TTD_KEPALA' || k === 'WA_AJAKAN_AKTIF') v = v === 'YA' || v === 'true' ? 'YA' : 'TIDAK';
+    if (k === 'WA_AJAKAN_TEKS' && !v.trim()) v = CC.SETTING_DEFAULT[k];
     if ((k === 'BLAST_BATCH' || k === 'BLAST_JEDA') && !(Number(v) > 0)) throw CC.galat('VALIDATION', 'Periksa isian.', (function () { var f = {}; f[k] = 'Isi angka lebih dari 0.'; return f; })());
     if (k === 'APP_URL') v = v.replace(/\/+$/, '');
     if (k === 'WA_PENGIRIM' && v) { if (!CC.hpValid(v)) throw CC.galat('VALIDATION', 'Periksa isian.', { WA_PENGIRIM: 'Nomor WhatsApp tidak valid.' }); v = CC.hp08(v); }
@@ -1834,7 +1960,8 @@ CC.A['hadir.status'] = { publik: true, fn: function (ctx, p) {
   var r = CC.env.db.get('KEHADIRAN', CC.str(p.ref, 40)), s = r ? CC.env.db.get('SESI_HADIR', r.id_sesi) : null;
   if (!r || !s || !CC.samaAman(s.token, CC.str(p.t, 64))) throw CC.galat('NOT_FOUND', 'Data kehadiran tidak ditemukan.');
   var o = { status: r.status, jenis: r.jenis, nama: r.nama, nama_opd: CC.namaOpd(r.kode_opd), berlaku_sampai: Number(r.berlaku_sampai) || 0, catatan: r.status === 'DITOLAK' ? r.catatan : '' };
-  if (r.status === 'HADIR' || r.status === 'DISETUJUI') o.username = r.username;          // hanya tampil di HP orang yang mengisi (butuh token sesi + ref acak)
+  if (r.status === 'HADIR' || r.status === 'DISETUJUI') o.username = r.username;
+  if (r.status === 'DISETUJUI' && r.jenis === 'PERWAKILAN') o.sandi = CC.sandiAwalPerwakilan(r.kode_opd);   // sandi awal = singkatan@tahun (sesuai permintaan Pemkab)          // hanya tampil di HP orang yang mengisi (butuh token sesi + ref acak)
   return o;
 }};
 
@@ -1863,21 +1990,28 @@ CC.A['hadir.putus'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   if (!s || s.status !== 'BUKA' || sampai <= now) throw CC.galat('CONFLICT', 'Sesi kegiatan sudah selesai. Akun perwakilan tidak dapat diaktifkan.');
   /* satu akun perwakilan per nomor WA per OPD — dipakai ulang di sesi berikutnya */
   var akun = CC.env.db.all('PENGGUNA').filter(function (u) { return u.jenis === 'PERWAKILAN' && u.kode_opd === r.kode_opd && CC.hp08(u.no_hp) === r.no_hp; })[0];
-  var patch = { nama: r.nama, no_hp: r.no_hp, aktif: 'YA', berlaku_sampai: String(sampai), id_hadir: r.id, diperbarui: ts };
-  if (akun) CC.env.db.update('PENGGUNA', akun.id, patch);
+  /* username = singkatan OPD + 4 digit akhir WA (mis. dkpp.1928); sandi awal = singkatan@tahun (mis. dkpp@2026), atau masuk lewat OTP */
+  var singkat = CC.singkatanAkun(r.kode_opd), sandi = singkat + '@' + CC.env.now().getFullYear(), salt = CC.env.uuid();
+  var patch = { nama: r.nama, no_hp: r.no_hp, aktif: 'YA', berlaku_sampai: String(sampai), id_hadir: r.id, pass_salt: salt, pass_hash: CC.env.hashPass(sandi, salt), diperbarui: ts };
+  var dasar = singkat + '.' + r.no_hp.slice(-4), uname = dasar, i = 2;
+  while (CC.penggunaByUsername(uname) && !(akun && CC.penggunaByUsername(uname).id === akun.id)) uname = dasar + '-' + i++;
+  patch.username = uname;
+  if (akun) { CC.env.db.update('PENGGUNA', akun.id, patch); CC.env.setRev(akun.id); }
   else {
-    var dasar = 'pw.' + r.kode_opd.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) + '.' + r.no_hp.slice(-4), uname = dasar, i = 2;
-    while (CC.penggunaByUsername(uname)) uname = dasar + '-' + i++;
     akun = { id: CC.id('USR'), username: uname };
-    CC.env.db.insert('PENGGUNA', [Object.assign({ id: akun.id, username: uname, jabatan: 'Perwakilan OPD', email: '', peran: 'OPD', kode_opd: r.kode_opd, opd_diampu: '', pass_hash: '', pass_salt: '',
+    CC.env.db.insert('PENGGUNA', [Object.assign({ id: akun.id, username: uname, jabatan: 'Perwakilan OPD', email: '', peran: 'OPD', kode_opd: r.kode_opd, opd_diampu: '',
       status_wa: '', cek_wa: '', optout_wa: 'TIDAK', pref_pengingat: '', notif_baca_ts: '', notif_dibaca: '', sumber: 'Daftar hadir', dibuat: ts, jenis: 'PERWAKILAN' }, patch)]);
   }
   var u = CC.env.db.get('PENGGUNA', akun.id);
   CC.env.db.update('KEHADIRAN', r.id, { status: 'DISETUJUI', id_akun: u.id, username: u.username, berlaku_sampai: String(sampai), catatan: CC.str(p.catatan, 300), diputus_oleh: ctx.user.nama, diputus_ts: ts });
-  CC.antreWA('HADIR_DISETUJUI', u, { opd: CC.namaOpd(r.kode_opd), sampai: CC.tsDariMs(sampai) + ' WIB', username: u.username }, r.id);
+  CC.antreWA('HADIR_DISETUJUI', u, { opd: CC.namaOpd(r.kode_opd), sampai: CC.tsDariMs(sampai) + ' WIB', username: u.username, sandi: sandi }, r.id);
   CC.log(ctx, 'hadir.putus', 'KEHADIRAN', r.id, r.kode_opd, 'Menyetujui perwakilan ' + r.nama + ' · akun ' + u.username + ' s.d. ' + CC.tsDariMs(sampai));
   return { row: CC.hadirPublik(CC.env.db.get('KEHADIRAN', r.id), true), username: u.username, sampai: sampai };
 }};
+
+/* singkatan OPD untuk username: kode OPD huruf kecil tanpa tanda baca (DKPP → dkpp) */
+CC.singkatanAkun = function (kode) { return String(kode || 'opd').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'opd'; };
+CC.sandiAwalPerwakilan = function (kode) { return CC.singkatanAkun(kode) + '@' + CC.env.now().getFullYear(); };
 
 /* akun perwakilan yang lewat masa berlaku → nonaktif + sesi diputus. Dipanggil pemicu tiap menit & saat sesi ditutup. */
 CC.akhiriPerwakilan = function (idSesi, alasan) {

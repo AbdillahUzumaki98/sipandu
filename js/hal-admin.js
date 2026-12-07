@@ -2,9 +2,10 @@
    Migrasi Data dari spreadsheet daftar data, dan Log perubahan. */
 'use strict';
 
-var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi Fonnte', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['log', 'Log', 'history']];
-function tabAdmin(q) { return (q && q.tab) || (HST.pengaturan && HST.pengaturan.tab) || 'akun'; }
-var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]] };
+var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi Fonnte', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['log', 'Log', 'history'], ['qr', 'QR Aplikasi', 'grid']];
+function tabBoleh() { return Sesi.me && Sesi.me.peran === 'SUPER_ADMIN' ? TAB_ADMIN : TAB_ADMIN.filter(function (t) { return t[0] === 'qr'; }); }
+function tabAdmin(q) { var t = (q && q.tab) || (HST.pengaturan && HST.pengaturan.tab) || 'akun', ok = tabBoleh(); return ok.some(function (x) { return x[0] === t; }) ? t : ok[0][0]; }
+var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]], qr: [] };
 
 function modalAkun(u) {
   u = u || { peran: 'OPD', aktif: true, opd_diampu: [] };
@@ -28,17 +29,54 @@ function modalAkun(u) {
 }
 
 Router.daftar('pengaturan', {
-  judul: 'Pengaturan', sub: 'Kelola akun pengguna, hak akses OPD, dan integrasi Fonnte', cari: 'Cari akun atau OPD…', kerangka: 'tabel',
+  judul: 'Pengaturan', sub: function () { return Sesi.me.peran === 'SUPER_ADMIN' ? 'Kelola akun pengguna, hak akses OPD, dan integrasi Fonnte' : 'QR alamat aplikasi untuk peserta rapat'; }, cari: 'Cari akun atau OPD…', kerangka: 'tabel',
   muat: function (q) { return ADMIN_MUAT[tabAdmin(q)] || []; },
   render: function (ctx, h) {
     var st = ctx.st, tab = tabAdmin(ctx.q); st.tab = tab;
-    var tabs = '<div class="chips" style="margin-bottom:20px">' + TAB_ADMIN.map(function (t) { return '<a class="chip' + (t[0] === tab ? ' aktif' : '') + '" href="#/pengaturan?tab=' + t[0] + '" style="text-decoration:none;' + (t[0] === tab ? 'background:var(--lime);border-color:var(--lime);color:var(--ink)' : '') + '">' + I(t[1 + 1], 'kecil') + t[1] + '</a>'; }).join('') + '</div>';
+    var tabs = '<div class="chips" style="margin-bottom:20px">' + tabBoleh().map(function (t) { return '<a class="chip' + (t[0] === tab ? ' aktif' : '') + '" href="#/pengaturan?tab=' + t[0] + '" style="text-decoration:none;' + (t[0] === tab ? 'background:var(--lime);border-color:var(--lime);color:var(--ink)' : '') + '">' + I(t[1 + 1], 'kecil') + t[1] + '</a>'; }).join('') + '</div>';
     var isi = (Admin[tab] || function () { return ''; })(ctx, h, st);
     return tabs + isi;
   }
 });
 
 var Admin = {
+  /* QR alamat aplikasi: dipindai peserta rapat agar tidak mengetik alamat di perangkat masing-masing (Super Admin & PIC) */
+  qr: function (ctx, h, st) {
+    var bawaan = ((Sesi.boot.app.setelan || {}).APP_URL || '') || (location.origin + location.pathname.replace(/index\.html$/, ''));
+    var alamat = st.qrUrl || bawaan;
+    var kartu = '<div class="qr-app"><div class="kartu qr-app-kiri"><div class="kartu-h"><div class="chip-ikon mint">' + I('grid') + '</div><div><h3>QR Alamat Aplikasi</h3><div class="sub">Tampilkan di layar rapat atau cetak, peserta cukup memindai dengan kamera HP.</div></div></div>' +
+      '<div class="qr-app-gambar" data-qr-app><div class="sk" style="width:100%;height:100%"></div></div><div class="qr-app-url">' + e(alamat) + '</div>' +
+      '<div class="baris" style="justify-content:center;gap:8px;flex-wrap:wrap"><button class="btn utama" data-aksi="qr-layar">' + I('external') + 'Tampilkan layar penuh</button><button class="btn" data-aksi="qr-cetak">' + I('printer') + 'Cetak poster</button><button class="btn" data-aksi="qr-png">' + I('download') + 'Unduh PNG</button><button class="btn hantu" data-aksi="qr-salin">' + I('fileText') + 'Salin alamat</button></div></div>' +
+      '<div class="kartu"><h3 style="font-size:16px;margin-bottom:10px">Pengaturan QR</h3><form class="form" id="f-qr">' + F.input('url', 'Alamat yang dibuka saat QR dipindai', alamat, { tipe: 'url', tip: 'Bawaan: alamat aplikasi (Pengaturan → Template BA → Alamat aplikasi) atau alamat yang sedang dibuka. Bisa diganti sementara, mis. ke halaman tertentu.' }) +
+      F.input('judul', 'Judul pada poster', st.qrJudul || 'SIPANDU · Pemkab Kediri') + F.input('ajakan', 'Ajakan pada poster', st.qrAjakan || 'Pindai untuk membuka aplikasi di HP Anda') + '</form>' +
+      '<div class="baris" style="margin-top:12px"><button class="btn hantu k" data-aksi="qr-ulang">' + I('refresh') + 'Kembali ke bawaan</button><span class="spasi"></span><button class="btn utama k" data-aksi="qr-terap">' + I('check') + 'Terapkan</button></div>' +
+      '<ol class="redup kecil" style="margin:16px 0 0;padding-left:18px;display:grid;gap:4px"><li>Buka kamera HP, arahkan ke QR.</li><li>Ketuk tautan yang muncul. SIPANDU terbuka di browser.</li><li>Untuk akses cepat berikutnya: menu browser → <b>Tambahkan ke layar utama</b>.</li></ol></div></div>';
+    var buatSvg = function () { return muatSkrip('js/qr.js').then(function () { return window.QRBuat(alamat, { tepi: 2 }); }); };
+    var poster = function (svg, layar) {
+      var html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>QR ' + e(st.qrJudul || 'SIPANDU') + '</title><style>@page{size:A4;margin:16mm}body{font-family:Arial,sans-serif;text-align:center;color:#1A1A2E;margin:0;' + (layar ? 'min-height:100vh;display:grid;place-content:center;background:#fff;' : '') + '}h1{font-size:' + (layar ? '44px' : '30px') + ';margin:0 0 6px}p{font-size:' + (layar ? '24px' : '17px') + ';margin:0 0 22px;color:#48464C}.qr{width:' + (layar ? 'min(62vh,62vw)' : '120mm') + ';margin:0 auto}.qr svg{width:100%;height:auto}.url{margin-top:18px;font:600 ' + (layar ? '22px' : '15px') + ' monospace;word-break:break-all}</style></head><body>' +
+        '<h1>' + e(st.qrJudul || 'SIPANDU · Pemkab Kediri') + '</h1><p>' + e(st.qrAjakan || 'Pindai untuk membuka aplikasi di HP Anda') + '</p><div class="qr">' + svg + '</div><div class="url">' + e(alamat) + '</div></body></html>';
+      if (!layar) return Ekspor.pratinjau(html, 'QR ' + (st.qrJudul || 'SIPANDU'));
+      var w = window.open('', '_blank'); if (!w) return UI.toast('peringatan', 'Jendela diblokir', 'Izinkan pop-up untuk menampilkan layar penuh.');
+      w.document.open(); w.document.write(html); w.document.close();
+    };
+    ctx.nanti(function (el) { var w = $('[data-qr-app]', el); buatSvg().then(function (svg) { if (w) w.innerHTML = svg; }, function () { if (w) w.innerHTML = '<p class="redup kecil">QR gagal dibuat.</p>'; }); });
+    ctx.aksi('qr-terap', function () { var v = UI.bacaForm($('#f-qr', ctx.el)); if (v.url && !/^https?:\/\//i.test(v.url)) return UI.tandaiGalat($('#f-qr', ctx.el), { url: 'Alamat harus diawali https://' }); st.qrUrl = v.url || ''; st.qrJudul = v.judul; st.qrAjakan = v.ajakan; Router.segarkanDiam(); });
+    ctx.aksi('qr-ulang', function () { st.qrUrl = ''; st.qrJudul = ''; st.qrAjakan = ''; Router.segarkanDiam(); });
+    ctx.aksi('qr-cetak', function () { buatSvg().then(function (svg) { poster(svg, false); }); });
+    ctx.aksi('qr-layar', function () { buatSvg().then(function (svg) { poster(svg, true); }); });
+    ctx.aksi('qr-salin', function () { try { navigator.clipboard.writeText(alamat).then(function () { UI.toast('sukses', 'Alamat disalin', alamat); }); } catch (x) { UI.toast('info', 'Salin manual', alamat); } });
+    ctx.aksi('qr-png', function () {
+      buatSvg().then(function (svg) {
+        var img = new Image(), url = URL.createObjectURL(new Blob([svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"').replace('xmlns="http://www.w3.org/2000/svg" xmlns="http://www.w3.org/2000/svg"', 'xmlns="http://www.w3.org/2000/svg"')], { type: 'image/svg+xml' }));
+        img.onload = function () {
+          var c = document.createElement('canvas'), n = 1200; c.width = n; c.height = n; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, n, n); URL.revokeObjectURL(url);
+          var a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'QR-SIPANDU.png'; document.body.appendChild(a); a.click(); a.remove(); UI.toast('sukses', 'QR diunduh', 'QR-SIPANDU.png (1200 × 1200)');
+        };
+        img.src = url;
+      });
+    });
+    return kartu;
+  },
   akun: function (ctx, h, st) {
     var d = h[0], set = h[1], q = String(st.cari || '').toLowerCase(), fp = st.fp || 'SEMUA';
     var rows = d.rows.filter(function (u) { return (fp === 'SEMUA' || u.peran === fp) && (!q || (u.nama + ' ' + u.username + ' ' + u.nama_opd + ' ' + u.email).toLowerCase().indexOf(q) >= 0); });
@@ -148,9 +186,12 @@ var Admin = {
       (f.device ? '<div class="baris kecil" style="margin:10px 0"><i style="width:8px;height:8px;border-radius:50%;background:#16A34A"></i>Device aktif: ' + e(f.device) + '</div>' : '') + (f.cek ? '<div class="redup kecil">Cek terakhir: ' + e(f.cek) + '</div>' : '') +
       '<div class="baris" style="margin-top:14px"><button class="btn utama" data-aksi="token">' + I('save') + 'Simpan token</button><button class="btn" data-aksi="tes"' + (f.ada ? '' : ' disabled') + '>' + I('activity') + 'Test Koneksi</button>' +
       (f.ada ? '<button class="btn hantu" data-aksi="hapus-token" style="color:#991B1B">' + I('trash') + 'Hapus</button>' : '') + '</div></div>' +
-      '<div class="kartu"><div class="kartu-h"><h3>Kontak Pengirim' + Tip('Pengguna diajak menyimpan nomor ini dan membalas satu kata (di layar masuk OTP, Profil, dan Dashboard). Setelah penerima menyimpan dan membalas, WhatsApp tidak menahan pesan OTP dan Berita Acara sebagai spam.') + '</h3></div>' +
+      '<div class="kartu"><div class="kartu-h"><h3>Kontak Pengirim' + Tip('Pengguna diajak menyimpan nomor ini dan membalas satu kata: di layar masuk OTP, Profil, Dashboard, dan di bawah setiap pesan WhatsApp. Setelah penerima menyimpan dan membalas, WhatsApp tidak menahan pesan OTP dan Berita Acara sebagai spam.') + '</h3></div>' +
       '<form class="form" id="f-kontak"><div class="grid g2" style="gap:14px">' + F.input('WA_PENGIRIM', 'Nomor WhatsApp pengirim', s.WA_PENGIRIM || '', { tipe: 'tel', ph: (Sesi.boot.k.kontakWA && Sesi.boot.k.kontakWA.nomor) || 'otomatis dari perangkat Fonnte', tip: 'Kosongkan untuk memakai nomor perangkat Fonnte yang terbaca saat Test Koneksi.' }) +
-      F.input('WA_NAMA_KONTAK', 'Simpan sebagai', s.WA_NAMA_KONTAK || 'Admin Statistik Kominfo') + '</div>' + F.input('WA_KATA_BALAS', 'Kata balasan', s.WA_KATA_BALAS || 'Oke', { tip: 'Satu kata yang dikirim pengguna ke nomor pengirim, mis. Oke.' }) + '</form>' +
+      F.input('WA_NAMA_KONTAK', 'Simpan sebagai', s.WA_NAMA_KONTAK || 'Admin Statistik Kominfo') + '</div>' + F.input('WA_KATA_BALAS', 'Kata balasan', s.WA_KATA_BALAS || 'Oke', { tip: 'Satu kata yang dikirim pengguna ke nomor pengirim, mis. Oke.' }) +
+        '<label class="baris" style="gap:10px;margin-top:4px">' + F.saklar('WA_AJAKAN_AKTIF', s.WA_AJAKAN_AKTIF !== 'TIDAK') + '<b>Tambahkan ajakan di bawah setiap pesan WhatsApp</b>' + Tip('Berlaku untuk semua pesan otomatis: kode OTP, Berita Acara, usulan, daftar hadir, dan blast. {kontak} dan {kata} diganti otomatis dengan isian di atas.') + '</label>' +
+        F.area('WA_AJAKAN_TEKS', 'Teks ajakan', s.WA_AJAKAN_TEKS || '', { baris: 2 }) +
+        '<div class="field"><div class="lbl">Contoh pesan OTP yang diterima</div><div class="wa-pratinjau" data-wa-pratinjau></div></div></form>' +
       '<div class="baris" style="margin-top:14px"><span class="spasi"></span><button class="btn utama" data-aksi="kontak">' + I('save') + 'Simpan kontak pengirim</button></div></div>' +
       '<div class="kartu"><div class="kartu-h"><h3>Notifikasi WhatsApp</h3><label class="kanan baris">' + F.saklar('NOTIF_WA_AKTIF', s.NOTIF_WA_AKTIF === 'YA', { data: 'data-master' }) + '<b>Saklar utama</b></label></div>' +
       '<p class="redup kecil" style="margin-top:0">Matriks kejadian: pilih kejadian yang mengirim WhatsApp. Kejadian wajib (OTP, sandi) selalu dikirim.</p><div style="display:grid;gap:2px">' +
@@ -200,8 +241,16 @@ var Admin = {
           Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); });
       });
     });
+    var pratinjauWA = function () {
+      var fm = $('#f-kontak', ctx.el), w = fm && $('[data-wa-pratinjau]', fm); if (!w) return; var v = UI.bacaForm(fm);
+      var aj = v.WA_AJAKAN_AKTIF ? String(v.WA_AJAKAN_TEKS || '').replace(/\{kontak\}/g, v.WA_NAMA_KONTAK || 'Admin Statistik Kominfo').replace(/\{kata\}/g, v.WA_KATA_BALAS || 'Oke').trim() : '';
+      var tebal = function (t) { return e(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
+      w.innerHTML = tebal('*209817* adalah kode masuk SIPANDU Anda. Berlaku 5 menit dan hanya sekali pakai.' + (aj ? '\n\n' + aj : ''));
+    };
+    ctx.nanti(pratinjauWA);
+    ctx.on('input', '#f-kontak', pratinjauWA); ctx.on('change', '#f-kontak', pratinjauWA);
     ctx.aksi('kontak', function () {
-      var fm = $('#f-kontak', ctx.el), v = UI.bacaForm(fm);
+      var fm = $('#f-kontak', ctx.el), v = UI.bacaForm(fm); v.WA_AJAKAN_AKTIF = v.WA_AJAKAN_AKTIF ? 'YA' : 'TIDAK';
       simpan('admin.pengaturanSimpan', { nilai: v }, { form: fm, sukses: 'Kontak pengirim disimpan', teks: 'Ajakan simpan kontak memakai data ini.' }).then(function () { try { localStorage.removeItem('sipandu_kontak_info'); } catch (x) { } Data.hapusSemua(); });
     });
     ctx.aksi('matriks', function () {
@@ -215,7 +264,7 @@ var Admin = {
         .then(function (y) { if (y) simpan('admin.blast', v, { popup: true, sukses: 'Blast masuk antrean', teks: function (r) { return r.total + ' pesan akan dikirim bertahap (' + r.batch + ' per menit).'; } }); });
     });
     ctx.aksi('proses', function () { var ov = UI.memuat('Memproses antrean…'); T('admin.antreanProses', {}).then(function (r) { ov.selesai(); UI.toast('sukses', 'Antrean diproses', r.diproses + ' item.'); Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); }); });
-    return '<div class="dash" style="grid-template-columns:minmax(0,1fr) 400px">' + kiri + kanan + '</div>';
+    return '<div class="dash dash-fonnte">' + kiri + kanan + '</div>';
   },
 
   migrasi: function (ctx, h, st) {

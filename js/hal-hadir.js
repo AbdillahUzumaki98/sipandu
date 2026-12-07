@@ -31,11 +31,36 @@ var Hadir = {
       '<div class="kaki">Akun perwakilan berlaku sampai kegiatan selesai (paling lama 24 jam).</div></body></html>';
     Ekspor.pratinjau(html, 'QR ' + s.nama);
   },
+  singkat: function (kode) { return String(kode || 'opd').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'opd'; },
+  unamePerwakilan: function (r) { return Hadir.singkat(r.opd) + '.' + String(r.hp || '').replace(/\D/g, '').slice(-4); },
+  sandiPerwakilan: function (r) { return Hadir.singkat(r.opd) + '@' + new Date().getFullYear(); },
+  /* realtime: halaman admin memeriksa isian baru tiap 4 detik (hanya saat tab terlihat), lalu menyegarkan tanpa klik */
+  pantau: function (id) {
+    clearTimeout(Hadir._t); Hadir._id = id;
+    var langkah = function () {
+      if (!Router.r || Router.r.id !== 'hadir' || Hadir._id !== id || !Sesi.token) return;
+      if (document.hidden || $('.tirai')) { Hadir._t = setTimeout(langkah, 4000); return; }
+      var p = { id: id }, k = Data.kunci('hadir.daftar', p), lama = Data.c[k];
+      API.panggil('hadir.daftar', p, { diam: true }).then(function (d) {
+        var h = hashData(d);
+        if (!lama || lama.h !== h) {
+          var ada = {}; ((lama && lama.d.rows) || []).forEach(function (r) { ada[r.id] = 1; });
+          var baru = lama ? d.rows.filter(function (r) { return !ada[r.id]; }) : [];
+          Data.c[k] = { d: d, t: Date.now(), h: h };
+          Data.c[Data.kunci('hadir.sesi', {})] && (Data.c[Data.kunci('hadir.sesi', {})].basi = true);
+          if (baru.length) UI.toast('info', baru.length === 1 ? 'Peserta baru: ' + baru[0].nama : baru.length + ' peserta baru', baru.map(function (r) { return (r.jenis === 'PERWAKILAN' ? 'Perwakilan ' : 'Hadir ') + r.nama_opd; }).slice(0, 3).join(' · '));
+          HST.hadir.baru = {}; baru.forEach(function (r) { HST.hadir.baru[r.id] = 1; });
+          Router.segarkanOtomatis();
+        }
+      }).catch(function () { }).then(function () { Hadir._t = setTimeout(langkah, 4000); });
+    };
+    Hadir._t = setTimeout(langkah, 4000);
+  },
   putus: function (r, setuju) {
     if (setuju) {
-      UI.konfirmasi({ judul: 'Setujui ' + r.nama + '?', jenis: 'info', ikon: 'userPlus', ya: 'Setujui', teks: r.jenis === 'SENDIRI' ? 'Akun terdaftar yang sedang nonaktif akan diaktifkan kembali.' : 'Akun perwakilan ' + r.nama_opd + ' dibuat untuk nomor ' + r.hp + '. Username dikirim lewat WhatsApp dan akun berakhir otomatis saat kegiatan selesai (maks. 24 jam).' +
+      UI.konfirmasi({ judul: 'Setujui ' + r.nama + '?', jenis: 'info', ikon: 'userPlus', ya: 'Setujui', teks: r.jenis === 'SENDIRI' ? 'Akun terdaftar yang sedang nonaktif akan diaktifkan kembali.' : 'Akun perwakilan ' + r.nama_opd + ' dibuat untuk nomor ' + r.hp + ': username ' + Hadir.unamePerwakilan(r) + ', sandi awal ' + Hadir.sandiPerwakilan(r) + ' (atau OTP WhatsApp). Username dikirim lewat WhatsApp dan akun berakhir otomatis saat kegiatan selesai (maks. 24 jam).' +
         (r.tanda.length ? '\n\nPerhatian: ' + r.tanda.map(function (t) { return (HST.hadir.tanda || {})[t] || t; }).join('; ') + '. Konfirmasi langsung ke orangnya sebelum menyetujui.' : '') })
-        .then(function (ya) { if (ya) simpan('hadir.putus', { id: r.id, keputusan: 'SETUJU' }, { sukses: 'Disetujui', teks: r.jenis === 'SENDIRI' ? 'Akun diaktifkan kembali.' : 'Akun perwakilan aktif. Username dikirim ke WhatsApp.' }); });
+        .then(function (ya) { if (ya) simpan('hadir.putus', { id: r.id, keputusan: 'SETUJU' }, { sukses: 'Disetujui', teks: r.jenis === 'SENDIRI' ? 'Akun diaktifkan kembali.' : 'Akun perwakilan aktif. Username & sandi awal dikirim ke WhatsApp.' }); });
     } else {
       var m = UI.modal({ judul: 'Tolak kehadiran', ikon: 'xCircle', warna: 'rose', sempit: true, isi: '<form class="form" id="f-tolak"><p style="margin:0"><b>' + e(r.nama) + '</b> · ' + e(r.nama_opd) + '</p>' +
         F.area('catatan', 'Alasan', '', { wajib: true, baris: 3, ph: 'mis. Bukan pegawai OPD terkait / sudah diwakili pengelola utama' }) + '</form>',
@@ -75,10 +100,10 @@ Router.daftar('hadir', {
       return !cari || norm(r.nama + ' ' + r.nama_opd + ' ' + r.hp + ' ' + r.username).indexOf(cari) >= 0;
     });
     var tabel = '<div class="kartu"><div class="kartu-h" style="flex-wrap:wrap;gap:10px"><div class="seg">' + FIL.map(function (x) { return '<button class="' + (f === x[0] ? 'aktif' : '') + '" data-f="' + x[0] + '">' + x[1] + ' <b>' + x[2] + '</b></button>'; }).join('') + '</div>' +
-      '<div class="kanan baris"><input class="input k" type="search" placeholder="Cari nama, OPD, nomor" value="' + e(st.cari || '') + '" data-cari style="width:220px"><button class="btn k" data-aksi="excel">' + I('download') + 'Excel</button></div></div>' +
+      '<div class="kanan baris"><span class="langsung" data-tip="Daftar ini diperbarui otomatis setiap beberapa detik tanpa perlu memuat ulang."><i></i>Langsung</span><input class="input k" type="search" placeholder="Cari nama, OPD, nomor" value="' + e(st.cari || '') + '" data-cari style="width:220px"><button class="btn k" data-aksi="excel">' + I('download') + 'Excel</button></div></div>' +
       (rows.length ? '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr><th>Waktu</th><th>Nama</th><th>OPD</th><th>WhatsApp</th><th>Jenis</th><th>Status</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
         var o = Sesi.opdObj(r.opd) || { kode: r.opd, singkatan: r.opd };
-        return '<tr' + (r.status === 'MENUNGGU' ? ' class="baris-tunggu"' : '') + '><td data-l="Waktu" class="nowrap">' + e(String(r.waktu).slice(11, 16)) + '</td>' +
+        return '<tr class="' + (r.status === 'MENUNGGU' ? 'baris-tunggu' : '') + ((st.baru || {})[r.id] ? ' baris-baru' : '') + '"><td data-l="Waktu" class="nowrap">' + e(String(r.waktu).slice(11, 16)) + '</td>' +
           '<td data-l="Nama"><b>' + e(r.nama) + '</b>' + (r.username ? '<div class="kecil redup">' + e(r.username) + (r.berlaku_sampai ? ' · s.d. ' + e(Hadir.jam(r.berlaku_sampai)) : '') + '</div>' : '') +
           r.tanda.map(function (t) { return '<span class="pill k p-kuning tanda" data-tip="' + e((d.tanda[t] || t) + (r.akun_cocok ? ' (' + r.akun_cocok + ')' : '') + '. Konfirmasi langsung ke orangnya.') + '">' + I('alert', 'kecil') + (t === 'NAMA_SAMA' ? 'Nama sama' : t === 'AKUN_NONAKTIF' ? 'Akun nonaktif' : 'Nomor OPD lain') + '</span>'; }).join('') + '</td>' +
           '<td data-l="OPD"><span class="baris" style="flex-wrap:nowrap">' + monogramOpd(o, 'kecil') + '<span>' + e(o.singkatan || r.opd) + '</span></span></td>' +
@@ -105,6 +130,7 @@ Router.daftar('hadir', {
       Ekspor.excel('Daftar Hadir ' + s.nama, [{ nama: 'Daftar Hadir', kolom: ['Waktu', 'Nama', 'OPD', 'No WhatsApp', 'Jenis', 'Status', 'Username', 'Berlaku sampai', 'Tanda', 'Diputus oleh', 'Catatan'],
         baris: d.rows.map(function (r) { return [r.waktu, r.nama, r.nama_opd, r.hp, r.jenis === 'SENDIRI' ? 'Hadir sendiri' : 'Perwakilan', (Hadir.STATUS[r.status] || [r.status])[0], r.username, Hadir.jam(r.berlaku_sampai), r.tanda.map(function (t) { return d.tanda[t] || t; }).join('; '), r.diputus_oleh, r.catatan]; }) }]);
     });
+    ctx.nanti(function () { Hadir.pantau(s.id); setTimeout(function () { st.baru = {}; }, 3000); });
     ctx.nanti(function (el) { var w = $('[data-qr]', el); Hadir.qr(tautan).then(function (svg) { if (w) w.innerHTML = svg; }, function () { if (w) w.innerHTML = '<p class="redup kecil">QR gagal dibuat. Gunakan tautan di bawah.</p>'; }); });
     return '<div class="hadir">' + pilih + '<div class="hadir-grid">' + qrKartu + '<div class="kolom">' + stat + tabel + '</div></div></div>';
   }
@@ -123,7 +149,7 @@ Router.daftar('isi-hadir', {
       return bungkus('<div data-hasil><div class="status-kirim"><span class="titik"></span><span>Memeriksa status kehadiran…</span></div></div>');
     }
     if (!s.terbuka) return bungkus('<div class="usul-peringatan">' + I('lock') + '<span>Daftar hadir sudah ditutup. Hubungi panitia di meja registrasi.</span></div>');
-    var opsi = d.opd.slice().sort(function (a, b) { return a.nama.localeCompare(b.nama); }).map(function (o) { return '<option value="' + e(o.kode) + '">' + e(o.nama) + (o.singkatan && o.singkatan !== o.nama ? ' (' + e(o.singkatan) + ')' : '') + '</option>'; }).join('');
+    var opsi = d.opd.slice().sort(function (a, b) { return a.nama.localeCompare(b.nama); }).map(function (o) { return { v: o.kode, l: o.nama, sub: o.singkatan && o.singkatan !== o.nama ? o.singkatan : '', cari: (o.singkatan || '') + ' ' + o.kode }; });
     ctx.nanti(function (el) {
       var fm = $('#f-hadir', el);
       fm.onsubmit = function (ev) {
@@ -136,7 +162,7 @@ Router.daftar('isi-hadir', {
     });
     return bungkus('<form class="form hadir-form" id="f-hadir" novalidate>' +
       F.input('nama', 'Nama lengkap', '', { wajib: true, ph: 'Nama sesuai identitas', auto: 'name' }) +
-      '<div class="field"><label for="f-opd">OPD / Instansi <span style="color:#DC2626">*</span></label><select class="select" id="f-opd" name="opd" required><option value="">Pilih OPD / instansi</option>' + opsi + '</select></div>' +
+      F.cari('opd', 'OPD / Instansi', '', opsi, { wajib: true, ph: 'Ketik nama atau singkatan, mis. dkpp' }) +
       F.input('hp', 'No WhatsApp aktif', '', { wajib: true, tipe: 'tel', ph: '08xxxxxxxxxx', auto: 'tel', tip: 'Bila nomor ini sama dengan akun pengelola data OPD, Anda tercatat hadir langsung. Bila berbeda, Anda tercatat sebagai perwakilan dan menunggu persetujuan panitia.' }) +
       '<button class="btn utama l blok" data-kirim type="submit">' + I('send') + 'Kirim kehadiran</button></form>');
   }
@@ -147,8 +173,11 @@ Hadir.lacak = function (el, t, x, kontak, KUNCI, awal) {
   var w = $('[data-hasil]', el), coba = 0, henti = false;
   var tampil = function (r) {
     if (!w || !document.body.contains(w)) { henti = true; return; }
-    var masuk = r.username ? '<div class="hadir-akun"><div class="kecil redup">Username untuk masuk</div><b>' + e(r.username) + '</b>' + (r.berlaku_sampai ? '<div class="kecil redup">Berlaku sampai ' + e(Hadir.jam(r.berlaku_sampai)) + '</div>' : '') +
-      '<button class="btn utama blok" data-masuk style="margin-top:10px">' + I('chat') + 'Masuk dengan OTP WhatsApp</button></div>' : '';
+    var masuk = r.username ? '<div class="hadir-akun"><div class="kecil redup">Username untuk masuk</div><b>' + e(r.username) + '</b>' +
+      (r.sandi ? '<div class="hadir-sandi"><span class="kecil redup">Sandi awal</span><code>' + e(r.sandi) + '</code></div>' : '') +
+      (r.berlaku_sampai ? '<div class="kecil redup">Berlaku sampai ' + e(Hadir.jam(r.berlaku_sampai)) + '</div>' : '') +
+      '<button class="btn utama blok" data-masuk style="margin-top:10px">' + I('chat') + 'Masuk dengan OTP WhatsApp</button>' +
+      (r.sandi ? '<button class="btn blok" data-masuk-sandi style="margin-top:8px">' + I('lock') + 'Masuk dengan sandi awal</button>' : '') + '</div>' : '';
     var isi = r.status === 'HADIR' ? '<div class="hadir-ok">' + I('checkCircle') + '<div><b>Terima kasih, ' + e(r.nama) + '</b><span>Kehadiran Anda untuk ' + e(r.nama_opd) + ' tercatat.</span></div></div>' + masuk
       : r.status === 'DISETUJUI' ? '<div class="hadir-ok">' + I('checkCircle') + '<div><b>Disetujui sebagai perwakilan</b><span>' + e(r.nama_opd) + '</span></div></div>' + masuk
         : r.status === 'MENUNGGU' ? '<div class="hadir-tunggu"><span class="titik"></span><div><b>Menunggu persetujuan panitia</b><span>Anda tercatat sebagai perwakilan ' + e(r.nama_opd) + '. Halaman ini diperbarui otomatis; username juga dikirim lewat WhatsApp.</span></div></div>'
@@ -157,6 +186,7 @@ Hadir.lacak = function (el, t, x, kontak, KUNCI, awal) {
     w.innerHTML = isi + '<div data-kontak-hadir></div><button type="button" class="btn hantu k blok" data-isi-lagi style="margin-top:8px">Isi untuk orang lain</button>';
     if (kontak && kontak.ada) KontakWA.pasang($('[data-kontak-hadir]', w), kontak);
     var bm = $('[data-masuk]', w); if (bm) bm.onclick = function () { simpanLokal('sipandu_uname', r.username); Login.tab = 'otp'; location.href = './#/dashboard'; };
+    var bs = $('[data-masuk-sandi]', w); if (bs) bs.onclick = function () { simpanLokal('sipandu_uname', r.username); Login.tab = 'sandi'; location.href = './#/dashboard'; };
     $('[data-isi-lagi]', w).onclick = function () { try { localStorage.removeItem(KUNCI); } catch (z) { } henti = true; Router.tampilkan(); };
     if (r.status === 'MENUNGGU' && !henti) setTimeout(cek, coba++ < 12 ? 5000 : 15000);
   };

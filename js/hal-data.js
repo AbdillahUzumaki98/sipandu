@@ -138,7 +138,7 @@ function laciDetail(r) {
 }
 
 Router.daftar('data', {
-  judul: 'Pemutakhiran Data', sub: function () { var o = Sesi.opdObj(); return 'Modul B • Daftar Data Sektoral Tahun ' + Sesi.boot.app.tahun + (o && Sesi.me.peran !== 'OPD' ? ' · <b>' + e(o.nama) + '</b>' : ''); },
+  judul: 'Pemutakhiran Data', sub: function () { var o = Sesi.opdObj(); return 'Daftar Data Sektoral Tahun ' + Sesi.boot.app.tahun + (o && Sesi.me.peran !== 'OPD' ? ' · <b>' + e(o.nama) + '</b>' : ''); },
   label: 'Pemutakhiran daftar data', opdWajib: true, cari: 'Cari nama data sektoral…', kerangka: 'tabel',
   muat: function () { return [['data.list', { opd: Sesi.p() }]]; },
   render: function (ctx, h) {
