@@ -104,11 +104,11 @@ Router.daftar('laporan', {
   judul: 'Laporan Data Sektoral', sub: 'Rekapitulasi kesiapan KAK, pemutakhiran data, dan status konfirmasi OPD', cari: 'Cari laporan atau OPD…', kerangka: 'dash',
   muat: function () { return [['lap.data', {}]]; },
   render: function (ctx, h) {
-    var d = h[0], st = ctx.st, t = d.total, q = String(st.cari || '').toLowerCase(), fba = st.fba || 'SEMUA', urut = st.urut || { k: 'persen', arah: 1 }, PER = 10;
+    var d = h[0], st = ctx.st, t = d.total, q = String(st.cari || '').toLowerCase(), fba = st.fba || 'SEMUA', urut = st.urut || { k: 'persen', arah: 1 };
     var rows = d.rows.filter(function (r) { return (fba === 'SEMUA' || r.baStatus === fba) && (!q || (r.nama + ' ' + r.singkatan).toLowerCase().indexOf(q) >= 0); });
     var nilai = { nama: function (r) { return r.nama; }, total: function (r) { return r.data.total; }, persen: function (r) { return r.data.persen; }, kak: function (r) { return r.kak.persen + r.kak.total / 1000; }, usulan: function (r) { return r.usulan.MENUNGGU; }, ba: function (r) { return { FINAL: 2, DRAF: 1, BELUM: 0 }[r.baStatus]; }, terakhir: function (r) { return r.terakhir || ''; } };
     rows.sort(function (a, b) { var x = nilai[urut.k](a), y = nilai[urut.k](b); return (x < y ? -1 : x > y ? 1 : 0) * urut.arah; });
-    var hal = Math.min(st.hal || 1, Math.max(1, Math.ceil(rows.length / PER))), tampil = rows.slice((hal - 1) * PER, hal * PER);
+    var hl = Hal.potong(rows, st), tampil = hl.rows;
     var mode = st.grafik || 'rendah', urutG = d.rows.filter(function (r) { return r.data.total; }).slice().sort(function (a, b) { return (a.data.persen - b.data.persen) * (mode === 'rendah' ? 1 : -1); }).slice(0, 8);
     var maksP = Math.max.apply(null, urutG.map(function (r) { return r.data.persen; }).concat([0]));
     var filter = '<div class="kartu" style="margin-bottom:20px"><div class="baris"><select class="select" style="width:220px" data-fba>' + [['SEMUA', 'Semua OPD (' + d.rows.length + ' instansi)'], ['FINAL', 'BA final (' + t.ba.FINAL + ')'], ['DRAF', 'BA draf (' + t.ba.DRAF + ')'], ['BELUM', 'BA belum dibuat (' + t.ba.BELUM + ')']]
@@ -135,13 +135,11 @@ Router.daftar('laporan', {
           '<td data-l="BA">' + Label.ba(r.baStatus) + (r.ba && r.ba.url_pdf ? ' <a href="' + e(r.ba.url_pdf) + '" target="_blank" rel="noopener" title="Unduh PDF">' + I('download', 'kecil') + '</a>' : '') + '</td>' +
           '<td data-l="Update" class="redup">' + (r.terakhir ? e(tglPendek(r.terakhir)) : '-') + '</td><td class="aksi-sel" style="text-align:right"><button class="btn hantu ikon k" data-lihat="' + r.kode + '" title="Buka dashboard OPD">' + I('eye') + '</button></td></tr>';
       }).join('') : '<tr><td colspan="9">' + UI.kosong('data', 'Tidak ada OPD yang cocok') + '</td></tr>') + '</tbody></table>' +
-      '<div class="kaki-tabel"><span class="redup">Menampilkan ' + (rows.length ? (hal - 1) * PER + 1 : 0) + '–' + Math.min(hal * PER, rows.length) + ' dari ' + rows.length + ' OPD</span><span class="spasi"></span><div class="halaman"><button data-hal="' + (hal - 1) + '"' + (hal <= 1 ? ' disabled' : '') + '>Sebelumnya</button>' +
-      Array.apply(null, { length: Math.ceil(rows.length / PER) }).map(function (x, i) { return '<button data-hal="' + (i + 1) + '" class="' + (i + 1 === hal ? 'aktif' : '') + '">' + (i + 1) + '</button>'; }).join('') +
-      '<button data-hal="' + (hal + 1) + '"' + (hal * PER >= rows.length ? ' disabled' : '') + '>Berikutnya</button></div></div></div>';
+      '<div style="padding:0 16px">' + Hal.kaki(hl, 'OPD') + '</div></div>';
     ctx.on('change', '[data-fba]', function (ev, x) { st.fba = x.value; st.hal = 1; Router.segarkanDiam(); });
     ctx.on('click', '[data-g]', function (ev, b) { st.grafik = b.dataset.g; Router.segarkanDiam(); });
     ctx.on('click', '[data-urut]', function (ev, b) { var k = b.dataset.urut; st.urut = { k: k, arah: urut.k === k ? -urut.arah : 1 }; Router.segarkanDiam(); });
-    ctx.on('click', '[data-hal]', function (ev, b) { if (b.disabled) return; st.hal = +b.dataset.hal; Router.segarkanDiam(); });
+    Hal.pasang(ctx, st);
     ctx.on('click', '[data-lihat]', function (ev, b) { Sesi.setOpd(b.dataset.lihat); Router.ke('#/dashboard'); });
     ctx.aksi('excel', function (ev, b) {
       UI.menu(b, [{ label: 'Rekap per OPD', ikon: 'sheet', aksi: function () { Ekspor.dariServer('rekap', '', 'Rekap Desk Data Sektoral per OPD'); } },

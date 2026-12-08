@@ -159,7 +159,9 @@ Router.daftar('dashboard', {
     var d = h[0], t = d.total, semua = d.opd === 'SEMUA';
     var kak = t.kak, lampuTotal = kak.HIJAU + kak.KUNING + kak.MERAH;
     var st = ctx.st; st.bulan = st.bulan || null;
-    var stat = '<div class="grid g3">' +
+    var sm = d.semua || { data: t.data.total, opd: 0 };
+    var stat = '<div class="grid dash-statistik">' +
+      kartuStat('layers', 'sky', angka(semua ? sm.data : t.data.total), 'Jumlah Daftar Data ' + (semua ? '<span class="redup">di ' + angka(sm.opd) + ' OPD</span>' : '<span class="redup">' + e(d.nama_opd || 'OPD ini') + '</span>'), semua ? '<span class="tren datar">' + I('building', 'kecil') + 'seluruh OPD</span>' : '<span class="tren datar">' + I('building', 'kecil') + 'dari ' + angka(sm.data) + ' data semua OPD</span>', 'klik" data-ke="#/data') +
       kartuStat('database', 'lavender', angka(t.data.terkonfirmasi), 'Data Dikonfirmasi <span class="redup">dari ' + angka(t.data.total) + '</span>', '<span class="tren ' + (t.data.persen >= 80 ? 'naik' : t.data.persen >= 40 ? 'datar' : 'turun') + '">' + I(t.data.persen >= 40 ? 'trendUp' : 'trendDown', 'kecil') + t.data.persen + '%</span>', 'klik" data-ke="#/data') +
       kartuStat('clipCheck', 'peach', angka(kak.HIJAU), 'Sub Kegiatan Siap <span class="redup">dari ' + angka(kak.total) + '</span>', kak.total ? '<span class="tren ' + (kak.persen >= 60 ? 'naik' : 'datar') + '">' + I('trendUp', 'kecil') + kak.persen + '%</span>' : '', 'klik" data-ke="#/kak') +
       kartuStat('clipClock', 'mint', angka(t.usulan.MENUNGGU), 'Usulan Menunggu Verifikasi', t.usulan.MENUNGGU ? '<span class="tren datar">' + I('clock', 'kecil') + 'perlu tindak lanjut</span>' : '<span class="tren naik">' + I('check', 'kecil') + 'tuntas</span>', 'klik" data-ke="#/usulan') + '</div>';

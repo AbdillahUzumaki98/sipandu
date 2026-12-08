@@ -101,7 +101,7 @@ Router.daftar('hadir', {
     });
     var tabel = '<div class="kartu"><div class="kartu-h" style="flex-wrap:wrap;gap:10px"><div class="seg">' + FIL.map(function (x) { return '<button class="' + (f === x[0] ? 'aktif' : '') + '" data-f="' + x[0] + '">' + x[1] + ' <b>' + x[2] + '</b></button>'; }).join('') + '</div>' +
       '<div class="kanan baris"><span class="langsung" data-tip="Daftar ini diperbarui otomatis setiap beberapa detik tanpa perlu memuat ulang."><i></i>Langsung</span><input class="input k" type="search" placeholder="Cari nama, OPD, nomor" value="' + e(st.cari || '') + '" data-cari style="width:220px"><button class="btn k" data-aksi="excel">' + I('download') + 'Excel</button></div></div>' +
-      (rows.length ? '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr><th>Waktu</th><th>Nama</th><th>OPD</th><th>WhatsApp</th><th>Jenis</th><th>Status</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
+      (rows.length ? '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr><th>Waktu</th><th>Nama</th><th>OPD</th><th>WhatsApp</th><th>Jenis</th><th>Status</th><th></th></tr></thead><tbody>' + (st._hl = Hal.potong(rows, st)).rows.map(function (r) {
         var o = Sesi.opdObj(r.opd) || { kode: r.opd, singkatan: r.opd };
         return '<tr class="' + (r.status === 'MENUNGGU' ? 'baris-tunggu' : '') + ((st.baru || {})[r.id] ? ' baris-baru' : '') + '"><td data-l="Waktu" class="nowrap">' + e(String(r.waktu).slice(11, 16)) + '</td>' +
           '<td data-l="Nama"><b>' + e(r.nama) + '</b>' + (r.username ? '<div class="kecil redup">' + e(r.username) + (r.berlaku_sampai ? ' · s.d. ' + e(Hadir.jam(r.berlaku_sampai)) : '') + '</div>' : '') +
@@ -111,10 +111,11 @@ Router.daftar('hadir', {
           '<td data-l="Jenis">' + (r.jenis === 'SENDIRI' ? '<span class="pill k">Sendiri</span>' : '<span class="pill k p-lavender">Perwakilan</span>') + '</td>' +
           '<td data-l="Status">' + Hadir.pill(r.status) + (r.status === 'DITOLAK' && r.catatan ? '<div class="kecil redup">' + e(r.catatan) + '</div>' : '') + '</td>' +
           '<td class="aksi-sel">' + (r.status === 'MENUNGGU' ? '<button class="btn k utama" data-setuju="' + r.id + '">' + I('check') + 'Setujui</button><button class="btn k hantu" data-tolak="' + r.id + '" style="color:#991B1B">Tolak</button>' : '') + '</td></tr>';
-      }).join('') + '</tbody></table></div>' : UI.kosong('data', st.cari || f !== 'SEMUA' ? 'Tidak ada yang cocok' : 'Belum ada yang mengisi', st.cari || f !== 'SEMUA' ? '' : 'Tampilkan QR di meja registrasi.', '')) + '</div>';
+      }).join('') + '</tbody></table></div>' + Hal.kaki(st._hl, 'pengisi') : UI.kosong('data', st.cari || f !== 'SEMUA' ? 'Tidak ada yang cocok' : 'Belum ada yang mengisi', st.cari || f !== 'SEMUA' ? '' : 'Tampilkan QR di meja registrasi.', '')) + '</div>';
     var cariR = function (id) { return d.rows.filter(function (r) { return r.id === id; })[0]; };
     ctx.on('click', '[data-sesi]', function (ev, b) { st.id = b.dataset.sesi; st.f = 'SEMUA'; Router.tampilkan({ diam: true }); });
-    ctx.on('click', '[data-f]', function (ev, b) { st.f = b.dataset.f; Router.tampilkan({ diam: true, tetapGulir: true }); });
+    Hal.pasang(ctx, st);
+    ctx.on('click', '[data-f]', function (ev, b) { st.f = b.dataset.f; st.hal = 1; Router.tampilkan({ diam: true, tetapGulir: true }); });
     ctx.on('input', '[data-cari]', debounce(function (ev, x) { st.cari = x.value; Router.tampilkan({ diam: true, tetapGulir: true }); var c = $('[data-cari]'); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 250));
     ctx.on('click', '[data-setuju]', function (ev, b) { Hadir.putus(cariR(b.dataset.setuju), true); });
     ctx.on('click', '[data-tolak]', function (ev, b) { Hadir.putus(cariR(b.dataset.tolak), false); });
