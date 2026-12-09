@@ -53,7 +53,7 @@ var DeskKAK = {
   UKURAN: [5, 10, 25, 50, 100],
   WARNA: ['#8B7FE8', '#3B82F6', '#10B981', '#F59E0B', '#EC4899'],
   dasar: function () {
-    return '<div class="kak-dasar">' + I('landmark') + '<span>Formulir KAK di SIPANDU merupakan <b>integrasi format KAK</b> sesuai petunjuk <b>Peraturan Bupati Kediri Nomor 12 Tahun 2024</b> dan <b>Buku Pedoman Penyusunan KAK Statistik Sektoral</b>. Isian, sampul, dan hasil cetak mengikuti kedua acuan tersebut.</span></div>';
+    return '<div class="kak-dasar">' + I('landmark') + '<span>Formulir KAK di SIPANDU merupakan <b>integrasi format KAK</b> sesuai petunjuk <b>Peraturan Bupati Kediri Nomor 12 Tahun 2024</b> dan <b>Buku Pedoman Penyusunan KAK Statistik Sektoral</b>. Isian dan cetak mengikuti kedua acuan tersebut.</span></div>';
   },
   progres: function (x) { return Math.max(0, Math.min(100, Number(x.kelengkapan) || 0)); },
   statusTeks: function (x) { return x.status === 'SUBMIT' ? 'sudah dikirim' : 'masih draf'; },

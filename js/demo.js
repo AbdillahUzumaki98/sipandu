@@ -147,6 +147,11 @@ var Demo = (function () {
     A('rom.jawab', { opd: 'DINKES', ada: 'TIDAK' }, 'USR-PIC');
     A('rom.simpan', { opd: 'DISKOMINFO', judul: 'Survei Kepuasan Layanan Digital Pemerintah 2027', cara: 'Survei', tanggal_rencana: CC.tgl(new Date(Date.now() + 20 * 864e5)), checklist: { R1: 'SIAP', R2: 'SIAP', R3: 'PROSES', R4: 'BELUM' } }, 'USR-PIC');
     A('rom.jawab', { opd: 'BAPPEDA', ada: 'TIDAK' }, 'USR-PIC');
+    A('geo.simpan', { opd: 'DISDIK', id_data: ids('DISDIK', 0, 1)[0], nama: 'Lokasi Sekolah', bentuk: 'TITIK', format: 'GeoJSON', tahun: '2027' }, 'USR-PIC');
+    A('geo.simpan', { opd: 'DINKES', id_data: ids('DINKES', 0, 1)[0], nama: 'Lokasi Puskesmas', bentuk: 'TITIK', format: 'Shapefile (.shp)', tahun: '2027' }, 'USR-PIC');
+    A('geo.simpan', { opd: 'BAPPEDA', id_data: ids('BAPPEDA', 0, 1)[0], nama: 'Peta Penggunaan Lahan', bentuk: 'POLIGON', format: 'GeoPackage (.gpkg)', tahun: '2026' }, 'USR-PIC');
+    A('geo.simpan', { opd: 'BAPPEDA', id_data: ids('BAPPEDA', 1, 2)[0], nama: 'Citra Satelit Kabupaten Kediri', bentuk: 'RASTER', format: 'GeoTIFF (.tif)', tahun: '2027' }, 'USR-PIC');
+    A('geo.simpan', { opd: 'DISKOMINFO', id_data: ids('DISKOMINFO', 0, 1)[0], nama: 'Lokasi Menara Telekomunikasi', bentuk: 'TITIK', format: 'GeoJSON', tahun: '2027' }, 'USR-OPD1');
     A('ba.simpan', { opd: 'DINKES', tanggal_desk: CC.tgl(new Date(Date.now() - 2 * 864e5)), perwakilan_nama: 'Siti Nurhaliza', perwakilan_jabatan: 'Pengelola Data', perwakilan_hp: '081200000105',
       tindak_lanjut: [{ aksi: 'Unggah metadata indikator ke portal Satu Data', pj: 'Dinkes', tenggat: '2027-01-31' }] }, 'USR-PIC');
     A('ba.finalkan', { opd: 'DINKES', kirim_wa: true }, 'USR-PIC');

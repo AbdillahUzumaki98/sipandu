@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.11', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.12', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -21,6 +21,8 @@ CC.SKEMA = {
     'dibuat', 'verifikator_id', 'verifikator_nama', 'catatan_verifikator', 'diverifikasi'],
   KAK: ['id', 'kode_opd', 'kode_sub', 'nama_sub', 'checklist', 'output_kebijakan', 'catatan', 'lampu', 'skor', 'status', 'dihapus',
     'dibuat', 'diperbarui', 'oleh', 'isi', 'kelengkapan', 'aksi', 'id_romantik', 'subs', 'usul_hapus', 'usul_hapus_oleh', 'usul_hapus_ts'],
+  GEOSPASIAL: ['id', 'tahun', 'kode_opd', 'id_data', 'nama_data', 'nama', 'bentuk', 'format', 'keterangan', 'status', 'pengaju_id', 'pengaju_nama',
+    'verifikator_nama', 'catatan_verifikator', 'diverifikasi', 'dihapus', 'dibuat', 'diperbarui', 'oleh', 'usul_hapus', 'usul_hapus_oleh', 'usul_hapus_ts'],
   MONEV_ROMANTIK: ['id', 'tahun', 'kode_opd', 'kegiatan', 'jenis', 'tahap', 'urut', 'dihapus', 'dibuat', 'diperbarui', 'oleh'],
   ROMANTIK: ['id', 'kode_opd', 'judul', 'cara', 'tanggal_lapangan', 'checklist', 'catatan', 'dihapus', 'dibuat', 'diperbarui', 'oleh',
     'tanggal_rencana', 'usul_hapus', 'usul_hapus_oleh', 'usul_hapus_ts'],
@@ -53,6 +55,7 @@ CC.MENU = [
   { id: 'data', label: 'Pemutakhiran Data', pendek: 'Data 2027', ikon: 'database', peran: R_SEMUA, bawah: 1 },
   { id: 'romantik', label: 'Romantik', ikon: 'badge', peran: R_SEMUA, bawah: 1 },
   { id: 'kak', label: 'Desk KAK', ikon: 'clipboard', peran: R_SEMUA, bawah: 1 },
+  { id: 'geo', label: 'Data Geospasial', pendek: 'Geospasial', ikon: 'map', peran: R_SEMUA },
   { id: 'hadir', label: 'Daftar Hadir', ikon: 'clipCheck', peran: R_PETUGAS },
   { id: 'usulan', label: 'Usulan Perubahan', ikon: 'filePen', peran: R_SEMUA },
   { id: 'ba', label: 'Berita Acara', ikon: 'fileText', peran: R_SEMUA },
@@ -275,6 +278,18 @@ CC.kakIngatTpl = function () {
   return t.length ? t : CC.KAK_INGAT_BAWAAN;
 };
 
+/* Data Geospasial: bentuk data (vektor titik/garis/poligon, raster, tabular, 3D) */
+CC.GEO_BENTUK = [
+  { kode: 'TITIK', grup: 'Vektor', nama: 'Titik (Point)', ket: 'Objek dengan lokasi atau koordinat tertentu.', contoh: 'Lokasi sekolah, puskesmas, kantor pemerintahan, menara telekomunikasi', format: ['Shapefile (.shp)', 'GeoJSON', 'KML/KMZ', 'GeoPackage (.gpkg)', 'CSV koordinat'] },
+  { kode: 'GARIS', grup: 'Vektor', nama: 'Garis (Line)', ket: 'Objek geografis yang memiliki panjang.', contoh: 'Jalan kabupaten, jaringan sungai, jaringan irigasi, jaringan listrik', format: ['Shapefile (.shp)', 'GeoJSON', 'KML/KMZ', 'GeoPackage (.gpkg)'] },
+  { kode: 'POLIGON', grup: 'Vektor', nama: 'Poligon (Polygon)', ket: 'Objek geografis yang memiliki luasan atau area.', contoh: 'Batas desa/kecamatan, kawasan hutan, area persawahan, wilayah rawan bencana', format: ['Shapefile (.shp)', 'GeoJSON', 'KML/KMZ', 'GeoPackage (.gpkg)'] },
+  { kode: 'RASTER', grup: 'Raster', nama: 'Raster (grid/piksel)', ket: 'Kumpulan sel atau piksel dalam baris dan kolom; tiap piksel bernilai.', contoh: 'Citra satelit, foto udara, DEM, peta curah hujan, tutupan lahan', format: ['GeoTIFF (.tif)', 'IMG (.img)', 'JPEG2000 (.jp2)', 'ECW'] },
+  { kode: 'TABULAR', grup: 'Tabular', nama: 'Tabular bereferensi geografis', ket: 'Tabel atribut atau statistik yang terhubung ke wilayah/objek.', contoh: 'Jumlah penduduk per kecamatan, data sensus per desa, atribut nama jalan', format: ['Excel (.xlsx)', 'CSV', 'Database'] },
+  { kode: '3D', grup: '3D', nama: 'Tiga Dimensi (3D)', ket: 'Objek dengan panjang, lebar, dan tinggi.', contoh: 'Model bangunan, model elevasi 3D, simulasi banjir', format: ['CityGML', 'OBJ / glTF', 'LAS/LAZ (point cloud)'] }
+];
+/* Tim PIC pendamping OPD (dipakai sebagai saran di Pengaturan → PIC Pengampu) */
+CC.PIC_TIM = ['Ali', 'Diesta', 'Safril'];
+
 /* Modul C — Romantik */
 CC.CARA_KEGIATAN = ['Survei', 'Kompilasi Produk Administrasi', 'Sensus', 'Cara lain sesuai perkembangan TI'];
 CC.ROM_ITEMS = [
@@ -311,6 +326,8 @@ CC.NOTIF_EVENTS = {
     pesan: 'Yth. {nama},\nBerita Acara Desk *{opd}* nomor *{nomor}* telah final.\nUnduh PDF: {link}\n— {instansi}' },
   USULAN_DIPUTUS: { label: 'Usulan perubahan diverifikasi (ke pengaju)', bawaan: true,
     pesan: 'Yth. {nama},\nUsulan {jenis} data "{data}" *{status}* oleh PIC.{catatan}\n— {instansi}' },
+  GEO_USUL: { label: 'Usulan data geospasial dari OPD (ke PIC pengampu)', bawaan: false,
+    pesan: '{opd} mengusulkan data geospasial "{data}" ({bentuk}). Mohon diverifikasi di SIPANDU.' },
   USULAN_BARU: { label: 'Usulan baru masuk (ke PIC pengampu)', bawaan: false,
     pesan: 'Usulan {jenis} dari {opd}: "{data}".\nMohon diverifikasi di SIPANDU.' },
   KAK_SUBMIT: { label: 'KAK selesai & dikirim OPD (ke PIC pengampu)', bawaan: false,
@@ -1080,7 +1097,7 @@ CC.A['data.massal'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   });
   var opd = CC.opdByKode(kode) || {}, ringkas = Object.keys(ubah).map(function (k) { return k + ' → ' + ubah[k]; }).join(', ');
   if (n && !petugas) {
-    CC.notif('PERAN:PIC', 'PERINGATAN', 'usulan', n + ' usulan perubahan dari ' + (opd.singkatan || opd.nama), 'Perubahan massal: ' + ringkas + '.', '#/usulan');
+    ['PERAN:PIC', 'PERAN:SUPER_ADMIN'].forEach(function (u) { CC.notif(u, 'PERINGATAN', 'usulan', n + ' usulan perubahan dari ' + (opd.singkatan || opd.nama), 'Perubahan massal: ' + ringkas + '. Mohon diverifikasi.', '#/usulan'); });
     CC.picPengampu(kode).forEach(function (pic) { CC.antreWA('USULAN_BARU', pic, { jenis: 'perubahan (' + n + ' data)', opd: opd.nama, data: ringkas }, ''); });
   }
   if (n) CC.log(ctx, 'data.massal', 'DATA_MASTER', '', kode, n + ' data: ' + ringkas + (petugas ? ' (langsung diterapkan)' : ' (menunggu verifikasi)'));
@@ -2071,6 +2088,27 @@ CC.akunPublik = function (u) {
     sumber: u.sumber, punyaSandi: !!u.pass_hash, inisial: CC.inisial(u.nama), hpValid: CC.hpValid(u.no_hp)
   };
 };
+/* PIC pengampu: satu PIC per OPD. peta = { KODE_OPD: id PIC | '' }. PIC tanpa OPD = mendampingi semua OPD. */
+CC.A['admin.picAtur'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var peta = p.peta || {}, pic = CC.env.db.all('PENGGUNA').filter(function (u) { return u.peran === 'PIC'; }), daftar = {}, ts = CC.ts();
+  pic.forEach(function (u) { daftar[u.id] = []; });
+  Object.keys(peta).forEach(function (kode) {
+    var id = CC.str(peta[kode]); kode = CC.str(kode).toUpperCase();
+    if (!id) return;
+    if (!daftar[id]) throw CC.galat('VALIDATION', 'PIC tidak dikenal untuk ' + kode + '.');
+    if (!CC.opdByKode(kode)) throw CC.galat('VALIDATION', 'OPD ' + kode + ' tidak dikenal.');
+    daftar[id].push(kode);
+  });
+  var n = 0;
+  pic.forEach(function (u) { var v = daftar[u.id].sort().join(','); if (v !== CC.str(u.opd_diampu)) { CC.env.db.update('PENGGUNA', u.id, { opd_diampu: v, diperbarui: ts }); n++; } });
+  CC.log(ctx, 'admin.picAtur', 'PENGGUNA', '', '', 'PIC pengampu: ' + pic.map(function (u) { return u.nama + ' ' + daftar[u.id].length + ' OPD'; }).join(', '));
+  return { diubah: n, pic: pic.map(function (u) { return { id: u.id, nama: u.nama, opd: daftar[u.id] }; }) };
+}};
+CC.A['admin.picData'] = { peran: R_ADMIN, fn: function () {
+  var pic = CC.env.db.all('PENGGUNA').filter(function (u) { return u.peran === 'PIC'; }).map(CC.akunPublik)
+    .sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); });
+  return { pic: pic, tim: CC.PIC_TIM, opd: CC.opdSemua().map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan }; }) };
+}};
 CC.A['admin.users'] = { peran: R_ADMIN, fn: function () {
   var rows = CC.env.db.all('PENGGUNA').map(CC.akunPublik);
   rows.sort(function (a, b) { return (a.peran === b.peran ? 0 : a.peran < b.peran ? -1 : 1) || String(a.nama).localeCompare(String(b.nama)); });
@@ -2492,3 +2530,112 @@ CC.hadirOpd = function (kode, penuh) {
   return CC.env.db.all('KEHADIRAN').filter(function (r) { return r.kode_opd === kode && sesi[r.id_sesi] && /^(HADIR|DISETUJUI|BERAKHIR)$/.test(r.status); })
     .map(function (r) { var u = r.id_akun ? CC.penggunaById(r.id_akun) : null; return { nama: r.nama, jabatan: (u && u.jenis !== 'PERWAKILAN' && u.jabatan) || '', hp: penuh ? r.no_hp : CC.samarHp(r.no_hp), jenis: r.jenis, sesi: sesi[r.id_sesi].nama }; });
 };
+
+/* ===== Logika_Geo.gs ===== */
+/* Logika_Geo.gs — Data Geospasial: rekap per tahun, input data geospasial dari daftar data (nama, OPD produsen, bentuk data),
+   usulan OPD diverifikasi Admin/Super Admin, hapus / usul hapus. Berkas BARU di v1.0.12: letakkan di bawah berkas Logika_* lainnya. */
+var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
+
+CC.geoBentuk = function (k) { return CC.GEO_BENTUK.filter(function (b) { return b.kode === k; })[0] || null; };
+CC.geoPetugas = function (ctx) { return ctx.user.peran === 'SUPER_ADMIN' || ctx.user.peran === 'PIC'; };
+CC.geoPublik = function (r) {
+  return { id: r.id, tahun: r.tahun, kode_opd: r.kode_opd, opd: CC.namaOpd(r.kode_opd), singkatan: (CC.opdByKode(r.kode_opd) || {}).singkatan || r.kode_opd,
+    id_data: r.id_data, nama_data: r.nama_data, nama: r.nama, bentuk: r.bentuk, format: r.format, keterangan: r.keterangan, status: r.status || 'DISETUJUI',
+    pengaju_nama: r.pengaju_nama, verifikator_nama: r.verifikator_nama, catatan_verifikator: r.catatan_verifikator, diverifikasi: r.diverifikasi,
+    dibuat: r.dibuat, diperbarui: r.diperbarui, oleh: r.oleh, usul_hapus: r.usul_hapus || '', usul_hapus_oleh: r.usul_hapus_oleh || '', usul_hapus_ts: r.usul_hapus_ts || '' };
+};
+
+/* Daftar + rekap. OPD melihat data OPD-nya; Admin, Super Admin & Pimpinan melihat semua (atau satu OPD bila dipilih). */
+CC.A['geo.list'] = { peran: R_SEMUA, fn: function (ctx, p) {
+  var kode = CC.wajibOpd(ctx, p.opd || 'SEMUA', true), semua = CC.env.db.all('GEOSPASIAL').filter(function (r) { return r.dihapus !== 'YA'; }).filter(CC.cocokOpd(kode));
+  var tahunIni = String(CC.APP.tahunData), tahunSet = {}; tahunSet[tahunIni] = 1;
+  semua.forEach(function (r) { if (r.tahun) tahunSet[r.tahun] = 1; });
+  var tahun = Object.keys(tahunSet).sort(), perTahun = tahun.map(function (t) {
+    var x = semua.filter(function (r) { return String(r.tahun) === t && r.status !== 'DITOLAK'; });
+    return { tahun: t, total: x.length, disetujui: x.filter(function (r) { return r.status === 'DISETUJUI'; }).length, opd: Object.keys(x.reduce(function (m, r) { m[r.kode_opd] = 1; return m; }, {})).length };
+  });
+  return { opd: kode, tahunData: tahunIni, tahun: tahun, perTahun: perTahun, bentuk: CC.GEO_BENTUK, menunggu: semua.filter(function (r) { return r.status === 'MENUNGGU'; }).length,
+    rows: semua.sort(function (a, b) { return String(b.dibuat).localeCompare(String(a.dibuat)); }).map(CC.geoPublik) };
+}};
+
+/* Daftar data (sumber) satu OPD untuk formulir: ringan, tanpa atribut lain */
+CC.A['geo.sumber'] = { peran: R_SEMUA, fn: function (ctx, p) {
+  var kode = CC.wajibOpd(ctx, p.opd);
+  return { opd: kode, rows: CC.env.db.all('DATA_MASTER').filter(function (r) { return r.kode_opd === kode && r.dihapus !== 'YA' && r.status !== 'DIHAPUS'; })
+    .sort(CC.urutNo).map(function (r) { return { id: r.id, no: r.no, nama: r.nama }; }) };
+}};
+
+CC.A['geo.simpan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  var kode = CC.wajibOpd(ctx, p.opd), lama = p.id ? CC.env.db.get('GEOSPASIAL', p.id) : null, petugas = CC.geoPetugas(ctx), ts = CC.ts();
+  if (p.id && (!lama || lama.dihapus === 'YA')) throw CC.galat('NOT_FOUND', 'Data geospasial tidak ditemukan.');
+  if (lama && !petugas && lama.kode_opd !== ctx.user.kode_opd) throw CC.galat('FORBIDDEN', 'Bukan data OPD Anda.');
+  var galat = {}, nama = CC.str(p.nama, 200).trim(), bentuk = CC.geoBentuk(p.bentuk), tahun = CC.str(p.tahun || CC.APP.tahunData, 4);
+  if (!nama) galat.nama = 'Isi nama data geospasial.';
+  if (!bentuk) galat.bentuk = 'Pilih bentuk data.';
+  if (!/^\d{4}$/.test(tahun)) galat.tahun = 'Isi 4 digit tahun.';
+  var sumber = p.id_data ? CC.env.db.get('DATA_MASTER', p.id_data) : null;
+  if (p.id_data && (!sumber || sumber.kode_opd !== kode || sumber.dihapus === 'YA')) galat.id_data = 'Data sumber tidak ditemukan di daftar data OPD ini.';
+  if (!p.id_data) galat.id_data = 'Pilih data dari daftar data yang menghasilkan data geospasial ini.';
+  if (Object.keys(galat).length) throw CC.galat('VALIDATION', 'Periksa isian.', galat);
+  if (CC.env.db.all('GEOSPASIAL').some(function (r) { return r.dihapus !== 'YA' && r.id !== (lama && lama.id) && r.kode_opd === kode && String(r.tahun) === tahun && CC.norm(r.nama) === CC.norm(nama); }))
+    throw CC.galat('CONFLICT', 'Data geospasial "' + nama + '" untuk tahun ' + tahun + ' sudah tercatat.');
+  var patch = { tahun: tahun, kode_opd: kode, id_data: sumber.id, nama_data: CC.str(sumber.nama, 300), nama: nama, bentuk: bentuk.kode, format: CC.str(p.format, 80), keterangan: CC.str(p.keterangan, 500),
+    diperbarui: ts, oleh: ctx.user.nama, status: petugas ? 'DISETUJUI' : 'MENUNGGU', verifikator_nama: petugas ? ctx.user.nama : '', catatan_verifikator: '', diverifikasi: petugas ? ts : '' };
+  var id;
+  if (lama) { CC.env.db.update('GEOSPASIAL', lama.id, patch); id = lama.id; }
+  else { id = CC.id('GEO'); CC.env.db.insert('GEOSPASIAL', [Object.assign({ id: id, pengaju_id: ctx.user.id, pengaju_nama: ctx.user.nama, dihapus: '', dibuat: ts, usul_hapus: '', usul_hapus_oleh: '', usul_hapus_ts: '' }, patch)]); }
+  if (!petugas) {
+    var opd = CC.opdByKode(kode) || {};
+    ['PERAN:SUPER_ADMIN', 'PERAN:PIC'].forEach(function (u) { CC.notif(u, 'PERINGATAN', 'geo', 'Verifikasi data geospasial: ' + (opd.singkatan || kode), '"' + nama + '" (' + bentuk.nama + ') dari daftar data "' + sumber.nama + '".', '#/geo?f=MENUNGGU'); });
+    CC.picPengampu(kode).forEach(function (pic) { CC.antreWA('GEO_USUL', pic, { opd: opd.nama, data: nama, bentuk: bentuk.nama }, id); });
+  }
+  CC.log(ctx, 'geo.simpan', 'GEOSPASIAL', id, kode, (lama ? 'Memperbarui' : 'Menambah') + ' data geospasial "' + nama + '" (' + bentuk.nama + ', ' + tahun + ')' + (petugas ? '' : ' — menunggu verifikasi'));
+  return { row: CC.geoPublik(CC.env.db.get('GEOSPASIAL', id)), langsung: petugas };
+}};
+
+CC.A['geo.verifikasi'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+  var ids = (Array.isArray(p.ids) ? p.ids : [p.id]).filter(Boolean).slice(0, 500), setuju = p.keputusan !== 'TOLAK', cat = CC.str(p.catatan, 300).trim(), ts = CC.ts(), n = 0;
+  if (!setuju && !cat) throw CC.galat('VALIDATION', 'Periksa isian.', { catatan: 'Tulis alasan penolakan.' });
+  ids.forEach(function (id) {
+    var r = CC.env.db.get('GEOSPASIAL', id);
+    if (!r || r.dihapus === 'YA' || r.status !== 'MENUNGGU') return;
+    CC.env.db.update('GEOSPASIAL', r.id, { status: setuju ? 'DISETUJUI' : 'DITOLAK', verifikator_nama: ctx.user.nama, catatan_verifikator: cat, diverifikasi: ts, diperbarui: ts });
+    CC.notif('OPD:' + r.kode_opd, setuju ? 'SUKSES' : 'PERINGATAN', 'geo', 'Data geospasial ' + (setuju ? 'disetujui' : 'ditolak'), '"' + r.nama + '"' + (cat ? ' — ' + cat : '.'), '#/geo');
+    n++;
+  });
+  if (!n) throw CC.galat('CONFLICT', 'Tidak ada usulan yang menunggu verifikasi.');
+  CC.log(ctx, 'geo.verifikasi', 'GEOSPASIAL', ids.length === 1 ? ids[0] : '', '', n + ' data geospasial ' + (setuju ? 'disetujui' : 'ditolak'));
+  return { diputus: n };
+}};
+
+/* Hapus: Admin/Super Admin langsung; OPD menghapus usulannya yang masih menunggu, selain itu mengusulkan hapus dengan alasan */
+CC.A['geo.hapus'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('GEOSPASIAL', p.id);
+  if (!r || r.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Data geospasial tidak ditemukan.');
+  CC.wajibOpd(ctx, r.kode_opd);
+  var petugas = CC.geoPetugas(ctx);
+  if (!petugas && r.status !== 'MENUNGGU') throw CC.galat('FORBIDDEN', 'Data yang sudah disetujui hanya dapat dihapus Admin. Ajukan usul hapus beserta alasannya.');
+  CC.env.db.update('GEOSPASIAL', r.id, { dihapus: 'YA', diperbarui: CC.ts(), oleh: ctx.user.nama, usul_hapus: '', usul_hapus_oleh: '', usul_hapus_ts: '' });
+  if (r.usul_hapus && petugas) CC.notif('OPD:' + r.kode_opd, 'INFO', 'geo', 'Usul hapus disetujui', 'Data geospasial "' + r.nama + '" telah dihapus.', '#/geo');
+  CC.log(ctx, 'geo.hapus', 'GEOSPASIAL', r.id, r.kode_opd, 'Menghapus data geospasial "' + r.nama + '"');
+  return { id: r.id };
+}};
+CC.A['geo.usulHapus'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('GEOSPASIAL', p.id), alasan = CC.str(p.alasan, 500).trim();
+  if (!r || r.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Data geospasial tidak ditemukan.');
+  CC.wajibOpd(ctx, r.kode_opd);
+  if (alasan.length < 5) throw CC.galat('VALIDATION', 'Periksa isian.', { alasan: 'Tulis alasan penghapusan (minimal 5 karakter).' });
+  CC.env.db.update('GEOSPASIAL', r.id, { usul_hapus: alasan, usul_hapus_oleh: ctx.user.nama, usul_hapus_ts: CC.ts() });
+  var opd = CC.opdByKode(r.kode_opd) || {};
+  ['PERAN:SUPER_ADMIN', 'PERAN:PIC'].forEach(function (u) { CC.notif(u, 'PERINGATAN', 'geo', 'Usul hapus data geospasial: ' + (opd.singkatan || r.kode_opd), '"' + r.nama + '" — alasan: ' + alasan, '#/geo'); });
+  CC.log(ctx, 'geo.usulHapus', 'GEOSPASIAL', r.id, r.kode_opd, 'Mengusulkan hapus data geospasial "' + r.nama + '": ' + alasan);
+  return { id: r.id };
+}};
+CC.A['geo.tolakHapus'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('GEOSPASIAL', p.id), cat = CC.str(p.catatan, 300).trim();
+  if (!r || r.dihapus === 'YA' || !r.usul_hapus) throw CC.galat('CONFLICT', 'Tidak ada usul hapus untuk data ini.');
+  CC.env.db.update('GEOSPASIAL', r.id, { usul_hapus: '', usul_hapus_oleh: '', usul_hapus_ts: '' });
+  CC.notif('OPD:' + r.kode_opd, 'INFO', 'geo', 'Usul hapus ditolak', 'Data geospasial "' + r.nama + '" tetap dipertahankan.' + (cat ? ' Catatan: ' + cat : ''), '#/geo');
+  CC.log(ctx, 'geo.tolakHapus', 'GEOSPASIAL', r.id, r.kode_opd, 'Menolak usul hapus data geospasial "' + r.nama + '"');
+  return { id: r.id };
+}};

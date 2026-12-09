@@ -2,10 +2,10 @@
    Migrasi Data dari spreadsheet daftar data, dan Log perubahan. */
 'use strict';
 
-var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi WhatsApp', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['pengumuman', 'Pengumuman', 'bell'], ['desk', 'Desk & Romantik', 'clipboard'], ['cadangan', 'Cadangan Data', 'shield'], ['log', 'Log', 'history'], ['qr', 'QR Aplikasi', 'grid']];
+var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['pic', 'PIC Pengampu', 'userPlus'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi WhatsApp', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['pengumuman', 'Pengumuman', 'bell'], ['desk', 'Desk & Romantik', 'clipboard'], ['cadangan', 'Cadangan Data', 'shield'], ['log', 'Log', 'history'], ['qr', 'QR Aplikasi', 'grid']];
 function tabBoleh() { return Sesi.me && Sesi.me.peran === 'SUPER_ADMIN' ? TAB_ADMIN : TAB_ADMIN.filter(function (t) { return t[0] === 'qr' || t[0] === 'desk'; }); }
 function tabAdmin(q) { var t = (q && q.tab) || (HST.pengaturan && HST.pengaturan.tab) || 'akun', ok = tabBoleh(); return ok.some(function (x) { return x[0] === t; }) ? t : ok[0][0]; }
-var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]], qr: [], pengumuman: [['admin.pengaturan', {}]], cadangan: [['admin.cadangan', {}]], desk: [['admin.deskSetelan', {}]] };
+var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]], qr: [], pengumuman: [['admin.pengaturan', {}]], cadangan: [['admin.cadangan', {}]], desk: [['admin.deskSetelan', {}]], pic: [['admin.picData', {}]] };
 
 function modalAkun(u) {
   u = u || { peran: 'OPD', aktif: true, opd_diampu: [] };
@@ -40,6 +40,56 @@ Router.daftar('pengaturan', {
 });
 
 var Admin = {
+  /* ---------- PIC pengampu: tunjuk PIC (tim Ali, Diesta, Safril) dan OPD yang diampu masing-masing */
+  pic: function (ctx, h, st) {
+    var d = h[0], WARNA = ['#7C6FD0', '#16A34A', '#D97706', '#2A78D6', '#EC4899', '#0891B2'], q = String(st.cariPic || '').toLowerCase();
+    var cocokTim = function (nama) { return d.pic.filter(function (u) { var n = String(u.nama || '').toLowerCase(); return n === nama.toLowerCase() || n.indexOf(nama.toLowerCase() + ' ') === 0 || n.split(/\s+/).indexOf(nama.toLowerCase()) >= 0; })[0]; };
+    var urutPic = []; d.tim.forEach(function (n) { var u = cocokTim(n); if (u && urutPic.indexOf(u) < 0) urutPic.push(u); });
+    d.pic.forEach(function (u) { if (urutPic.indexOf(u) < 0) urutPic.push(u); });
+    var warna = function (u) { return WARNA[urutPic.indexOf(u) % WARNA.length]; };
+    var asal = JSON.stringify(d.pic.map(function (u) { return [u.id, u.opd_diampu]; }));
+    if (st.picAsal !== asal) { st.picAsal = asal; st.peta = {}; d.opd.forEach(function (o) { var u = urutPic.filter(function (p) { return (p.opd_diampu || []).indexOf(o.kode) >= 0; })[0]; st.peta[o.kode] = u ? u.id : ''; }); st.picUbah = false; }
+    var hitung = function (id) { return Object.keys(st.peta).filter(function (k) { return st.peta[k] === id; }).length; };
+    var kosong = d.opd.filter(function (o) { return !st.peta[o.kode]; }).length;
+    var kartu = d.tim.map(function (n) {
+      var u = cocokTim(n);
+      if (!u) return '<div class="pic-kartu belum"><span class="pic-av" style="background:#EEE">' + e(n.slice(0, 2).toUpperCase()) + '</span><div><b>' + e(n) + '</b><div class="redup kecil">Akun PIC belum ada</div></div><button class="btn utama k" data-buat-pic="' + e(n) + '">' + I('userPlus') + 'Buat akun</button></div>';
+      return '<div class="pic-kartu" style="--w:' + warna(u) + '"><span class="pic-av">' + e(u.inisial || n.slice(0, 2)) + '</span><div style="flex:1;min-width:0"><b>' + e(u.nama) + '</b><div class="redup kecil">@' + e(u.username) + (u.aktif ? '' : ' · nonaktif') + '</div></div><span class="pic-n" data-pic-n="' + u.id + '">' + hitung(u.id) + '<small>OPD</small></span></div>';
+    }).join('') + urutPic.filter(function (u) { return !d.tim.some(function (n) { return cocokTim(n) === u; }); }).map(function (u) {
+      return '<div class="pic-kartu" style="--w:' + warna(u) + '"><span class="pic-av">' + e(u.inisial) + '</span><div style="flex:1;min-width:0"><b>' + e(u.nama) + '</b><div class="redup kecil">PIC lain · @' + e(u.username) + '</div></div><span class="pic-n" data-pic-n="' + u.id + '">' + hitung(u.id) + '<small>OPD</small></span></div>';
+    }).join('');
+    var opd = d.opd.filter(function (o) { return !q || (o.nama + ' ' + o.singkatan + ' ' + o.kode).toLowerCase().indexOf(q) >= 0; });
+    var baris = opd.map(function (o, i) {
+      var v = st.peta[o.kode] || '';
+      return '<div class="pic-baris' + (v ? '' : ' kosong') + '"><span class="no-bulat">' + (d.opd.indexOf(o) + 1) + '</span><div class="pic-opd">' + monogramOpd(o, 'kecil') + '<div style="min-width:0"><b>' + e(o.singkatan || o.kode) + '</b><small>' + e(o.nama) + '</small></div></div>' +
+        '<div class="pic-pilih" role="radiogroup" aria-label="PIC untuk ' + e(o.nama) + '">' + urutPic.map(function (u) { return '<button type="button" role="radio" aria-checked="' + (v === u.id) + '" class="' + (v === u.id ? 'aktif' : '') + '" style="--w:' + warna(u) + '" data-peta="' + o.kode + '" data-pic="' + u.id + '">' + e(String(u.nama).split(/\s+/)[0]) + '</button>'; }).join('') +
+        '<button type="button" class="' + (v ? '' : 'aktif nol') + '" data-peta="' + o.kode + '" data-pic="" aria-label="Tanpa PIC">—</button></div></div>';
+    }).join('');
+    var isi = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('users') + '</div><div style="flex:1"><h3>Tim PIC pendamping</h3><div class="sub">Setiap OPD didampingi satu PIC. PIC menerima notifikasi WhatsApp usulan dan KAK dari OPD yang diampunya.</div></div></div><div class="pic-tim">' + kartu + '</div></div>' +
+      '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('building') + '</div><div style="flex:1"><h3>Pembagian OPD</h3><div class="sub">' + d.opd.length + ' OPD · <span data-pic-kosong>' + kosong + '</span> belum punya PIC. PIC tanpa OPD sama sekali dianggap mendampingi semua OPD.</div></div></div>' +
+      '<div class="baris" style="margin-bottom:12px"><div class="cari-mini">' + I('search', 'kecil') + '<input class="input k" placeholder="Cari OPD…" data-cari-pic value="' + e(st.cariPic || '') + '"></div><span class="spasi"></span>' +
+      (urutPic.length ? '<button class="btn k" data-aksi="pic-rata">' + I('refresh') + 'Bagi rata otomatis</button>' : '') + '<button class="btn hantu k" data-aksi="pic-kosong">Kosongkan</button><button class="btn utama" data-aksi="pic-simpan">' + I('save') + 'Simpan pembagian</button></div>' +
+      (urutPic.length ? '<div class="pic-daftar">' + baris + '</div>' : UI.kosong('users', 'Belum ada akun PIC', 'Buat akun PIC Ali, Diesta, dan Safril terlebih dahulu.')) + '</div>';
+    var segarAngka = function () { urutPic.forEach(function (u) { var x = $('[data-pic-n="' + u.id + '"]', ctx.el); if (x) x.firstChild.nodeValue = hitung(u.id); }); var k = $('[data-pic-kosong]', ctx.el); if (k) k.textContent = d.opd.filter(function (o) { return !st.peta[o.kode]; }).length; };
+    ctx.on('click', '[data-peta]', function (ev, b) {
+      st.peta[b.dataset.peta] = b.dataset.pic; st.picUbah = true;
+      $$('[data-peta="' + b.dataset.peta + '"]', ctx.el).forEach(function (x) { var on = x === b; x.classList.toggle('aktif', on); x.classList.toggle('nol', on && !x.dataset.pic); x.setAttribute('aria-checked', on); });
+      b.closest('.pic-baris').classList.toggle('kosong', !b.dataset.pic); segarAngka();
+    });
+    ctx.on('input', '[data-cari-pic]', function (ev, x) { st.cariPic = x.value; clearTimeout(st._tc); st._tc = setTimeout(function () { Router.tampilkan({ diam: true, tetapGulir: true }); setTimeout(function () { var i = $('[data-cari-pic]', ctx.el); if (i) { i.focus(); i.selectionStart = i.selectionEnd = i.value.length; } }, 20); }, 250); });
+    ctx.on('click', '[data-buat-pic]', function (ev, b) { modalAkun({ peran: 'PIC', nama: b.dataset.buatPic, username: b.dataset.buatPic.toLowerCase(), aktif: true, opd_diampu: [] }); });
+    ctx.aksi('pic-rata', function () {
+      var tim = urutPic.filter(function (u) { return u.aktif; }); if (!tim.length) return;
+      d.opd.forEach(function (o, i) { st.peta[o.kode] = tim[i % tim.length].id; }); st.picUbah = true; Router.segarkanDiam();
+      UI.toast('info', 'OPD dibagi rata', tim.map(function (u) { return u.nama + ' ' + hitung(u.id); }).join(' · ') + '. Tekan Simpan pembagian.');
+    });
+    ctx.aksi('pic-kosong', function () { d.opd.forEach(function (o) { st.peta[o.kode] = ''; }); st.picUbah = true; Router.segarkanDiam(); });
+    ctx.aksi('pic-simpan', function () {
+      simpan('admin.picAtur', { peta: st.peta }, { popup: true, sukses: 'Pembagian PIC disimpan', teks: function (r) { return r.pic.map(function (p) { return p.nama + ': ' + p.opd.length + ' OPD'; }).join(' · '); } })
+        .then(function () { st.picAsal = null; }, function () { });
+    });
+    return '<div style="display:grid;gap:18px">' + isi + '</div>';
+  },
   /* ---------- Desk KAK & Romantik: template pengingat (Admin & Super Admin), jeda jadwal dan label proses Romantik (Super Admin) */
   desk: function (ctx, h, st) {
     var d = h[0], sup = Sesi.me.peran === 'SUPER_ADMIN', asal = JSON.stringify([d.tpl, d.items, d.jeda]);
