@@ -145,7 +145,7 @@ var Demo = (function () {
     A('kak.simpan', { opd: 'DINKES', nama_sub: 'Peningkatan Layanan Kesehatan Ibu dan Anak Berbasis Posyandu', checklist: ceklis(10), output_kebijakan: 'SE', status: 'SUBMIT' }, 'USR-PIC');
     A('kak.simpan', { opd: 'DISDIK', nama_sub: 'Pendataan Peserta Didik dan Satuan Pendidikan', checklist: { A3: 1, A4: 1, B1: 1 }, status: 'DRAFT' }, 'USR-PIC');
     A('rom.jawab', { opd: 'DINKES', ada: 'TIDAK' }, 'USR-PIC');
-    A('rom.simpan', { opd: 'DISKOMINFO', judul: 'Survei Kepuasan Layanan Digital Pemerintah 2027', cara: 'Survei', tanggal_lapangan: CC.tgl(new Date(Date.now() + 110 * 864e5)), checklist: { R1: 'SIAP', R2: 'SIAP', R3: 'PROSES', R4: 'BELUM' } }, 'USR-OPD1');
+    A('rom.simpan', { opd: 'DISKOMINFO', judul: 'Survei Kepuasan Layanan Digital Pemerintah 2027', cara: 'Survei', tanggal_rencana: CC.tgl(new Date(Date.now() + 20 * 864e5)), checklist: { R1: 'SIAP', R2: 'SIAP', R3: 'PROSES', R4: 'BELUM' } }, 'USR-PIC');
     A('rom.jawab', { opd: 'BAPPEDA', ada: 'TIDAK' }, 'USR-PIC');
     A('ba.simpan', { opd: 'DINKES', tanggal_desk: CC.tgl(new Date(Date.now() - 2 * 864e5)), perwakilan_nama: 'Siti Nurhaliza', perwakilan_jabatan: 'Pengelola Data', perwakilan_hp: '081200000105',
       tindak_lanjut: [{ aksi: 'Unggah metadata indikator ke portal Satu Data', pj: 'Dinkes', tenggat: '2027-01-31' }] }, 'USR-PIC');

@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.10';
+var VERSI = '1.0.11';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -207,7 +207,7 @@ document.addEventListener('click', function (ev) {
 /* =============== klien API (turbo2 §4.1) */
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('monev.get hadir.sesi hadir.daftar hadir.form hadir.status auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get rom.ringkas ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau admin.cadangan admin.rapikanImpor');
+aksiBaca('monev.get hadir.sesi hadir.daftar hadir.form hadir.status auth.kontakWA auth.otpStatus auth.boot dash.data data.list data.kalender kak.list kak.get usulan.list rom.get rom.ringkas ba.get lap.data lap.ekspor notif.list notif.ringkas ba.cek admin.users admin.pengaturan admin.log admin.blastList admin.blastPratinjau admin.cadangan admin.rapikanImpor kak.kontak admin.deskSetelan');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 var API = {
@@ -748,10 +748,12 @@ var Pengumuman = {
 /* =============== halaman tabel (pagination): 25 / 50 / 75 / 100 baris, pilihan diingat di perangkat ini */
 var Hal = {
   UKURAN: [25, 50, 75, 100],
-  per: function () { var n = +bacaLokal('sipandu_per'); return Hal.UKURAN.indexOf(n) >= 0 ? n : 25; },
-  potong: function (rows, st, kunci) {
-    kunci = kunci || 'hal'; var per = Hal.per(), n = Math.max(1, Math.ceil(rows.length / per)), hal = Math.min(Math.max(1, st[kunci] || 1), n); st[kunci] = hal;
-    return { rows: rows.slice((hal - 1) * per, hal * per), hal: hal, n: n, per: per, total: rows.length, dari: rows.length ? (hal - 1) * per + 1 : 0, sampai: Math.min(hal * per, rows.length), kunci: kunci };
+  per: function (o) { o = o || {}; var uk = o.ukuran || Hal.UKURAN, n = +bacaLokal(o.simpan || 'sipandu_per'); return uk.indexOf(n) >= 0 ? n : (o.bawaan || (o.ukuran ? uk[0] : 25)); },
+  /* o (opsional): { ukuran: [5, 10, …], simpan: kunci localStorage, bawaan: n } */
+  potong: function (rows, st, kunci, o) {
+    o = o || {}; kunci = kunci || 'hal'; var per = Hal.per(o), n = Math.max(1, Math.ceil(rows.length / per)), hal = Math.min(Math.max(1, st[kunci] || 1), n); st[kunci] = hal;
+    return { rows: rows.slice((hal - 1) * per, hal * per), hal: hal, n: n, per: per, total: rows.length, dari: rows.length ? (hal - 1) * per + 1 : 0, sampai: Math.min(hal * per, rows.length), kunci: kunci,
+      ukuran: o.ukuran || Hal.UKURAN, simpan: o.simpan || 'sipandu_per' };
   },
   kaki: function (h, satuan) {
     if (!h.total) return '';
@@ -760,12 +762,12 @@ var Hal = {
     var tombol = '', sebelum = 0;
     no.forEach(function (i) { if (i - sebelum > 1) tombol += '<span class="hal-titik">…</span>'; tombol += '<button class="' + (i === h.hal ? 'aktif' : '') + '" data-hal-ke="' + h.kunci + ':' + i + '"' + (i === h.hal ? ' aria-current="page"' : '') + '>' + i + '</button>'; sebelum = i; });
     return '<div class="hal-kaki"><span class="kecil redup">Menampilkan <b>' + h.dari + '–' + h.sampai + '</b> dari <b>' + angka(h.total) + '</b> ' + e(satuan || 'baris') + '</span>' +
-      '<label class="kecil redup hal-per">Tampilkan <select class="select k" data-hal-per>' + Hal.UKURAN.map(function (n) { return '<option' + (n === h.per ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select> per halaman</label>' +
+      '<label class="kecil redup hal-per">Tampilkan <select class="select k" data-hal-per="' + h.simpan + '">' + h.ukuran.map(function (n) { return '<option' + (n === h.per ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select> per halaman</label>' +
       (h.n > 1 ? '<div class="hal-nomor"><button data-hal-ke="' + h.kunci + ':' + (h.hal - 1) + '"' + (h.hal <= 1 ? ' disabled' : '') + ' aria-label="Sebelumnya">' + I('chevL', 'kecil') + '</button>' + tombol + '<button data-hal-ke="' + h.kunci + ':' + (h.hal + 1) + '"' + (h.hal >= h.n ? ' disabled' : '') + ' aria-label="Berikutnya">' + I('chevR', 'kecil') + '</button></div>' : '') + '</div>';
   },
   pasang: function (ctx, st) {
     ctx.on('click', '[data-hal-ke]', function (ev, b) { var x = b.dataset.halKe.split(':'); st[x[0]] = +x[1]; Router.tampilkan({ diam: true }); var t = $('.hal-kaki', ctx.el); var a = t && t.closest('.kartu, .tabel-wrap'); if (a) a.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
-    ctx.on('change', '[data-hal-per]', function (ev, x) { simpanLokal('sipandu_per', +x.value); Object.keys(st).forEach(function (k) { if (/^hal/.test(k)) st[k] = 1; }); Router.segarkanDiam(); });
+    ctx.on('change', '[data-hal-per]', function (ev, x) { simpanLokal(x.dataset.halPer || 'sipandu_per', +x.value); Object.keys(st).forEach(function (k) { if (/^hal/.test(k)) st[k] = 1; }); Router.segarkanDiam(); });
   }
 };
 
@@ -996,7 +998,7 @@ var Label = {
     var m = { BELUM: ['p-garis', 'Belum'], TETAP: ['', 'Tetap'], BARU: ['p-lavender', 'Baru'], DIUBAH: ['p-kuning', I('pencil') + 'Diubah'], DIHAPUS: ['p-merah', 'Dihapus'] }[s || 'BELUM'] || ['', s];
     return '<span class="pill ' + m[0] + '">' + m[1] + '</span>' + (v === 'MENUNGGU' ? ' <span class="pill k p-sky" title="Menunggu verifikasi PIC">' + I('clock') + 'Verifikasi</span>' : v === 'DISETUJUI' ? ' <span class="pill k p-hijau" title="Disetujui PIC">' + I('check') + '</span>' : '');
   },
-  lampu: function (l) { var m = { HIJAU: ['p-hijau', 'Siap'], KUNING: ['p-kuning', 'Perlu Perhatian'], MERAH: ['p-merah', 'Belum Siap'] }[l] || ['', '-']; return '<span class="pill ' + m[0] + '">' + m[1] + '</span>'; },
+  lampu: function (l) { var m = { HIJAU: ['p-hijau', 'Dokumen lengkap'], KUNING: ['p-kuning', 'Sebagian'], MERAH: ['p-merah', 'Baru dimulai'] }[l] || ['', '-']; return '<span class="pill ' + m[0] + '">' + m[1] + '</span>'; },
   usulan: function (s) { var m = { MENUNGGU: ['p-kuning', 'Menunggu'], DISETUJUI: ['p-hijau', 'Disetujui'], DITOLAK: ['p-merah', 'Ditolak'], DIBATALKAN: ['', 'Dibatalkan'] }[s] || ['', s]; return '<span class="pill ' + m[0] + '">' + m[1] + '</span>'; },
   ba: function (s) { var m = { FINAL: ['p-hijau', 'Final'], DRAF: ['p-kuning', 'Draf'], BELUM: ['p-garis', 'Belum'] }[s || 'BELUM']; return '<span class="pill ' + m[0] + '">' + m[1] + '</span>'; },
   prioritas: function (p) { return p ? '<span class="pill ' + (/^prioritas/i.test(p) ? 'p-lavender' : '') + '">' + e(/^prioritas/i.test(p) ? p : 'Non Prioritas') + '</span>' : '<span class="redup">-</span>'; },

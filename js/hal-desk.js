@@ -1,12 +1,6 @@
-/* hal-desk.js — Modul A: Desk KAK (checklist + lampu kesiapan langsung) dan Modul C: Pendampingan Romantik (penyaring, peta jalan mundur, checklist). */
+/* hal-desk.js — Modul A: Desk KAK (tab Usulan/Proses/Selesai, kemajuan, jadwal, hapus/usul hapus, Ingatkan OPD) dan Modul C: Romantik (penyaring, label proses, jadwal dari KAK). */
 'use strict';
 
-function lampuKlien(c) {
-  var items = K().kakItems || [], ok = 0, wajibOk = true;
-  items.forEach(function (it) { if (c && c[it.kode]) ok++; else if (it.wajib) wajibOk = false; });
-  var pct = items.length ? Math.round(ok / items.length * 100) : 0;
-  return { lampu: wajibOk && pct >= 80 ? 'HIJAU' : (!wajibOk && pct < 50 ? 'MERAH' : 'KUNING'), skor: pct, ok: ok, total: items.length };
-}
 function templateCetak() {
   var s = (Sesi.boot && Sesi.boot.app.setelan) || {}, t = {};
   Object.keys(CC.SETTING_DEFAULT).forEach(function (k) { t[k] = s[k] !== undefined && s[k] !== '' ? s[k] : CC.SETTING_DEFAULT[k]; });
@@ -17,91 +11,219 @@ function butuhOpd(lanjut) {
   UI.toast('info', 'Pilih OPD dulu', 'Formulir dibuat untuk satu OPD.');
   Shell.pilihOpd();
 }
+function petugasKah() { return Sesi.me && (Sesi.me.peran === 'SUPER_ADMIN' || Sesi.me.peran === 'PIC'); }
+
+/* =============== Hapus / usul hapus (dipakai Desk KAK & Romantik).
+   Admin & Super Admin: konfirmasi lalu terhapus. Pengelola Data OPD: tulis alasan → diajukan ke admin. */
+var HapusUsul = {
+  klik: function (o) {                                       // o: { pre: 'kak'|'rom', id, judul, label, usul, oleh, ts }
+    if (petugasKah()) {
+      if (o.usul) return HapusUsul.putuskan(o);
+      return UI.konfirmasi({ judul: 'Hapus ' + o.label + '?', teks: '"' + o.judul + '" akan dihapus dari daftar.' + (o.tambah || ''), ya: 'Hapus', bahaya: true, ikon: 'trash' })
+        .then(function (y) { if (y) simpan(o.pre + '.hapus', { id: o.id }, { sukses: o.label.charAt(0).toUpperCase() + o.label.slice(1) + ' dihapus' }); });
+    }
+    if (o.usul) return UI.alert({ jenis: 'info', judul: 'Usul hapus sedang ditinjau', teks: 'Anda sudah mengusulkan penghapusan "' + o.judul + '". Admin akan menyetujui atau menolaknya.' });
+    var m = UI.modal({ judul: 'Usulkan penghapusan', ikon: 'trash', warna: 'peach', isi: '<form class="form" id="f-usul-hapus"><p class="redup" style="margin:0">Pengelola Data tidak menghapus langsung. Usulan Anda dikirim ke Admin/Super Admin untuk disetujui.</p>' +
+      '<div class="pill p-lavender" style="justify-self:start;max-width:100%;white-space:normal">' + I(o.pre === 'kak' ? 'clipboard' : 'badge') + e(o.judul) + '</div>' +
+      F.area('alasan', 'Alasan penghapusan', '', { wajib: true, baris: 3, ph: 'mis. Kegiatan dibatalkan / tergabung dengan kegiatan lain / salah input' }) + '</form>',
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn bahaya" data-ok>' + I('send') + 'Ajukan usul hapus</button>' });
+    var kirim = function () {
+      var fm = $('#f-usul-hapus', m.el), v = UI.bacaForm(fm);
+      if (String(v.alasan || '').trim().length < 5) return UI.tandaiGalat(fm, { alasan: 'Tulis alasan penghapusan (minimal 5 karakter).' });
+      simpan(o.pre + '.usulHapus', { id: o.id, alasan: v.alasan.trim() }, { form: fm, popup: true, sukses: 'Usul hapus terkirim', teks: 'Admin akan meninjau usulan Anda.' }).then(function () { m.tutup(); }, function () { });
+    };
+    $('[data-ok]', m.el).onclick = kirim;
+  },
+  putuskan: function (o) {
+    var m = UI.modal({ judul: 'Usul hapus dari OPD', ikon: 'trash', warna: 'peach', isi: '<div class="usul-hapus-box"><b>' + e(o.judul) + '</b><p>' + e(o.usul) + '</p><small>' + e(o.oleh || 'Pengelola Data') + (o.ts ? ' · ' + e(waktuLalu(o.ts)) : '') + '</small></div>' +
+      '<form class="form" id="f-putus" style="margin-top:14px">' + F.input('catatan', 'Catatan bila ditolak (opsional)', '', { ph: 'mis. Kegiatan masih tercantum di DPA' }) + '</form>',
+      kaki: '<button class="btn" data-tutup>Nanti</button><button class="btn" data-tolak>' + I('x') + 'Tolak</button><button class="btn bahaya" data-setuju>' + I('trash') + 'Setujui & hapus</button>' });
+    $('[data-tolak]', m.el).onclick = function () { simpan(o.pre + '.tolakHapus', { id: o.id, catatan: UI.bacaForm($('#f-putus', m.el)).catatan }, { sukses: 'Usul hapus ditolak', teks: 'OPD menerima pemberitahuan.' }).then(function () { m.tutup(); }, function () { }); };
+    $('[data-setuju]', m.el).onclick = function () { simpan(o.pre + '.hapus', { id: o.id }, { sukses: 'Usul hapus disetujui', teks: '"' + o.judul + '" dihapus.' }).then(function () { m.tutup(); }, function () { }); };
+  },
+  pita: function (o, pre) {                                   // pemberitahuan usul hapus di dalam kartu
+    if (!o.usul_hapus) return '';
+    return '<div class="usul-hapus-pita">' + I('trash') + '<div style="flex:1;min-width:0"><b>Diusulkan dihapus</b> oleh ' + e(o.usul_hapus_oleh || 'OPD') + (o.usul_hapus_ts ? ' · ' + e(waktuLalu(o.usul_hapus_ts)) : '') + '<div class="kecil">Alasan: ' + e(o.usul_hapus) + '</div></div>' +
+      (petugasKah() ? '<button class="btn k" data-putus-hapus="' + e(o.id) + '" data-pre="' + pre + '">Tinjau</button>' : '<span class="pill k p-kuning">Menunggu admin</span>') + '</div>';
+  }
+};
+
+/* =============== Desk KAK: tab Usulan · Proses · Selesai, kemajuan, jadwal, pengingat WhatsApp */
+var DeskKAK = {
+  UKURAN: [5, 10, 25, 50, 100],
+  WARNA: ['#8B7FE8', '#3B82F6', '#10B981', '#F59E0B', '#EC4899'],
+  dasar: function () {
+    return '<div class="kak-dasar">' + I('landmark') + '<span>Formulir KAK di SIPANDU merupakan <b>integrasi format KAK</b> sesuai petunjuk <b>Peraturan Bupati Kediri Nomor 12 Tahun 2024</b> dan <b>Buku Pedoman Penyusunan KAK Statistik Sektoral</b>. Isian, sampul, dan hasil cetak mengikuti kedua acuan tersebut.</span></div>';
+  },
+  progres: function (x) { return Math.max(0, Math.min(100, Number(x.kelengkapan) || 0)); },
+  statusTeks: function (x) { return x.status === 'SUBMIT' ? 'sudah dikirim' : 'masih draf'; },
+  progresBlok: function (x) {
+    var p = DeskKAK.progres(x), kirim = x.status === 'SUBMIT';
+    var langkah = [['Formulir dibuat', true], ['Isian ≥ 50%', p >= 50], ['Isian wajib lengkap', p >= 100], ['Dikirim ke walidata', kirim]];
+    var n = langkah.filter(function (l) { return l[1]; }).length;
+    return '<div class="kak-prog"><div class="kak-prog-h"><div><b>Kemajuan penyusunan KAK</b><div class="redup kecil">' + n + ' dari 4 tahap · kelengkapan isian wajib dokumen ' + p + '%</div></div><span class="kak-prog-n' + (kirim ? ' ok' : '') + '">' + (kirim ? I('check', 'kecil') : '') + p + '%</span></div>' +
+      '<div class="kak-prog-bar" role="progressbar" aria-valuenow="' + p + '" aria-valuemin="0" aria-valuemax="100" aria-label="Kemajuan penyusunan KAK"><i style="width:' + p + '%"' + (kirim ? ' class="ok"' : '') + '></i></div>' +
+      '<ol class="kak-prog-langkah">' + langkah.map(function (l) { return '<li class="' + (l[1] ? 'sudah' : '') + '"><span>' + (l[1] ? I('check', 'kecil') : '') + '</span>' + e(l[0]) + '</li>'; }).join('') + '</ol></div>';
+  },
+  jadwalBlok: function (x) {
+    var rows = x.jadwal && x.jadwal.length ? x.jadwal : KakDok.JADWAL.map(function (n) { return [n, '', '']; }), ada = rows.some(function (r) { return r[1] && r[2]; });
+    var isi = rows.map(function (r, i) {
+      var st = KakDok.statusTahap(r[1], r[2]), dur = KakDok.durasi(r[1], r[2]);
+      return '<div class="kjr-r" style="--w:' + DeskKAK.WARNA[i] + '"><span class="kjr-huruf">' + 'ABCDE'.charAt(i) + '</span><span class="kjr-n">' + e(r[0]) + '</span>' +
+        '<span class="kjr-t">' + (r[1] ? e(KakDok.tglTeks(r[1])) + (r[2] ? ' – ' + e(KakDok.tglTeks(r[2])) : '') : '<i class="redup">belum dijadwalkan</i>') + '</span>' +
+        '<span class="kjr-d">' + (dur ? dur + ' hari' : '') + '</span>' + (st[1] ? '<span class="pill k ' + st[0] + '">' + st[1] + '</span>' : '<span></span>') + '</div>';
+    }).join('');
+    KakDok._tahun = Sesi.boot.app.tahun;
+    return '<div class="kak-jdw"><div class="kak-jdw-h"><div class="chip-ikon k lavender">' + I('calendar') + '</div><div style="flex:1"><b>Jadwal kegiatan</b><div class="redup kecil">Diambil dari bagian G. Jangka Waktu Pelaksanaan di dokumen KAK</div></div>' +
+      '<a class="btn hantu k" href="#/kakdok?id=' + e(x.id) + '">' + I('pencil') + 'Ubah jadwal</a></div>' +
+      (ada ? '<div class="kjr">' + isi + '</div><div class="kak-jdw-gantt">' + KakDok.gantt(rows.map(function (r) { return [r[0], [], r[1], r[2]]; })) + '</div>'
+        : '<div class="kak-jdw-kosong">' + I('calendar') + '<span>Jadwal belum diisi. Buka dokumen KAK → tab <b>Waktu &amp; Volume</b>, lalu pilih tanggal tiap tahapan di kalender.</span></div>') + '</div>';
+  },
+  cekJeda: function (rows) {                                  // sama dengan CC.cekJedaJadwal di server
+    var n = Number(K().kakJeda); if (!(n >= 0)) n = 5; if (!rows || !rows[0] || !rows[0][2] || !n) return '';
+    var min = isoHari((function () { var d = keTgl(rows[0][2]); d.setDate(d.getDate() + n); return d; })());
+    var salah = rows.slice(1).filter(function (r) { return r[1] && r[1] < min; });
+    return salah.length ? 'Tahap ' + salah.map(function (r) { return r[0]; }).join(', ') + ' harus dimulai paling cepat ' + n + ' hari kalender setelah Perencanaan/Persiapan selesai (mulai ' + tglPanjang(min) + ' atau sesudahnya).' : '';
+  },
+  /* ---------- Ingatkan OPD: pilih nomor pengelola → WhatsApp terbuka dengan pesan dari template */
+  ingatkan: function (o) {
+    var ov = UI.memuat('Memuat kontak pengelola data…');
+    T('kak.kontak', { opd: o.opd }).then(function (k) { ov.selesai(); DeskKAK.modalIngat(o, k); }, function (er) { ov.selesai(); UI.galat(er); });
+  },
+  isiPesan: function (t, v) { return String(t || '').replace(/\{(\w+)\}/g, function (m, k) { return v[k] !== undefined && v[k] !== '' ? v[k] : m; }); },
+  modalIngat: function (o, k) {
+    var v = { opd: k.opd_nama, kegiatan: o.judul, progres: String(o.progres), status: o.status, batas: k.batas ? tglPanjang(k.batas) : '-', sisa: k.sisa || '-', link: k.link || (location.origin + location.pathname), instansi: k.instansi || '' };
+    var tplAwal = Math.max(0, k.tpl.map(function (t) { return o.belumKak ? /belum/i.test(t.judul) : false; }).indexOf(true));
+    var orang = function (c, i, cek) { return '<label class="ingat-org"><input type="checkbox" data-org="' + i + '"' + (cek ? ' checked' : '') + '><span class="ingat-av">' + e((c.nama || '?').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase()) + '</span><span class="ingat-nm"><b>' + e(c.nama) + '</b><small>' + e((c.jabatan ? c.jabatan + ' · ' : '') + c.hp) + '</small></span>' + I('chat', 'kecil') + '</label>'; };
+    var kontak = k.kontak.length ? '<div class="ingat-daftar">' + (k.kontak.length > 1 ? '<label class="cek kecil" style="margin:0 0 4px"><input type="checkbox" data-semua checked><span><b>Pilih semua</b> (' + k.kontak.length + ' nomor)</span></label>' : '') + k.kontak.map(function (c, i) { return orang(c, i, true); }).join('') + '</div>'
+      : '<div class="kak-jdw-kosong">' + I('phone') + '<span>Belum ada nomor WhatsApp pengelola data ' + e(k.opd_nama) + '. ' + (Sesi.me.peran === 'SUPER_ADMIN' ? 'Lengkapi di <a href="#/pengaturan?tab=hp">Pengaturan → Nomor HP</a>.' : 'Minta Super Admin melengkapi nomor pengelola data.') + '</span></div>';
+    var isi = '<div class="form"><div class="ingat-kegiatan">' + I('clipboard') + '<div><b>' + e(o.judul) + '</b><small>' + e(k.opd_nama) + ' · ' + (o.belumKak ? 'KAK belum dibuat' : 'kemajuan ' + o.progres + '% · ' + o.status) + '</small></div></div>' +
+      '<div class="field"><label>Kirim ke pengelola data</label>' + kontak + '</div>' +
+      '<div class="field"><label>Template pesan</label><div class="chips" data-tpl-pilih>' + k.tpl.map(function (t, i) { return '<button type="button" class="chip" data-tpl="' + i + '">' + e(t.judul) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><label for="ingat-teks">Isi pesan (boleh diubah)</label><textarea class="textarea" id="ingat-teks" rows="7"></textarea><div class="bantu"><code>{nama}</code> diganti nama tiap penerima saat WhatsApp dibuka. Template diatur di Pengaturan → Desk &amp; Romantik.</div></div></div>';
+    var m = UI.modal({ judul: 'Ingatkan OPD', ikon: 'chat', warna: 'mint', lebar: true, isi: isi, tanpaFokus: true,
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-kirim' + (k.kontak.length ? '' : ' disabled') + '>' + I('send') + 'Buka WhatsApp</button>' });
+    var ta = $('#ingat-teks', m.el);
+    var pilihTpl = function (i) { ta.value = DeskKAK.isiPesan(k.tpl[i].isi, v); $$('[data-tpl]', m.el).forEach(function (b) { b.classList.toggle('aktif', +b.dataset.tpl === i); }); };
+    pilihTpl(tplAwal);
+    $$('[data-tpl]', m.el).forEach(function (b) { b.onclick = function () { pilihTpl(+b.dataset.tpl); }; });
+    var semua = $('[data-semua]', m.el);
+    if (semua) semua.onchange = function () { $$('[data-org]', m.el).forEach(function (c) { c.checked = semua.checked; }); };
+    $$('[data-org]', m.el).forEach(function (c) { c.onchange = function () { if (semua) semua.checked = $$('[data-org]', m.el).every(function (x) { return x.checked; }); }; });
+    $('[data-kirim]', m.el).onclick = function () {
+      var pilih = $$('[data-org]', m.el).filter(function (c) { return c.checked; }).map(function (c) { return k.kontak[+c.dataset.org]; });
+      if (!pilih.length) return UI.toast('peringatan', 'Pilih penerima', 'Centang minimal satu nomor pengelola data.');
+      if (!ta.value.trim()) return UI.toast('peringatan', 'Pesan kosong', 'Tulis isi pesan pengingat.');
+      var antre = pilih.map(function (c) { return { c: c, url: 'https://wa.me/' + c.intl + '?text=' + encodeURIComponent(ta.value.replace(/\{nama\}/g, c.nama)) }; });
+      window.open(antre[0].url, '_blank', 'noopener'); antre[0].buka = true;
+      T('kak.ingatCatat', { opd: o.opd, id: o.id, judul: o.judul, jumlah: antre.length }).catch(function () { });
+      if (antre.length === 1) { m.tutup(); UI.toast('sukses', 'WhatsApp dibuka', 'Pesan untuk ' + antre[0].c.nama + ' siap dikirim. Tekan kirim di WhatsApp.'); return; }
+      var gambar = function () {
+        $('.modal-b', m.el).innerHTML = '<p style="margin:0 0 12px">WhatsApp untuk <b>' + e(antre[0].c.nama) + '</b> sudah dibuka. Browser hanya mengizinkan satu jendela per klik, jadi buka nomor berikutnya satu per satu:</p><div class="ingat-daftar">' +
+          antre.map(function (a, i) { return '<a class="ingat-org' + (a.buka ? ' sudah' : '') + '" href="' + e(a.url) + '" target="_blank" rel="noopener" data-antre="' + i + '"><span class="ingat-av">' + (i + 1) + '</span><span class="ingat-nm"><b>' + e(a.c.nama) + '</b><small>' + e(a.c.hp) + '</small></span><span class="pill k ' + (a.buka ? 'p-hijau' : 'p-lime') + '">' + (a.buka ? I('check', 'kecil') + 'Dibuka' : I('chat', 'kecil') + 'Buka WhatsApp') + '</span></a>'; }).join('') + '</div>';
+        $$('[data-antre]', m.el).forEach(function (a) { a.onclick = function () { antre[+a.dataset.antre].buka = true; setTimeout(gambar, 50); }; });
+      };
+      gambar();
+      $('.modal-k', m.el).innerHTML = '<span class="redup kecil" style="margin-right:auto">' + antre.length + ' penerima</span><button class="btn utama" data-selesai>' + I('check') + 'Selesai</button>';
+      $('[data-selesai]', m.el).onclick = m.tutup;
+    };
+  }
+};
 
 /* =============== MODUL A: DESK KAK */
 Router.daftar('kak', {
-  judul: 'Desk KAK', sub: function () { return 'Kerangka Acuan Kerja sub kegiatan OPD' + Tip('Setiap sub kegiatan punya dua bagian: **dokumen KAK** (isian bertab sesuai format Perbup 12/2024, bisa dicetak lengkap dengan sampul) dan **evaluasi desk** (checklist lampu kesiapan).'); }, cari: 'Cari sub kegiatan atau OPD…', kerangka: 'daftar',
+  judul: 'Desk KAK', sub: function () { return 'Kerangka Acuan Kerja kegiatan statistik sektoral OPD' + Tip('**Usulan**: kegiatan dari Romantik yang belum punya KAK. **Proses**: KAK sedang disusun (draf). **Selesai**: KAK sudah dikirim ke walidata. Dokumen KAK disusun mengikuti Perbup Kediri 12/2024 dan Pedoman Penyusunan KAK Statistik Sektoral.'); }, cari: 'Cari kegiatan atau OPD…', kerangka: 'daftar',
   muat: function () { return [['kak.list', { opd: Sesi.p() }]]; },
   render: function (ctx, h) {
-    var d = h[0], st = ctx.st, f = st.f || 'SEMUA', q = String(st.cari || '').toLowerCase(), r = d.ringkas, tulis = Sesi.bisaTulis();
+    var d = h[0], st = ctx.st, q = String(st.cari || '').toLowerCase(), r = d.ringkas, tulis = Sesi.bisaTulis(), petugas = petugasKah(), semua = Sesi.opd === 'SEMUA' && Sesi.me.peran !== 'OPD';
     st.draf = st.draf || {};
-    var rows = d.rows.filter(function (x) { return (f === 'SEMUA' || x.lampu === f) && (!q || (x.judul + ' ' + x.nama_sub + ' ' + x.opd + ' ' + x.kode_sub).toLowerCase().indexOf(q) >= 0); });
-    var stat = '<div class="grid g4 hp2">' + [['folder', 'lavender', 'Total KAK', r.total], ['checkCircle', 'mint', 'Siap', r.HIJAU], ['alert', 'peach', 'Perlu Perhatian', r.KUNING], ['alertCircle', 'rose', 'Belum Siap', r.MERAH]]
-      .map(function (x) { return '<div class="kartu stat datar"><div class="chip-ikon ' + x[1] + '">' + I(x[0]) + '</div><div><div class="label">' + x[2] + '</div><div class="nilai">' + x[3] + '</div></div></div>'; }).join('') + '</div>';
-    var chip = function (k, l) { return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f="' + k + '">' + l + (k === 'SEMUA' ? ' (' + r.total + ')' : '') + '</button>'; };
-    var alat = '<div class="baris" style="margin:20px 0 16px"><div class="chips">' + chip('SEMUA', 'Semua') + chip('HIJAU', 'Siap') + chip('KUNING', 'Perlu Perhatian') + chip('MERAH', 'Belum Siap') + '</div><span class="spasi"></span>' +
-      '<span class="redup">Menampilkan ' + rows.length + ' dari ' + r.total + ' KAK</span>' + (tulis ? '<button class="btn utama" data-aksi="baru">' + I('filePlus') + 'Buat Formulir KAK</button>' : '') + '</div>';
-    var ikonSub = ['chart', 'database', 'clipboard', 'layers', 'target', 'users'];
-    var daftar = rows.length ? rows.map(function (x, i) {
-      var buka = st.buka === x.id, dr = st.draf[x.id] || {}, ceklis = dr.checklist || x.checklist, hasil = lampuKlien(ceklis), out = dr.output || x.output_kebijakan;
-      var boleh = tulis && !(Sesi.me.peran === 'OPD' && x.status === 'SUBMIT');
-      var kepala = '<div class="kepala-ak" data-buka="' + x.id + '"><div class="chip-ikon ' + PASTEL[i % 4] + '">' + I(ikonSub[i % ikonSub.length]) + '</div><div class="ak-judul"><h4>' + e(x.judul || x.nama_sub || 'Tanpa judul') + (x.id_romantik ? ' <span class="pill k p-lavender" title="Dibuat dari usulan Romantik">Romantik</span>' : '') + '</h4><div class="sub">' + e(x.opd) + (x.subs && x.subs.length ? ' · Sub: ' + e(x.subs[0].nama || x.subs[0].kode) + (x.subs.length > 1 ? ' +' + (x.subs.length - 1) : '') : ' · <i>subkegiatan SIPD belum diisi</i>') + '</div></div>' +
-        '<span class="pill k lengkap" data-tip="Kelengkapan isian wajib dokumen KAK"><i style="--p:' + (x.kelengkapan || 0) + '"></i>' + (x.kelengkapan || 0) + '%</span>' +
-        '<span data-lampu-pill="' + x.id + '">' + Label.lampu(hasil.lampu) + '</span>' + (x.status === 'SUBMIT' ? '<span class="pill p-navy k">Submit</span>' : '<span class="pill k">Draf</span>') + '<span class="chev">' + I('chevD') + '</span></div>';
-      if (!buka) return '<div class="kartu akordeon">' + kepala + '</div>';
-      var aspek = Object.keys(K().kakAspek).map(function (a, j) {
-        return '<div class="aspek"><h5 style="color:' + ['#7C6FD0', '#16A34A', '#D97706'][j] + '"><span style="color:var(--ink)">' + (j + 1) + '. ' + e(K().kakAspek[a]) + '</span></h5>' + K().kakItems.filter(function (it) { return it.aspek === a; }).map(function (it) {
-          return '<label class="cek"><input type="checkbox" data-cek="' + it.kode + '" data-id="' + x.id + '"' + (ceklis[it.kode] ? ' checked' : '') + (boleh ? '' : ' disabled') + '><span>' + e(it.teks) + (it.wajib ? '<span class="wajib-tag">(wajib)</span>' : '') + '</span></label>';
-        }).join('') + '</div>';
-      }).join('');
-      return '<div class="kartu akordeon buka">' + kepala + '<div class="badan"><div class="grid g3">' + aspek + '</div>' +
-        '<div class="baris kecil" data-skor="' + x.id + '"><b>' + hasil.ok + ' dari ' + hasil.total + ' butir terpenuhi (' + hasil.skor + '%)</b><span class="redup">· Hijau: semua wajib & ≥80% · Merah: ada wajib kosong & &lt;50%</span></div>' +
-        '<div class="panel-abu"><div style="flex:1;min-width:220px"><b style="font:700 15px var(--f-judul)">Jenis Output Kebijakan</b><div style="margin-top:6px"><span class="info-chip">' + I('info', 'kecil') + 'Indikasi awal - keputusan final di Bagian Hukum</span></div></div>' +
-        '<select class="select" style="width:min(320px,100%);height:46px" data-output="' + x.id + '"' + (boleh ? '' : ' disabled') + '>' + K().output.map(function (o) { return '<option' + (o === out ? ' selected' : '') + '>' + e(o) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label>Catatan desk</label><textarea class="textarea" rows="2" data-catatan="' + x.id + '"' + (boleh ? '' : ' disabled') + ' placeholder="Catatan pendamping atau OPD (opsional)">' + e(dr.catatan !== undefined ? dr.catatan : x.catatan) + '</textarea></div>' +
-        '<div class="aksi-bawah">' + (x.diperbarui ? '<span class="redup kecil" style="margin-right:auto">Diperbarui ' + e(waktuLalu(x.diperbarui)) + (x.oleh ? ' oleh ' + e(x.oleh) : '') + '</span>' : '') +
-        (boleh ? '<button class="btn hantu k" data-hapus="' + x.id + '" style="color:#991B1B">' + I('trash') + 'Hapus</button><button class="btn hantu" data-simpan="' + x.id + '" data-status="DRAFT">Simpan Draft</button>' : '') +
-        '<button class="btn" data-pdf="' + x.id + '">' + I('printer') + 'Cetak evaluasi</button><a class="btn" href="#/kakdok?id=' + x.id + '">' + I('fileText') + (boleh ? 'Isi dokumen KAK' : 'Lihat dokumen KAK') + '</a>' + (boleh ? '<button class="btn utama" data-simpan="' + x.id + '" data-status="SUBMIT">' + I('send') + 'Submit</button>' : '') + '</div></div></div>';
-    }).join('') : '<div class="kartu">' + UI.kosong('kak', r.total ? 'Tidak ada yang cocok' : 'Belum ada formulir KAK', r.total ? 'Ubah filter atau kata pencarian.' : 'Buat formulir KAK untuk setiap sub kegiatan yang memanfaatkan atau menghasilkan data.', tulis && !r.total ? '<button class="btn utama" data-aksi="baru">' + I('filePlus') + 'Buat Formulir KAK</button>' : '') + '</div>';
+    if (ctx.q && ctx.q.tab && st.tabQ !== ctx.q.tab) { st.tab = ctx.q.tab; st.tabQ = ctx.q.tab; }
+    var cocok = function (t) { return !q || String(t).toLowerCase().indexOf(q) >= 0; };
+    var usulan = (d.romantik || []).filter(function (x) { return cocok(x.judul + ' ' + x.opd); });
+    var semuaRows = d.rows.filter(function (x) { return cocok(x.judul + ' ' + x.nama_sub + ' ' + x.opd + ' ' + x.kode_sub); });
+    var proses = semuaRows.filter(function (x) { return x.status !== 'SUBMIT'; }), selesai = semuaRows.filter(function (x) { return x.status === 'SUBMIT'; });
+    var tab = st.tab || ((d.romantik || []).length ? 'usulan' : 'proses'); st.tab = tab;
+    var f = st.f || 'SEMUA';
+    var FILTER = { SEMUA: ['Semua', function () { return true; }], AWAL: ['Baru dimulai', function (x) { return DeskKAK.progres(x) < 50; }], SEBAGIAN: ['Sedang dilengkapi', function (x) { var p = DeskKAK.progres(x); return p >= 50 && p < 100; }],
+      SIAP: ['Siap dikirim', function (x) { return DeskKAK.progres(x) >= 100; }], USUL: ['Usul hapus', function (x) { return !!x.usul_hapus; }] };
+    if (!FILTER[f]) f = 'SEMUA';
+    var stat = '<div class="grid g4 hp2">' + [['badge', 'lavender', 'Usulan Romantik', r.usulan || 0, 'usulan'], ['clipClock', 'peach', 'Dalam proses', r.proses || 0, 'proses'], ['checkCircle', 'mint', 'Selesai dikirim', r.submit || 0, 'selesai'], ['activity', 'sky', 'Rata-rata kemajuan', (r.rata || 0) + '%', '']]
+      .map(function (x) { return '<' + (x[4] ? 'button data-ke-tab="' + x[4] + '"' : 'div') + ' class="kartu stat datar' + (x[4] ? ' klik' : '') + '"><div class="chip-ikon ' + x[1] + '">' + I(x[0]) + '</div><div><div class="label">' + x[2] + '</div><div class="nilai">' + x[3] + '</div></div></' + (x[4] ? 'button' : 'div') + '>'; }).join('') + '</div>';
+    var tabs = '<div class="kak-tabs" role="tablist" aria-label="Tahap KAK">' + [['usulan', 'Usulan', 'badge', r.usulan || 0], ['proses', 'Proses', 'clipClock', r.proses || 0], ['selesai', 'Selesai', 'checkCircle', r.submit || 0]].map(function (t) {
+      return '<button role="tab" aria-selected="' + (tab === t[0]) + '" class="' + (tab === t[0] ? 'aktif' : '') + '" data-tab-kak="' + t[0] + '">' + I(t[2]) + '<span>' + t[1] + '</span><span class="balon' + (t[3] ? '' : ' nol') + ' b-' + t[0] + '">' + t[3] + '</span></button>';
+    }).join('') + '</div>';
+    var tombolBaru = tulis ? '<button class="btn utama" data-aksi="baru">' + I('filePlus') + 'Buat Formulir KAK</button>' : '';
+    var chip = function (k) { var n = proses.filter(FILTER[k][1]).length; return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f="' + k + '">' + FILTER[k][0] + ' <span class="n">(' + n + ')</span></button>'; };
+    var alat = '<div class="baris kak-alat">' + (tab === 'proses' ? '<div class="chips">' + chip('SEMUA') + chip('AWAL') + chip('SEBAGIAN') + chip('SIAP') + (petugas && r.usulHapus ? chip('USUL') : '') + '</div>' :
+      '<span class="redup kecil">' + (tab === 'usulan' ? 'Kegiatan yang sudah diusulkan di Romantik. Kegiatan lain di luar Romantik? Klik <b>Buat Formulir KAK</b>.' : 'KAK yang sudah dikirim ke walidata. Pengelola Data hanya dapat melihat; perubahan dilakukan Admin.') + '</span>') +
+      '<span class="spasi"></span>' + tombolBaru + '</div>';
+    var hlOpsi = { ukuran: DeskKAK.UKURAN, simpan: 'sipandu_per_kak', bawaan: 10 };
+    var ikonSub = ['chart', 'database', 'clipboard', 'layers', 'target', 'users'], daftar = '';
+    if (tab === 'usulan') {
+      var hu = Hal.potong(usulan, st, 'halUsulan', hlOpsi);
+      daftar = usulan.length ? '<div class="kartu kak-rom"><div class="kak-rom-daftar">' + hu.rows.map(function (x) {
+        return '<div class="kak-rom-it"><div class="chip-ikon k lavender">' + I('badge') + '</div><div style="flex:1;min-width:0"><b>' + e(x.judul) + '</b><div class="redup kecil">' + (semua ? e(x.opd) + ' · ' : '') + e(x.cara || '-') + (x.tanggal_rencana ? ' · perencanaan ' + e(tglPanjang(x.tanggal_rencana)) : x.tanggal_lapangan ? ' · turun lapangan ' + e(tglPanjang(x.tanggal_lapangan)) : '') + '</div></div>' +
+          (petugas ? '<button class="btn hantu k" data-ingat-rom="' + e(x.id) + '" data-tip="Kirim pengingat WhatsApp ke pengelola data OPD">' + I('chat') + 'Ingatkan</button>' : '') +
+          (tulis ? '<button class="btn utama k" data-kak-rom="' + e(x.id) + '">' + I('plus') + 'Tambah KAK</button>' : '') + '</div>';
+      }).join('') + '</div>' + Hal.kaki(hu, 'usulan') + '</div>'
+        : '<div class="kartu">' + UI.kosong('ok', (d.romantik || []).length ? 'Tidak ada yang cocok' : 'Semua usulan Romantik sudah ber-KAK', (d.romantik || []).length ? 'Ubah kata pencarian.' : 'Kegiatan Romantik yang belum memiliki KAK akan muncul di sini. Untuk kegiatan lain di luar Romantik, klik Buat Formulir KAK.', tombolBaru) + '</div>';
+    } else {
+      var sumber = tab === 'proses' ? proses.filter(FILTER[f][1]) : selesai, hk = Hal.potong(sumber, st, tab === 'proses' ? 'halProses' : 'halSelesai', hlOpsi);
+      daftar = sumber.length ? hk.rows.map(function (x, i) {
+        var buka = st.buka === x.id, dr = st.draf[x.id] || {}, p = DeskKAK.progres(x), boleh = tulis && !(Sesi.me.peran === 'OPD' && x.status === 'SUBMIT');
+        var kepala = '<div class="kepala-ak" data-buka="' + x.id + '"><div class="chip-ikon ' + PASTEL[i % 4] + '">' + I(ikonSub[i % ikonSub.length]) + '</div><div class="ak-judul"><h4>' + e(x.judul || x.nama_sub || 'Tanpa judul') + (x.id_romantik ? ' <span class="pill k p-lavender" title="Dibuat dari usulan Romantik">Romantik</span>' : '') + (x.usul_hapus ? ' <span class="pill k p-merah" title="' + e('Alasan: ' + x.usul_hapus) + '">' + I('trash', 'kecil') + 'Usul hapus</span>' : '') + '</h4><div class="sub">' + e(x.opd) + (x.subs && x.subs.length ? ' · Sub: ' + e(x.subs[0].nama || x.subs[0].kode) + (x.subs.length > 1 ? ' +' + (x.subs.length - 1) : '') : ' · <i>subkegiatan SIPD belum diisi</i>') + '</div></div>' +
+          '<span class="kak-mini" data-tip="Kemajuan penyusunan KAK: ' + p + '%"><i><b style="width:' + p + '%' + (x.status === 'SUBMIT' ? ';background:#16A34A' : '') + '"></b></i>' + p + '%</span>' +
+          (x.status === 'SUBMIT' ? '<span class="pill p-hijau k">' + I('check', 'kecil') + 'Terkirim</span>' : '<span class="pill k">Draf</span>') +
+          (tulis ? '<button class="btn hantu ikon k kak-trash" data-hapus="' + x.id + '" aria-label="' + (petugas ? 'Hapus KAK' : 'Usulkan hapus KAK') + '" data-tip="' + (petugas ? (x.usul_hapus ? 'Tinjau usul hapus' : 'Hapus KAK') : 'Usulkan penghapusan ke admin') + '">' + I('trash') + '</button>' : '') + '<span class="chev">' + I('chevD') + '</span></div>';
+        if (!buka) return '<div class="kartu akordeon">' + kepala + '</div>';
+        return '<div class="kartu akordeon buka">' + kepala + '<div class="badan">' + HapusUsul.pita(x, 'kak') + DeskKAK.progresBlok(x) + DeskKAK.jadwalBlok(x) +
+          '<div class="field"><label>Catatan desk</label><textarea class="textarea" rows="2" data-catatan="' + x.id + '"' + (boleh ? '' : ' disabled') + ' placeholder="Catatan pendamping atau OPD (opsional)">' + e(dr.catatan !== undefined ? dr.catatan : x.catatan) + '</textarea></div>' +
+          '<div class="aksi-bawah">' + (x.diperbarui ? '<span class="redup kecil" style="margin-right:auto">Diperbarui ' + e(waktuLalu(x.diperbarui)) + (x.oleh ? ' oleh ' + e(x.oleh) : '') + '</span>' : '') +
+          (petugas ? '<button class="btn" data-ingat="' + x.id + '">' + I('chat') + 'Ingatkan OPD</button>' : '') +
+          (boleh ? '<button class="btn hantu" data-simpan="' + x.id + '" data-status="">Simpan catatan</button>' : '') +
+          '<a class="btn" href="#/kakdok?id=' + x.id + '">' + I('fileText') + (boleh ? 'Isi dokumen KAK' : 'Lihat dokumen KAK') + '</a>' + (boleh && x.status !== 'SUBMIT' ? '<button class="btn utama" data-simpan="' + x.id + '" data-status="SUBMIT">' + I('send') + 'Kirim KAK</button>' : '') + '</div></div></div>';
+      }).join('') + '<div class="kartu" style="padding:4px 16px">' + Hal.kaki(hk, 'KAK') + '</div>'
+        : '<div class="kartu">' + UI.kosong('kak', semuaRows.length || q ? 'Tidak ada yang cocok' : tab === 'proses' ? 'Belum ada KAK dalam proses' : 'Belum ada KAK yang dikirim', tab === 'proses' ? 'Buat formulir dari tab Usulan atau klik Buat Formulir KAK.' : 'KAK yang sudah dikirim ke walidata tampil di sini.', tab === 'proses' && tulis && !r.total ? tombolBaru : '') + '</div>';
+    }
 
     var cari = function (id) { return d.rows.filter(function (x) { return x.id === id; })[0]; };
-    var ambilDraf = function (id) { var x = cari(id); st.draf[id] = st.draf[id] || { checklist: Object.assign({}, x.checklist) }; return st.draf[id]; };
-    ctx.on('click', '[data-f]', function (ev, b) { st.f = b.dataset.f; Router.segarkanDiam(); });
-    ctx.on('click', '[data-buka]', function (ev, b) { st.buka = st.buka === b.dataset.buka ? null : b.dataset.buka; Router.segarkanDiam(); });
-    ctx.on('change', '[data-cek]', function (ev, x) {
-      var dr = ambilDraf(x.dataset.id); dr.checklist[x.dataset.cek] = x.checked;
-      var hs = lampuKlien(dr.checklist);
-      $('[data-lampu-pill="' + x.dataset.id + '"]', ctx.el).innerHTML = Label.lampu(hs.lampu);
-      $('[data-skor="' + x.dataset.id + '"] b', ctx.el).textContent = hs.ok + ' dari ' + hs.total + ' butir terpenuhi (' + hs.skor + '%)';
-    });
-    ctx.on('change', '[data-output]', function (ev, x) { ambilDraf(x.dataset.output).output = x.value; });
-    ctx.on('input', '[data-catatan]', function (ev, x) { ambilDraf(x.dataset.catatan).catatan = x.value; });
+    Hal.pasang(ctx, st);
+    ctx.on('click', '[data-tab-kak],[data-ke-tab]', function (ev, b) { st.tab = b.dataset.tabKak || b.dataset.keTab; st.buka = null; Router.segarkanDiam(); });
+    ctx.on('click', '[data-f]', function (ev, b) { st.f = b.dataset.f; st.halProses = 1; Router.segarkanDiam(); });
+    ctx.on('click', '[data-buka]', function (ev, b) { if (ev.target.closest('[data-hapus]')) return; st.buka = st.buka === b.dataset.buka ? null : b.dataset.buka; Router.segarkanDiam(); });
+    ctx.on('input', '[data-catatan]', function (ev, x) { (st.draf[x.dataset.catatan] = st.draf[x.dataset.catatan] || {}).catatan = x.value; });
     ctx.on('click', '[data-simpan]', function (ev, b) {
-      var x = cari(b.dataset.simpan), dr = st.draf[x.id] || {}, status = b.dataset.status;
+      var x = cari(b.dataset.simpan), dr = st.draf[x.id] || {}, kirimKak = b.dataset.status === 'SUBMIT';
       var kirim = function () {
-        simpan('kak.simpan', { id: x.id, opd: x.kode_opd, checklist: dr.checklist || x.checklist, output_kebijakan: dr.output || x.output_kebijakan,
-          catatan: dr.catatan !== undefined ? dr.catatan : x.catatan, status: status },
-        { popup: status === 'SUBMIT', sukses: status === 'SUBMIT' ? 'KAK berhasil disubmit' : 'Draf KAK tersimpan', teks: function (r2) { return 'Lampu kesiapan: ' + r2.lampu.lampu.toLowerCase() + ' (' + r2.lampu.skor + '%).'; } })
-          .then(function () { delete st.draf[x.id]; });
+        simpan('kak.simpan', Object.assign({ id: x.id, opd: x.kode_opd, checklist: x.checklist, output_kebijakan: x.output_kebijakan, catatan: dr.catatan !== undefined ? dr.catatan : x.catatan }, kirimKak ? { status: 'SUBMIT' } : {}),
+          { popup: kirimKak, sukses: kirimKak ? 'KAK terkirim ke walidata' : 'Catatan tersimpan', teks: kirimKak ? function (r2) { return 'Kelengkapan dokumen ' + r2.kelengkapan + '%. Walidata menerima pemberitahuan.'; } : '' })
+          .then(function () { delete st.draf[x.id]; if (kirimKak) st.tab = 'selesai'; });
       };
-      if (status !== 'SUBMIT') return kirim();
-      var hs = lampuKlien(dr.checklist || x.checklist);
-      UI.konfirmasi({ judul: 'Submit KAK ini?', teks: '"' + (x.judul || x.nama_sub) + '" akan disubmit dengan lampu ' + hs.lampu.toLowerCase() + ' (' + hs.skor + '%). PIC pendamping akan menerima pemberitahuan.', ya: 'Submit', jenis: hs.lampu === 'HIJAU' ? 'sukses' : 'peringatan', ikon: 'send' })
+      if (!kirimKak) return kirim();
+      var jeda = DeskKAK.cekJeda(x.jadwal);
+      if (jeda) return UI.alert({ jenis: 'peringatan', judul: 'Jadwal belum sesuai', teks: jeda + ' Perbaiki di dokumen KAK → tab Waktu & Volume.' });
+      var p = DeskKAK.progres(x);
+      UI.konfirmasi({ judul: 'Kirim KAK ini?', teks: '"' + (x.judul || x.nama_sub) + '" akan dikirim ke walidata dengan kelengkapan dokumen ' + p + '%.' + (p < 100 ? ' Masih ada isian wajib yang kosong.' : '') + ' Setelah dikirim, Pengelola Data tidak dapat mengubahnya.', ya: 'Kirim', jenis: p >= 100 ? 'sukses' : 'peringatan', ikon: 'send' })
         .then(function (y) { if (y) kirim(); });
     });
     ctx.on('click', '[data-hapus]', function (ev, b) {
+      ev.stopPropagation();
       var x = cari(b.dataset.hapus);
-      UI.konfirmasi({ judul: 'Hapus formulir KAK?', teks: '"' + (x.judul || x.nama_sub) + '" akan dihapus dari daftar desk.' + (x.id_romantik ? ' Kegiatan Romantik-nya akan muncul lagi sebagai usulan.' : ''), ya: 'Hapus', bahaya: true, ikon: 'trash' }).then(function (y) {
-        if (y) simpan('kak.hapus', { id: x.id }, { sukses: 'Formulir KAK dihapus' });
-      });
+      HapusUsul.klik({ pre: 'kak', id: x.id, judul: x.judul || x.nama_sub, label: 'KAK', usul: x.usul_hapus, oleh: x.usul_hapus_oleh, ts: x.usul_hapus_ts, tambah: x.id_romantik ? ' Kegiatan Romantik-nya akan muncul lagi di tab Usulan.' : '' });
     });
-    ctx.on('click', '[data-pdf]', function (ev, b) {
-      var x = cari(b.dataset.pdf), dr = st.draf[x.id] || {};
-      Ekspor.logika().then(function () {
-        var r2 = Object.assign({}, x, { checklist: dr.checklist || x.checklist, output_kebijakan: dr.output || x.output_kebijakan, catatan: dr.catatan !== undefined ? dr.catatan : x.catatan });
-        Ekspor.pratinjau(CC.htmlKAK(r2, x.opd, templateCetak()), 'Formulir KAK — ' + (x.judul || x.nama_sub));
-      });
-    });
+    ctx.on('click', '[data-putus-hapus]', function (ev, b) { var x = cari(b.dataset.putusHapus); HapusUsul.putuskan({ pre: 'kak', id: x.id, judul: x.judul || x.nama_sub, label: 'KAK', usul: x.usul_hapus, oleh: x.usul_hapus_oleh, ts: x.usul_hapus_ts }); });
+    ctx.on('click', '[data-ingat]', function (ev, b) { var x = cari(b.dataset.ingat); DeskKAK.ingatkan({ opd: x.kode_opd, id: x.id, judul: x.judul || x.nama_sub, progres: DeskKAK.progres(x), status: DeskKAK.statusTeks(x) }); });
+    ctx.on('click', '[data-ingat-rom]', function (ev, b) { var x = (d.romantik || []).filter(function (y) { return y.id === b.dataset.ingatRom; })[0]; if (x) DeskKAK.ingatkan({ opd: x.kode_opd, id: x.id, judul: x.judul, progres: 0, status: 'KAK belum dibuat', belumKak: true }); });
     var buatKAK = function (kode, data, fm) {
-      return simpan('kak.simpan', Object.assign({ opd: kode, checklist: {}, status: 'DRAFT' }, data), { form: fm, sukses: 'Formulir KAK dibuat', teks: 'Lengkapi dokumen per tab, termasuk nomenklatur SIPD.', render: false })
-        .then(function (r2) { st.f = 'SEMUA'; Router.ke('#/kakdok?id=' + r2.row.id); return r2; });
+      return simpan('kak.simpan', Object.assign({ opd: kode, checklist: {}, status: 'DRAFT' }, data), { form: fm, sukses: 'Formulir KAK dibuat', teks: 'Lengkapi dokumen per tab, termasuk nomenklatur SIPD dan jadwal.', render: false })
+        .then(function (r2) { st.tab = 'proses'; st.f = 'SEMUA'; Router.ke('#/kakdok?id=' + r2.row.id); return r2; });
     };
     ctx.aksi('baru', function () {
       butuhOpd(function (kode) {
         var o = Sesi.opdObj(kode);
         var m = UI.modal({ judul: 'Buat Formulir KAK', ikon: 'filePlus', warna: 'peach', isi: '<form class="form" id="f-kak"><div class="pill p-lavender" style="justify-self:start">' + I('building') + e(o ? o.nama : kode) + '</div>' +
           F.input('aksi', 'Judul kegiatan statistik sektoral', '', { wajib: true, ph: 'mis. Kompilasi Data Kejadian Bencana Kabupaten Kediri 2027', tip: 'Nama aksi/kegiatan statistik sektoral yang dilaksanakan OPD. Menjadi judul KAK dan sampul. Program, kegiatan, dan subkegiatan SIPD diisi kemudian di dokumen.' }) +
-          '<p class="redup kecil" style="margin:0">Nomenklatur SIPD (program, kegiatan, subkegiatan &amp; kode) diisi di tab <b>Identitas</b> setelah formulir dibuat.</p></form>',
+          '<p class="redup kecil" style="margin:0">Untuk kegiatan yang sudah diusulkan di Romantik, gunakan tombol <b>Tambah KAK</b> di tab Usulan. Nomenklatur SIPD diisi di tab <b>Identitas</b> setelah formulir dibuat.</p></form>',
           kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-buat>' + I('plus') + 'Buat & isi dokumen</button>' });
         var kirim = function () {
           var fm = $('#f-kak', m.el), v = UI.bacaForm(fm);
@@ -117,102 +239,102 @@ Router.daftar('kak', {
       b.disabled = true; buatKAK(rm.kode_opd, { id_romantik: rm.id }).catch(function () { b.disabled = false; });
     });
     ctx.aksi('contoh-kak', function () { BerkasKAK.lihat(); });
-    var romList = (d.romantik || []).filter(function (x) { return !q || (x.judul + ' ' + x.opd).toLowerCase().indexOf(q) >= 0; });
-    var romHtml = romList.length ? '<div class="kartu kak-rom"><div class="kartu-h" style="margin-bottom:10px"><div class="chip-ikon lavender">' + I('badge') + '</div><div><h3>Usulan Romantik belum ber-KAK <span class="pill k">' + romList.length + '</span></h3><div class="sub">Kegiatan statistik yang sudah diusulkan di Romantik. Klik <b>Tambah KAK</b>: judul, metode, dan tanggal turun lapangan terisi otomatis.</div></div></div>' +
-      '<div class="kak-rom-daftar">' + romList.map(function (x) { return '<div class="kak-rom-it"><div style="flex:1;min-width:0"><b>' + e(x.judul) + '</b><div class="redup kecil">' + (Sesi.opd === 'SEMUA' ? e(x.opd) + ' · ' : '') + e(x.cara || '-') + (x.tanggal_lapangan ? ' · turun lapangan ' + e(tglPanjang(x.tanggal_lapangan)) : '') + '</div></div>' +
-        (tulis ? '<button class="btn utama k" data-kak-rom="' + e(x.id) + '">' + I('plus') + 'Tambah KAK</button>' : '') + '</div>'; }).join('') + '</div></div>' : '';
-    return stat + BerkasKAK.kartu() + alat + '<div style="display:grid;gap:16px">' + romHtml + daftar + '</div>';
+    return DeskKAK.dasar() + stat + BerkasKAK.kartu() + tabs + alat + '<div style="display:grid;gap:14px">' + daftar + '</div>';
   }
 });
 
-/* =============== MODUL C: ROMANTIK */
-function tahapRomantik(keg) {
-  var c = keg.checklist || {}, hari = isoHari(), adaProses = false;
-  return K().romTahap.map(function (t, i) {
-    var tgl = keTgl(keg.tanggal_lapangan); tgl.setDate(tgl.getDate() + t.hari);
-    var iso = isoHari(tgl), syaratOk = t.syarat.every(function (k) { return c[k] === 'SIAP'; });
-    var status = i === 0 ? 'selesai' : (t.syarat.length ? syaratOk : iso < hari) ? 'selesai' : iso < hari ? 'telat' : (!adaProses ? 'proses' : 'mendatang');
-    if (status === 'proses') adaProses = true;
-    if (status === 'telat') adaProses = true;
-    return { nama: t.nama, tgl: iso, status: status };
-  });
-}
+/* =============== MODUL C: ROMANTIK (rencana tahun data) */
+/* Label proses: daftar dibuat Super Admin; Admin/Super Admin mengganti status dengan sekali klik; OPD melihat saja */
+var RomLabel = {
+  URUT: ['BELUM', 'PROSES', 'SIAP'],
+  items: function (d) { return (d && d.items) || K().romItems || []; },
+  html: function (keg, items, bisa) {
+    var c = keg.checklist || {}, n = items.length, siap = items.filter(function (it) { return c[it.kode] === 'SIAP'; }).length, proses = items.filter(function (it) { return c[it.kode] === 'PROSES'; }).length;
+    var nama = K().romStatus || { BELUM: 'Belum Ada', PROSES: 'Dalam Proses', SIAP: 'Siap' };
+    return '<div class="rom-label"><span class="rom-cincin" style="--p:' + (n ? Math.round(siap / n * 100) : 0) + '" data-tip="' + e(siap + ' siap · ' + proses + ' dalam proses · ' + (n - siap - proses) + ' belum') + '"><b>' + siap + '</b><small>/' + n + '</small></span>' +
+      '<div class="rom-label-isi"><div class="rom-label-h">Label proses' + (bisa ? ' <span class="redup">· klik label untuk mengganti status</span>' : ' <span class="redup">· diperbarui Admin</span>') + '</div><div class="rom-lbls">' + items.map(function (it) {
+        var v = c[it.kode] || 'BELUM', tag = bisa ? 'button' : 'span';
+        return '<' + tag + (bisa ? ' type="button" data-rom-lbl="' + e(keg.id) + '" data-kode="' + e(it.kode) + '"' : '') + ' class="rom-lbl s-' + v + '" data-tip="' + e(it.teks + ': ' + nama[v] + (it.ket ? '. ' + it.ket : '')) + '"><i>' + (v === 'SIAP' ? I('check', 'kecil') : v === 'PROSES' ? I('clock', 'kecil') : '') + '</i>' + e(it.teks) + '</' + tag + '>';
+      }).join('') + '</div></div></div>';
+  }
+};
+var RomJadwal = {
+  html: function (keg, tulis) {
+    if (keg.jadwal && keg.jadwal.length) {
+      return '<div class="rom-jdw-wrap"><div class="rom-jdw-h">' + I('calendar', 'kecil') + '<b>Jadwal kegiatan</b><span class="redup kecil">mengikuti draf KAK</span>' + (keg.kak ? '<a class="kanan kecil" href="#/kakdok?id=' + e(keg.kak.id) + '">Ubah di KAK' + I('arrowR', 'kecil') + '</a>' : '') + '</div><div class="rom-jdw">' +
+        keg.jadwal.map(function (r, i) {
+          var st = KakDok.statusTahap(r[1], r[2]);
+          return '<div class="rom-jdw-s' + (st[1] === 'Selesai' ? ' lewat' : st[1] === 'Berjalan' ? ' kini' : '') + '" style="--w:' + DeskKAK.WARNA[i] + '"><span class="rom-jdw-hr">' + 'ABCDE'.charAt(i) + '</span><b>' + e(r[0]) + '</b><small>' + (r[1] ? e(tglPendek(r[1])) + (r[2] ? ' – ' + e(tglPendek(r[2])) : '') : 'belum dijadwalkan') + '</small>' + (st[1] ? '<em>' + st[1] + '</em>' : '') + '</div>';
+        }).join('') + '</div></div>';
+    }
+    var tombol = keg.kak ? '<a class="btn k" href="#/kakdok?id=' + e(keg.kak.id) + '">' + I('calendar') + 'Isi jadwal di KAK</a>' : tulis ? '<a class="btn utama k" href="#/kak?tab=usulan">' + I('plus') + 'Buat KAK</a>' : '';
+    return '<div class="rom-jdw-kosong">' + I('calendar') + '<span>' + (keg.kak ? 'Jadwal tampil otomatis setelah tanggal tiap tahapan diisi di draf KAK (bagian G. Jangka Waktu Pelaksanaan).' : 'Jadwal kegiatan tampil otomatis setelah KAK dibuat dan jadwalnya diisi di Desk KAK.') + '</span>' + tombol + '</div>';
+  },
+  kakPill: function (keg) {
+    if (!keg.kak) return '<span class="pill k p-kuning">' + I('clipboard', 'kecil') + 'Belum ada KAK</span>';
+    if (keg.kak.status === 'SUBMIT') return '<a class="pill k p-hijau" href="#/kakdok?id=' + e(keg.kak.id) + '">' + I('check', 'kecil') + 'KAK terkirim</a>';
+    return '<a class="pill k p-lavender" href="#/kakdok?id=' + e(keg.kak.id) + '">' + I('clipboard', 'kecil') + 'KAK ' + keg.kak.kelengkapan + '%</a>';
+  }
+};
 function formKegiatan(keg) {
   keg = keg || {};
+  var lama = keg.tanggal_lapangan && !keg.tanggal_rencana;
   return '<form class="form" id="f-rom">' + F.input('judul', 'Judul kegiatan pengumpulan data', keg.judul || '', { wajib: true, ph: 'mis. Survei Kepuasan Layanan Publik 2027' }) +
-    '<div class="grid g2" style="gap:14px">' + F.select('cara', 'Cara pengumpulan', keg.cara || K().cara[0], K().cara) + F.input('tanggal_lapangan', 'Tanggal turun lapangan', keg.tanggal_lapangan || '', { tipe: 'date', wajib: true }) + '</div>' +
+    '<div class="grid g2" style="gap:14px">' + F.select('cara', 'Cara pengumpulan', keg.cara || K().cara[0], K().cara) +
+    F.input('tanggal_rencana', 'Tanggal perencanaan', keg.tanggal_rencana || '', { tipe: 'date', wajib: !lama, tip: 'Tanggal mulai tahap Perencanaan/Persiapan. Jadwal lengkap (sampai Penyajian) diisi di draf KAK dan otomatis tampil di sini.' }) + '</div>' +
+    (keg.tanggal_lapangan ? '<p class="bantu" style="margin:-4px 0 0">' + I('info', 'kecil') + ' Tanggal turun lapangan yang sudah diisi sebelumnya (<b>' + e(tglPanjang(keg.tanggal_lapangan)) + '</b>) tetap tersimpan dan dipakai sebagai tanggal mulai Pelaksanaan Lapangan saat KAK dibuat.</p>' : '') +
     F.area('catatan', 'Catatan (opsional)', keg.catatan || '', { baris: 2 }) + '</form>';
 }
 function romRencana(ctx, d) {
-    var st = ctx.st, tulis = Sesi.bisaTulis(), th = Sesi.boot.app.tahun;
-    st.ed = st.ed || {};
-    var tanya = '<div class="kartu" style="text-align:center;padding:' + (d.ada ? '20px' : '34px 24px') + '"><span class="pill p-lavender">' + I('help') + 'Pertanyaan Penyaring Romantik ' + th + '</span>' +
-      '<h2 style="font-size:' + (d.ada ? '20px' : 'clamp(22px,3vw,32px)') + ';font-weight:800;margin:14px auto 8px;max-width:760px;line-height:1.25">Apakah OPD memiliki kegiatan pengumpulan data sendiri pada ' + th + '?</h2>' +
-      (d.ada ? '' : '<p class="redup" style="max-width:640px;margin:0 auto 18px">Pilih <b>Ya</b> jika OPD merencanakan survei, kompilasi produk administrasi, atau pengumpulan data primer mandiri yang memerlukan rekomendasi BPS (Romantik).</p>') +
-      '<div class="baris" style="justify-content:center;gap:12px"><button class="btn l ' + (d.ada === 'YA' ? 'utama' : '') + '" data-jawab="YA"' + (tulis ? '' : ' disabled') + ' style="min-width:130px">' + I('checkCircle') + 'Ya</button><button class="btn l ' + (d.ada === 'TIDAK' ? 'gelap' : '') + '" data-jawab="TIDAK"' + (tulis ? '' : ' disabled') + ' style="min-width:130px">' + I('xCircle') + 'Tidak</button></div>' +
-      (d.ada ? '<p class="redup kecil" style="margin:10px 0 0">Dijawab ' + e(d.dijawab_oleh || '') + (d.dijawab ? ' · ' + e(waktuLalu(d.dijawab)) : '') + '</p>' : '') + '</div>';
-    var isi = '';
-    if (d.ada === 'TIDAK') {
-      isi = '<div class="kartu">' + UI.kosong('ok', 'Romantik selesai untuk OPD ini', 'OPD tidak memiliki kegiatan pengumpulan data sendiri pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
-    } else if (d.ada === 'YA') {
-      isi = (d.kegiatan.length ? RomStat.ringkasOpd(d) : '') + (d.kegiatan.length ? '<div class="kartu baris" style="padding:14px 18px"><div class="chip-ikon lavender k">' + I('target') + '</div><div style="flex:1;min-width:180px"><b>' + d.kegiatan.length + ' kegiatan pengumpulan data</b><div class="redup kecil">Kegiatan terbaru tampil paling atas.</div></div>' +
-        (tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>' : '') +
-        (d.kegiatan.length ? d.kegiatan.slice().reverse().map(function (keg) {
-        var tahap = tahapRomantik(keg), ed = st.ed[keg.id] || keg.checklist, siap = K().romItems.filter(function (it) { return ed[it.kode] === 'SIAP'; }).length, nItem = K().romItems.length;
-        var submit = tahap[2], hSubmit = hariMenuju(submit.tgl), hLap = hariMenuju(keg.tanggal_lapangan);
-        var hitung = hSubmit >= 0 ? '<span class="pill p-hijau">' + I('clock') + 'H-' + hSubmit + ' menuju batas pengajuan</span>' : hLap >= 0 ? '<span class="pill p-kuning">' + I('clock') + 'H-' + hLap + ' menuju turun lapangan</span>' : '<span class="pill">' + I('check') + 'Lapangan dimulai</span>';
-        var lini = '<div class="linimasa">' + tahap.map(function (t, i) {
-          var lbl = { selesai: ['p-hijau', 'Selesai'], proses: ['p-kuning', 'Proses'], telat: ['p-merah', 'Terlambat'], mendatang: ['', 'Mendatang'] }[t.status];
-          return '<div class="tahap ' + t.status + '"><div class="node">' + (t.status === 'selesai' ? I('check') : i + 1) + '</div><b>' + e(t.nama) + '</b><small>' + e(tglPendek(t.tgl)) + '</small><span class="pill k ' + lbl[0] + '">' + lbl[1] + '</span></div>';
-        }).join('') + '</div>';
-        var ikonR = ['fileText', 'clipCheck', 'chart', 'calendar', 'database', 'badge'];
-        var cek = K().romItems.map(function (it, i) {
-          var v = ed[it.kode] || 'BELUM';
-          return '<div class="baris" style="flex-wrap:nowrap;padding:14px 0;border-top:1px solid var(--garis);align-items:flex-start"><div class="chip-ikon ' + PASTEL[i % 4] + '">' + I(ikonR[i]) + '</div><div style="flex:1;min-width:0"><b style="font:600 15px var(--f-judul)">' + e(it.teks) + '</b><div class="redup kecil">' + e(it.ket) + '</div></div>' +
-            '<div class="segmen" style="flex:none">' + [['BELUM', 'Belum'], ['PROSES', 'Proses'], ['SIAP', 'Siap']].map(function (s) {
-              var warna = v === s[0] ? (s[0] === 'SIAP' ? 'background:#DCFCE7;color:#16A34A' : s[0] === 'PROSES' ? 'background:#FEF9C3;color:#A16207' : 'background:#FEE2E2;color:#991B1B') : '';
-              return '<button data-rom="' + keg.id + '" data-item="' + it.kode + '" data-v="' + s[0] + '" style="height:32px;padding:0 10px;font-size:12.5px;' + warna + '"' + (tulis ? '' : ' disabled') + '>' + s[1] + '</button>';
-            }).join('') + '</div></div>';
-        }).join('');
-        return '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('target') + '</div><div style="flex:1;min-width:200px"><h3>' + e(keg.judul) + '</h3><div class="sub">' + e(keg.cara) + ' · turun lapangan ' + e(tglPanjang(keg.tanggal_lapangan)) + '</div></div><div class="kanan">' + hitung +
-          (tulis ? '<button class="btn hantu ikon k" data-menu-keg="' + keg.id + '" aria-label="Menu kegiatan">' + I('more') + '</button>' : '') + '</div></div>' +
-          '<h4 style="font-size:15px;margin:6px 0 4px">Timeline Hitung Mundur Pelaksanaan Lapangan</h4><div class="redup kecil" style="margin-bottom:10px">Estimasi jadwal pengajuan Romantik hingga turun lapangan (target: ' + e(tglPanjang(keg.tanggal_lapangan)) + ')</div>' + lini +
-          '<div class="baris" style="margin:22px 0 4px"><div style="flex:1;min-width:220px"><h4 style="font-size:15px">Checklist Kesiapan Pengajuan Romantik</h4><div class="redup kecil">Lengkapi dokumen prasyarat sebelum mengajukan rekomendasi ke BPS Kabupaten Kediri.</div></div>' +
-          '<div style="width:170px"><div class="kecil tebal" style="text-align:right">' + siap + ' dari ' + nItem + ' Siap</div><div class="bilah lime"><i style="width:' + persen(siap, nItem) + '%"></i></div></div>' + (tulis ? '<button class="btn utama k" data-simpan-rom="' + keg.id + '"' + (st.ed[keg.id] ? '' : ' disabled') + '>' + I('save') + 'Simpan Progres</button>' : '') + '</div>' + cek + '</div>';
-      }).join('') : '<div class="kartu">' + UI.kosong('data', 'Belum ada kegiatan dicatat', 'Tambahkan judul kegiatan pengumpulan data agar peta jalan mundur dan checklist kesiapan muncul.', tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>') +
-        '<a class="kartu klik baris" href="https://romantik.web.bps.go.id" target="_blank" rel="noopener" style="text-decoration:none"><div class="chip-ikon mint">' + I('external') + '</div><div style="flex:1"><b>Ajukan rekomendasi di aplikasi Romantik BPS</b><div class="redup kecil">Setelah checklist siap, unggah dokumen dan isi metadata di romantik.web.bps.go.id</div></div>' + I('arrowUR') + '</a>';
-    }
-    var cariKeg = function (id) { return d.kegiatan.filter(function (k) { return k.id === id; })[0]; };
-    ctx.on('click', '[data-jawab]', function (ev, b) {
-      var v = b.dataset.jawab; if (v === d.ada) return;
-      var lanjut = function () { simpan('rom.jawab', { opd: d.opd, ada: v }, { popup: v === 'TIDAK', sukses: v === 'YA' ? 'Jawaban disimpan' : 'Romantik selesai', teks: v === 'YA' ? 'Tambahkan judul kegiatan pengumpulan data.' : 'OPD tidak memiliki pengumpulan data sendiri.' }); };
-      if (d.ada === 'YA' && v === 'TIDAK' && d.kegiatan.length) UI.konfirmasi({ judul: 'Ubah jawaban menjadi Tidak?', teks: 'Ada ' + d.kegiatan.length + ' kegiatan tercatat. Data kegiatan tetap tersimpan, tetapi tidak ditampilkan.', ya: 'Ubah' }).then(function (y) { if (y) lanjut(); });
-      else lanjut();
-    });
-    ctx.on('click', '[data-rom]', function (ev, b) {
-      var keg = cariKeg(b.dataset.rom); st.ed[keg.id] = st.ed[keg.id] || Object.assign({}, keg.checklist);
-      st.ed[keg.id][b.dataset.item] = b.dataset.v; Router.segarkanDiam();
-    });
-    ctx.on('click', '[data-simpan-rom]', function (ev, b) {
-      var keg = cariKeg(b.dataset.simpanRom);
-      simpan('rom.simpan', Object.assign({}, keg, { opd: d.opd, checklist: st.ed[keg.id] || keg.checklist }), { sukses: 'Progres Romantik tersimpan' }).then(function () { delete st.ed[keg.id]; });
-    });
-    var bukaForm = function (keg) {
-      var m = UI.modal({ judul: keg ? 'Ubah Kegiatan' : 'Tambah Judul Kegiatan', ikon: 'target', isi: formKegiatan(keg), kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('save') + 'Simpan</button>' });
-      $('[data-ok]', m.el).onclick = function () {
-        var fm = $('#f-rom', m.el), v = UI.bacaForm(fm);
-        simpan('rom.simpan', Object.assign({}, keg || {}, v, { opd: d.opd, checklist: keg ? (st.ed[keg.id] || keg.checklist) : {} }), { form: fm, sukses: keg ? 'Kegiatan diperbarui' : 'Kegiatan ditambahkan', teks: 'Peta jalan mundur dihitung dari tanggal lapangan.' })
-          .then(function () { m.tutup(); });
-      };
-    };
-    ctx.aksi('tambah', function () { bukaForm(null); });
-    ctx.on('click', '[data-menu-keg]', function (ev, b) {
-      var keg = cariKeg(b.dataset.menuKeg);
-      UI.menu(b, [{ label: 'Ubah judul / tanggal', ikon: 'pencil', aksi: function () { bukaForm(keg); } },
-        { label: 'Hapus kegiatan', ikon: 'trash', bahaya: true, aksi: function () { UI.konfirmasi({ judul: 'Hapus kegiatan?', teks: '"' + keg.judul + '" akan dihapus.', ya: 'Hapus', bahaya: true }).then(function (y) { if (y) simpan('rom.hapus', { id: keg.id }, { sukses: 'Kegiatan dihapus' }); }); } }]);
-    });
-    return '<div style="display:grid;gap:20px">' + tanya + isi + '</div>';
+  var st = ctx.st, tulis = Sesi.bisaTulis(), th = Sesi.boot.app.tahun, petugas = petugasKah(), items = RomLabel.items(d);
+  var tanya = '<div class="kartu" style="text-align:center;padding:' + (d.ada ? '20px' : '34px 24px') + '"><span class="pill p-lavender">' + I('help') + 'Pertanyaan Penyaring Romantik ' + th + '</span>' +
+    '<h2 style="font-size:' + (d.ada ? '20px' : 'clamp(22px,3vw,32px)') + ';font-weight:800;margin:14px auto 8px;max-width:760px;line-height:1.25">Apakah OPD memiliki kegiatan pengumpulan data sendiri pada ' + th + '?</h2>' +
+    (d.ada ? '' : '<p class="redup" style="max-width:640px;margin:0 auto 18px">Pilih <b>Ya</b> jika OPD merencanakan survei, kompilasi produk administrasi, atau pengumpulan data primer mandiri yang memerlukan rekomendasi BPS (Romantik).</p>') +
+    '<div class="baris" style="justify-content:center;gap:12px"><button class="btn l ' + (d.ada === 'YA' ? 'utama' : '') + '" data-jawab="YA"' + (tulis ? '' : ' disabled') + ' style="min-width:130px">' + I('checkCircle') + 'Ya</button><button class="btn l ' + (d.ada === 'TIDAK' ? 'gelap' : '') + '" data-jawab="TIDAK"' + (tulis ? '' : ' disabled') + ' style="min-width:130px">' + I('xCircle') + 'Tidak</button></div>' +
+    (d.ada ? '<p class="redup kecil" style="margin:10px 0 0">Dijawab ' + e(d.dijawab_oleh || '') + (d.dijawab ? ' · ' + e(waktuLalu(d.dijawab)) : '') + '</p>' : '') + '</div>';
+  var isi = '';
+  if (d.ada === 'TIDAK') {
+    isi = '<div class="kartu">' + UI.kosong('ok', 'Romantik selesai untuk OPD ini', 'OPD tidak memiliki kegiatan pengumpulan data sendiri pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
+  } else if (d.ada === 'YA') {
+    var kartu = d.kegiatan.slice().reverse().map(function (keg) {
+      var sub = e(keg.cara) + (keg.tanggal_rencana ? ' · perencanaan ' + e(tglPanjang(keg.tanggal_rencana)) : '') + (!keg.jadwal.length && keg.tanggal_lapangan ? ' · turun lapangan ' + e(tglPanjang(keg.tanggal_lapangan)) + ' <span class="redup">(isian awal)</span>' : '');
+      return '<div class="kartu rom-keg"><div class="kartu-h"><div class="chip-ikon lavender">' + I('target') + '</div><div style="flex:1;min-width:200px"><h3>' + e(keg.judul) + '</h3><div class="sub">' + sub + '</div></div><div class="kanan baris">' + RomJadwal.kakPill(keg) +
+        (tulis ? '<button class="btn hantu ikon k kak-trash" data-hapus-rom="' + keg.id + '" aria-label="' + (petugas ? 'Hapus kegiatan' : 'Usulkan hapus kegiatan') + '" data-tip="' + (petugas ? (keg.usul_hapus ? 'Tinjau usul hapus' : 'Hapus kegiatan') : 'Usulkan penghapusan ke admin') + '">' + I('trash') + '</button><button class="btn hantu ikon k" data-ubah-keg="' + keg.id + '" aria-label="Ubah kegiatan" data-tip="Ubah judul / tanggal perencanaan">' + I('pencil') + '</button>' : '') + '</div></div>' +
+        HapusUsul.pita(keg, 'rom') + RomJadwal.html(keg, tulis) + RomLabel.html(keg, items, petugas) + '</div>';
+    }).join('');
+    isi = (d.kegiatan.length ? RomStat.ringkasOpd(d) + '<div class="kartu baris" style="padding:14px 18px"><div class="chip-ikon lavender k">' + I('target') + '</div><div style="flex:1;min-width:180px"><b>' + d.kegiatan.length + ' kegiatan pengumpulan data</b><div class="redup kecil">Kegiatan terbaru tampil paling atas. Jadwal mengikuti draf KAK masing-masing.</div></div>' +
+      (tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>' + kartu
+      : '<div class="kartu">' + UI.kosong('data', 'Belum ada kegiatan dicatat', 'Tambahkan judul kegiatan dan tanggal perencanaannya. Jadwal lengkap muncul setelah KAK-nya diisi di Desk KAK.', tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>') +
+      '<a class="kartu klik baris" href="https://romantik.web.bps.go.id" target="_blank" rel="noopener" style="text-decoration:none"><div class="chip-ikon mint">' + I('external') + '</div><div style="flex:1"><b>Ajukan rekomendasi di aplikasi Romantik BPS</b><div class="redup kecil">Unggah dokumen dan isi metadata di romantik.web.bps.go.id</div></div>' + I('arrowUR') + '</a>';
   }
+  var cariKeg = function (id) { return d.kegiatan.filter(function (k) { return k.id === id; })[0]; };
+  ctx.on('click', '[data-jawab]', function (ev, b) {
+    var v = b.dataset.jawab; if (v === d.ada) return;
+    var lanjut = function () { simpan('rom.jawab', { opd: d.opd, ada: v }, { popup: v === 'TIDAK', sukses: v === 'YA' ? 'Jawaban disimpan' : 'Romantik selesai', teks: v === 'YA' ? 'Tambahkan judul kegiatan pengumpulan data.' : 'OPD tidak memiliki pengumpulan data sendiri.' }); };
+    if (d.ada === 'YA' && v === 'TIDAK' && d.kegiatan.length) UI.konfirmasi({ judul: 'Ubah jawaban menjadi Tidak?', teks: 'Ada ' + d.kegiatan.length + ' kegiatan tercatat. Data kegiatan tetap tersimpan, tetapi tidak ditampilkan.', ya: 'Ubah' }).then(function (y) { if (y) lanjut(); });
+    else lanjut();
+  });
+  ctx.on('click', '[data-rom-lbl]', function (ev, b) {                    // ganti status label: Belum → Proses → Siap → Belum
+    var keg = cariKeg(b.dataset.romLbl), kode = b.dataset.kode, lama = (keg.checklist || {})[kode] || 'BELUM', baru = RomLabel.URUT[(RomLabel.URUT.indexOf(lama) + 1) % 3];
+    keg.checklist = Object.assign({}, keg.checklist); keg.checklist[kode] = baru;
+    var w = b.closest('.rom-keg'); w.querySelector('.rom-label').outerHTML = RomLabel.html(keg, items, true);
+    T('rom.ceklis', { id: keg.id, kode: kode, v: baru }).then(function () { Data.hapusSemua && Data.hapusSemua(); }, function (er) { keg.checklist[kode] = lama; UI.galat(er); Router.segarkanDiam(); });
+  });
+  var bukaForm = function (keg) {
+    var m = UI.modal({ judul: keg ? 'Ubah Kegiatan' : 'Tambah Judul Kegiatan', ikon: 'target', isi: formKegiatan(keg), kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('save') + 'Simpan</button>' });
+    $('[data-ok]', m.el).onclick = function () {
+      var fm = $('#f-rom', m.el), v = UI.bacaForm(fm);
+      if (!v.tanggal_rencana && !(keg && keg.tanggal_lapangan)) return UI.tandaiGalat(fm, { tanggal_rencana: 'Tanggal perencanaan wajib diisi.' });
+      simpan('rom.simpan', { id: keg ? keg.id : '', opd: d.opd, judul: v.judul, cara: v.cara, tanggal_rencana: v.tanggal_rencana, catatan: v.catatan }, { form: fm, sukses: keg ? 'Kegiatan diperbarui' : 'Kegiatan ditambahkan', teks: keg ? '' : 'Lanjutkan dengan membuat KAK-nya di Desk KAK agar jadwal tampil.' })
+        .then(function () { m.tutup(); }, function () { });
+    };
+  };
+  ctx.aksi('tambah', function () { bukaForm(null); });
+  ctx.on('click', '[data-ubah-keg]', function (ev, b) { bukaForm(cariKeg(b.dataset.ubahKeg)); });
+  ctx.on('click', '[data-hapus-rom]', function (ev, b) { var keg = cariKeg(b.dataset.hapusRom); HapusUsul.klik({ pre: 'rom', id: keg.id, judul: keg.judul, label: 'kegiatan Romantik', usul: keg.usul_hapus, oleh: keg.usul_hapus_oleh, ts: keg.usul_hapus_ts }); });
+  ctx.on('click', '[data-putus-hapus]', function (ev, b) { var keg = cariKeg(b.dataset.putusHapus); if (keg) HapusUsul.putuskan({ pre: 'rom', id: keg.id, judul: keg.judul, label: 'kegiatan Romantik', usul: keg.usul_hapus, oleh: keg.usul_hapus_oleh, ts: keg.usul_hapus_ts }); });
+  return '<div style="display:grid;gap:20px">' + tanya + isi + '</div>';
+}
 
 /* =============== berkas pendukung KAK: template Word dan contoh KAK (dummy) */
 var BerkasKAK = {
@@ -363,19 +485,19 @@ var Monev = {
 /* Statistik usulan Romantik tahun berjalan (seluruh OPD) */
 var RomStat = {
   html: function (ctx, d) {
-    var st = ctx.st, f = st.fRom || 'SEMUA', K2 = K(), items = K2.romItems || [], BLN2 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var st = ctx.st, f = st.fRom || 'SEMUA', K2 = K(), items = d.items || K2.romItems || [], BLN2 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     var belum = d.opd - d.jawabYa - d.jawabTidak, pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
     var kpi = [['Usulan kegiatan ' + d.tahun, d.total, '', d.opdKegiatan + ' OPD mengusulkan', 'lavender', 'fileText'],
       ['OPD menjawab "Ya"', d.jawabYa, '/' + d.opd, belum + ' OPD belum menjawab · ' + d.jawabTidak + ' tidak', 'mint', 'checkCircle'],
-      ['Kesiapan dokumen', d.persenSiap + '%', '', 'rata-rata ' + items.length + ' butir persyaratan', 'sky', 'target'],
-      ['Siap diajukan ke BPS', d.siapPenuh, '/' + d.total, pct(d.siapPenuh, d.total) + '% semua butir siap', 'peach', 'badge']];
+      ['Label proses siap', d.persenSiap + '%', '', 'rata-rata ' + items.length + ' label · ' + (d.adaKak || 0) + ' kegiatan sudah ber-KAK', 'sky', 'target'],
+      ['Semua label siap', d.siapPenuh, '/' + d.total, pct(d.siapPenuh, d.total) + '% kegiatan', 'peach', 'badge']];
     var kpiHtml = '<div class="monev-kpi">' + kpi.map(function (x) { return '<div class="kartu monev-k" style="cursor:default"><div class="chip-ikon ' + x[4] + '">' + I(x[5]) + '</div><div><b>' + x[1] + '<small>' + x[2] + '</small></b><span>' + e(x[0]) + '</span><em>' + e(x[3]) + '</em></div></div>'; }).join('') + '</div>';
     var maks = Math.max.apply(null, d.perBulan.concat([1]));
-    var bulan = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lime">' + I('calendar') + '</div><div><h3>Jadwal turun lapangan</h3><div class="sub">Jumlah kegiatan per bulan pelaksanaan</div></div></div><div class="rom-bulan">' +
+    var bulan = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lime">' + I('calendar') + '</div><div><h3>Jadwal turun lapangan</h3><div class="sub">Per bulan mulai Pelaksanaan Lapangan (dari jadwal KAK)</div></div></div><div class="rom-bulan">' +
       d.perBulan.map(function (n, i) { return '<div title="' + BLN2[i] + ': ' + n + ' kegiatan"><i style="height:' + Math.round(n / maks * 100) + '%"></i><b>' + (n || '') + '</b><span>' + BLN2[i] + '</span></div>'; }).join('') + '</div></div>';
     var cara = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('layers') + '</div><h3>Cara pengumpulan data</h3></div><div style="display:grid;gap:10px">' +
       Object.keys(d.perCara).map(function (c) { var n = d.perCara[c]; return '<div><div class="baris kecil" style="justify-content:space-between"><span>' + e(c) + '</span><b>' + n + '</b></div><div class="bar-tipis"><i style="width:' + pct(n, d.total) + '%"></i></div></div>'; }).join('') + '</div></div>';
-    var butir = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('checkCheck') + '</div><div><h3>Kesiapan per persyaratan</h3><div class="sub">Siap · Dalam proses · Belum ada</div></div></div><div style="display:grid;gap:10px">' +
+    var butir = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('checkCheck') + '</div><div><h3>Label proses</h3><div class="sub">Siap · Dalam proses · Belum ada</div></div></div><div style="display:grid;gap:10px">' +
       items.map(function (it) { var x = d.perItem[it.kode] || { SIAP: 0, PROSES: 0, BELUM: 0 }; return '<div><div class="baris kecil" style="justify-content:space-between"><span>' + e(it.teks) + '</span><span class="redup">' + x.SIAP + ' / ' + x.PROSES + ' / ' + x.BELUM + '</span></div><div class="bar-tiga"><i class="s" style="width:' + pct(x.SIAP, d.total) + '%"></i><i class="p" style="width:' + pct(x.PROSES, d.total) + '%"></i></div></div>'; }).join('') + '</div></div>';
     var rows = d.rows.filter(function (r) { return f === 'SEMUA' || (f === 'ADA' ? r.n > 0 : f === 'TIDAK' ? r.jawab === 'TIDAK' : !r.jawab); }).sort(function (a, b) { return b.n - a.n || String(a.nama).localeCompare(b.nama); });
     var hl = Hal.potong(rows, st), chip = function (k, l, n) { return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f-rom="' + k + '">' + l + ' <span class="n">(' + n + ')</span></button>'; };
@@ -392,9 +514,9 @@ var RomStat = {
       kpiHtml + '<div class="grid g3 rom-stat">' + bulan + cara + butir + '</div>' + tabel;
   },
   ringkasOpd: function (d) {                                 // baris statistik di tab Rencana (satu OPD)
-    var n = d.kegiatan.length, items = (K().romItems || []).length, siap = 0, penuh = 0;
-    d.kegiatan.forEach(function (k) { var x = 0; Object.keys(k.checklist || {}).forEach(function (c) { if (k.checklist[c] === 'SIAP') x++; }); siap += x; if (x === items) penuh++; });
-    var t = [['Usulan kegiatan ' + Sesi.boot.app.tahun, n, 'lavender', 'fileText'], ['Siap diajukan ke BPS', penuh + '/' + n, 'peach', 'badge'], ['Kesiapan dokumen', (n ? Math.round(siap / (n * items) * 100) : 0) + '%', 'sky', 'target']];
+    var n = d.kegiatan.length, it = RomLabel.items(d), items = it.length, siap = 0, penuh = 0, adaKak = d.kegiatan.filter(function (k) { return k.kak; }).length;
+    d.kegiatan.forEach(function (k) { var x = it.filter(function (i) { return (k.checklist || {})[i.kode] === 'SIAP'; }).length; siap += x; if (x === items) penuh++; });
+    var t = [['Usulan kegiatan ' + Sesi.boot.app.tahun, n, 'lavender', 'fileText'], ['Sudah ber-KAK', adaKak + '/' + n, 'peach', 'clipboard'], ['Label proses siap', (n && items ? Math.round(siap / (n * items) * 100) : 0) + '%', 'sky', 'target']];
     return '<div class="grid g3" style="gap:12px">' + t.map(function (x) { return '<div class="kartu baris" style="padding:14px 16px;flex-wrap:nowrap"><div class="chip-ikon ' + x[2] + ' k">' + I(x[3]) + '</div><div><b style="font:800 22px var(--f-judul)">' + x[1] + '</b><div class="redup kecil">' + e(x[0]) + '</div></div></div>'; }).join('') + '</div>';
   }
 };
@@ -489,8 +611,16 @@ var KakDok = {
   /* jadwal baku 5 tahapan: Kegiatan | Tanggal Mulai | Tanggal Selesai + kalender pilih rentang + linimasa */
   jadwalEditor: function (rows, boleh, k) {
     return '<div class="jadwal-kak" data-jadwal="' + k + '">' + (boleh ? '<div class="jdw-alat"><button type="button" class="btn k" data-jdw-susun>' + I('calCheck') + 'Susun otomatis</button><button type="button" class="btn hantu k" data-jdw-lama>' + I('clock') + 'Hitung lama pelaksanaan</button><span class="redup kecil">Klik tanggal untuk membuka kalender.</span></div>' : '') +
+      '<div class="jdw-jeda" data-jdw-jeda>' + KakDok.teksJeda(rows.map(function (r) { return [r[0], r[2] || '', r[3] || '']; })) + '</div>' +
       '<div class="jdw-tabel" role="table" aria-label="Jadwal pelaksanaan"><div class="jdw-th" role="row"><span role="columnheader">Kegiatan</span><span role="columnheader">Tanggal Mulai</span><span role="columnheader">Tanggal Selesai</span></div>' +
       rows.map(function (r, i) { return KakDok.barisJadwal(r, i, boleh); }).join('') + '</div><div class="jdw-gantt" data-jdw-gantt>' + KakDok.gantt(rows) + '</div></div>';
+  },
+  jeda: function () { var n = Number(K().kakJeda); return n >= 0 ? n : 5; },
+  minSetelahA: function (rows) { var n = KakDok.jeda(); if (!n || !rows[0] || !rows[0][2]) return ''; var d = keTgl(rows[0][2]); d.setDate(d.getDate() + n); return isoHari(d); },
+  teksJeda: function (rows) {                                  // rows: [nama, mulai, selesai]
+    var n = KakDok.jeda(), salah = DeskKAK.cekJeda(rows);
+    if (salah) return '<div class="jdw-jeda-x">' + I('alert', 'kecil') + '<span>' + e(salah) + '</span></div>';
+    return n ? '<span class="redup kecil">' + I('info', 'kecil') + ' Tahap B–E dimulai paling cepat <b>' + n + ' hari kalender</b> setelah Perencanaan/Persiapan selesai' + (KakDok.minSetelahA(rows) ? ' (mulai ' + e(tglPanjang(KakDok.minSetelahA(rows))) + ')' : '') + '.</span>' : '';
   },
   tglTeks: function (t) { if (!t) return ''; var d = keTgl(t); return ('0' + d.getDate()).slice(-2) + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear(); },
   durasi: function (a, z) { return a && z && z >= a ? Math.round((keTgl(z) - keTgl(a)) / 864e5) + 1 : 0; },
@@ -509,7 +639,11 @@ var KakDok = {
     var dur = KakDok.durasi(mulai, selesai), st = KakDok.statusTahap(mulai, selesai), p = $('[data-jdw-st]', r);
     $('[data-jdw-dur]', r).textContent = dur ? dur + ' hari' : ''; p.hidden = !st[1]; p.className = 'pill k ' + st[0]; p.textContent = st[1];
   },
-  segarGantt: function (wadah) { var g = $('[data-jdw-gantt]', wadah); if (g) g.innerHTML = KakDok.gantt(KakDok.bacaJadwal(wadah).map(function (r) { return [r[0], [], r[1], r[2]]; })); },
+  segarGantt: function (wadah) {
+    var rows = KakDok.bacaJadwal(wadah), g = $('[data-jdw-gantt]', wadah), j = $('[data-jdw-jeda]', wadah);
+    if (g) g.innerHTML = KakDok.gantt(rows.map(function (r) { return [r[0], [], r[1], r[2]]; }));
+    if (j) j.innerHTML = KakDok.teksJeda(rows);
+  },
   gantt: function (rows) {                                     // linimasa setahun anggaran: batang berwarna per tahapan + garis hari ini
     var th = Number(KakDok._tahun) || Sesi.boot.app.tahun, awal = new Date(th, 0, 1), akhir = new Date(th + 1, 0, 1), total = (akhir - awal) / 864e5;
     var pos = function (t) { return Math.max(0, Math.min(100, (keTgl(t) - awal) / 864e5 / total * 100)); };
@@ -530,14 +664,14 @@ var KakDok = {
     var m = UI.modal({ judul: 'Susun Jadwal Otomatis', ikon: 'calendar', warna: 'lavender', lebar: true,
       isi: '<form class="form" id="f-susun">' + F.input('mulai', 'Tanggal mulai tahap A (Perencanaan/Persiapan)', awal, { tipe: 'date' }) +
         '<div class="field"><label>Lama tiap tahapan (hari kalender)</label><div class="susun-daftar">' + rows.map(function (r, i) { return '<div class="baris" style="flex-wrap:nowrap"><span class="no-bulat" style="background:' + KakDok.WARNA[i] + ';color:#fff">' + 'ABCDE'.charAt(i) + '</span><span style="flex:1;min-width:0">' + e(r[0]) + '</span><input class="input" style="width:90px" type="number" min="1" max="366" name="d' + i + '" value="' + lama(r, i) + '" aria-label="Lama ' + e(r[0]) + ' (hari)"><span class="redup kecil">hari</span></div>'; }).join('') + '</div>' +
-        '<div class="bantu">Tahapan berikutnya dimulai pada hari kerja setelah tahapan sebelumnya selesai (Sabtu/Minggu dilewati). Tanggal tetap bisa diubah satu per satu di kalender.</div></div></form>',
+        '<div class="bantu">Tahapan berikutnya dimulai pada hari kerja setelah tahapan sebelumnya selesai (Sabtu/Minggu dilewati)' + (KakDok.jeda() ? '; tahap B dimulai paling cepat ' + KakDok.jeda() + ' hari kalender setelah tahap A selesai' : '') + '. Tanggal tetap bisa diubah satu per satu di kalender.</div></div></form>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('check') + 'Terapkan jadwal</button>' });
     $('[data-ok]', m.el).onclick = function () {
       var v = UI.bacaForm($('#f-susun', m.el)); if (!v.mulai) return UI.toast('peringatan', 'Tanggal mulai kosong', 'Pilih tanggal mulai tahap A.');
       var geser = function (t, n) { var d = keTgl(t); d.setDate(d.getDate() + n); return isoHari(d); };
       var kerja = function (t) { var d = keTgl(t); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return isoHari(d); };
       var kursor = kerja(v.mulai), hasil = [];
-      rows.forEach(function (r, i) { var n = Math.max(1, Math.min(366, Number(v['d' + i]) || BAWAAN[i])), selesai = geser(kursor, n - 1); hasil.push([kursor, selesai]); kursor = kerja(geser(selesai, 1)); });
+      rows.forEach(function (r, i) { var n = Math.max(1, Math.min(366, Number(v['d' + i]) || BAWAAN[i])), selesai = geser(kursor, n - 1); hasil.push([kursor, selesai]); kursor = kerja(geser(selesai, i === 0 ? Math.max(1, KakDok.jeda()) : 1)); });
       $$('.jdw-b', wadah).forEach(function (r, i) { KakDok.tulisBaris(r, hasil[i][0], hasil[i][1]); });
       KakDok.segarGantt(wadah); m.tutup(); segar();
       var akhir = hasil[4][1]; if (akhir.slice(0, 4) > String(th)) UI.toast('peringatan', 'Melewati tahun anggaran', 'Tahap E selesai ' + tglPanjang(akhir) + '. Perpendek lama tahapan.');
@@ -751,6 +885,7 @@ var KakKal = {
     var hp = window.innerWidth < 640, el = document.createElement('div');
     el.className = 'kal-pop' + (hp ? ' kal-hp' : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Pilih tanggal ' + semua[i][0]);
     document.body.appendChild(el); KakKal.el = el;
+    var minT = i > 0 ? KakDok.minSetelahA(semua) : '';
     var lain = semua.map(function (r, j) { return j !== i && r[1] && r[2] ? { a: r[1], z: r[2], w: KakDok.WARNA[j], h: 'ABCDE'.charAt(j), n: r[0] } : null; }).filter(Boolean);
     var bulan = function (d0) {
       var y = d0.getFullYear(), mo = d0.getMonth(), awalM = (new Date(y, mo, 1).getDay() + 6) % 7, n = new Date(y, mo + 1, 0).getDate(), sel = [], hari = isoHari();
@@ -758,15 +893,15 @@ var KakKal = {
       for (var t = 1; t <= n; t++) {
         var iso = y + '-' + ('0' + (mo + 1)).slice(-2) + '-' + ('0' + t).slice(-2), dw = (awalM + t - 1) % 7;
         var ujung = s.pilih === 'selesai' && s.a && !s.z && s.hover && s.hover >= s.a ? s.hover : s.z;
-        var dalam = s.a && ujung && iso > s.a && iso < ujung, cls = 'kal-h' + (dw >= 5 ? ' libur' : '') + (iso === hari ? ' kini' : '') + (dalam ? ' dalam' : '') + (iso === s.a ? ' awal' : '') + (iso === ujung && ujung ? ' akhir' : '') + (iso.slice(0, 4) !== String(th) ? ' luar-th' : '');
+        var dalam = s.a && ujung && iso > s.a && iso < ujung, cls = 'kal-h' + (dw >= 5 ? ' libur' : '') + (iso === hari ? ' kini' : '') + (dalam ? ' dalam' : '') + (iso === s.a ? ' awal' : '') + (iso === ujung && ujung ? ' akhir' : '') + (iso.slice(0, 4) !== String(th) ? ' luar-th' : '') + (minT && iso < minT ? ' mati' : '');
         var tanda = lain.filter(function (x) { return iso >= x.a && iso <= x.z; }).slice(0, 3).map(function (x) { return '<i style="background:' + x.w + '"></i>'; }).join('');
-        sel.push('<button type="button" class="' + cls + '" data-tgl="' + iso + '" aria-label="' + t + ' ' + BULAN[mo] + ' ' + y + '"' + (iso === s.a || iso === s.z ? ' aria-pressed="true"' : '') + '><span>' + t + '</span>' + (tanda ? '<em>' + tanda + '</em>' : '') + '</button>');
+        sel.push('<button type="button" class="' + cls + '" data-tgl="' + iso + '"' + (minT && iso < minT ? ' disabled title="Paling cepat ' + KakDok.jeda() + ' hari setelah Perencanaan/Persiapan selesai"' : '') + ' aria-label="' + t + ' ' + BULAN[mo] + ' ' + y + '"' + (iso === s.a || iso === s.z ? ' aria-pressed="true"' : '') + '><span>' + t + '</span>' + (tanda ? '<em>' + tanda + '</em>' : '') + '</button>');
       }
       return '<div class="kal-bln"><div class="kal-judul">' + BULAN[mo] + ' ' + y + '</div><div class="kal-grid">' + KakKal.HARI.map(function (h, k) { return '<b' + (k >= 5 ? ' class="libur"' : '') + '>' + h + '</b>'; }).join('') + sel.join('') + '</div></div>';
     };
     var gambar = function () {
       var d2 = new Date(lihat.getFullYear(), lihat.getMonth() + 1, 1), dur = KakDok.durasi(s.a, s.z);
-      el.innerHTML = '<div class="kal-kepala"><span class="kal-titik" style="background:' + KakDok.WARNA[i] + '">' + 'ABCDE'.charAt(i) + '</span><div style="flex:1;min-width:0"><b>' + e(semua[i][0]) + '</b><div class="redup kecil">' + (s.pilih === 'mulai' ? 'Klik tanggal mulai' : 'Klik tanggal selesai') + '</div></div><button type="button" class="btn hantu ikon k" data-kal-tutup aria-label="Tutup">' + I('x') + '</button></div>' +
+      el.innerHTML = '<div class="kal-kepala"><span class="kal-titik" style="background:' + KakDok.WARNA[i] + '">' + 'ABCDE'.charAt(i) + '</span><div style="flex:1;min-width:0"><b>' + e(semua[i][0]) + '</b><div class="redup kecil">' + (s.pilih === 'mulai' ? 'Klik tanggal mulai' : 'Klik tanggal selesai') + (minT ? ' · paling cepat ' + e(KakDok.tglTeks(minT)) : '') + '</div></div><button type="button" class="btn hantu ikon k" data-kal-tutup aria-label="Tutup">' + I('x') + '</button></div>' +
         '<div class="kal-langkah"><button type="button" data-kal-pilih="mulai" class="' + (s.pilih === 'mulai' ? 'aktif' : '') + '"><small>Mulai</small><b>' + (s.a ? KakDok.tglTeks(s.a) : '—') + '</b></button><span class="kal-panah">' + I('chevR', 'kecil') + '</span>' +
         '<button type="button" data-kal-pilih="selesai" class="' + (s.pilih === 'selesai' ? 'aktif' : '') + '"><small>Selesai</small><b>' + (s.z ? KakDok.tglTeks(s.z) : '—') + '</b></button></div>' +
         '<div class="kal-nav"><button type="button" class="btn hantu ikon k" data-kal-geser="-1" aria-label="Bulan sebelumnya">' + I('chevL') + '</button><span class="spasi"></span><button type="button" class="btn hantu k" data-kal-kini>Hari ini</button><button type="button" class="btn hantu ikon k" data-kal-geser="1" aria-label="Bulan berikutnya">' + I('chevR') + '</button></div>' +
@@ -821,7 +956,7 @@ Router.daftar('kakdok', {
     var lengkap = function () { var w = Object.keys(m).filter(function (k) { return m[k].wajib; }); return Math.round(w.filter(function (k) { return KakDok.terisi(isi[k]); }).length / w.length * 100); };
     var pct = lengkap();
     var kepala = '<div class="kartu kak-kepala"><div class="cincin" style="--p:' + pct + '" data-cincin><b>' + pct + '%</b></div><div class="kak-judul"><div class="kecil redup">' + e(d.opd_nama || d.opd) + ' · Kegiatan Statistik Sektoral' + (d.id_romantik ? ' · dari usulan Romantik' : '') + '</div>' +
-      '<h2 data-judul-kak>' + e(isi.aksi || d.judul || 'Judul kegiatan belum diisi') + '</h2><div class="baris kecil">' + (d.status === 'SUBMIT' ? '<span class="pill p-navy k">Submit</span>' : '<span class="pill k">Draf</span>') + '<span data-tip="Lampu evaluasi desk (checklist kesiapan) di halaman Desk KAK">' + Label.lampu(d.lampu) + '</span>' +
+      '<h2 data-judul-kak>' + e(isi.aksi || d.judul || 'Judul kegiatan belum diisi') + '</h2><div class="baris kecil">' + (d.status === 'SUBMIT' ? '<span class="pill p-navy k">Submit</span>' : '<span class="pill k">Draf</span>') + 
       '<span class="redup" data-status-simpan>' + (d.diperbarui ? 'Tersimpan ' + e(waktuLalu(d.diperbarui)) : 'Belum disimpan') + '</span></div></div>' +
       '<div class="kak-aksi"><a class="btn hantu" href="#/kak">' + I('chevL') + 'Daftar KAK</a><button class="btn hantu" data-aksi="contoh-kak" data-tip="Contoh KAK terisi: Kompilasi Data Kejadian Bencana 2027 (BPBD)">' + I('eye') + 'Contoh</button><button class="btn" data-aksi="word">' + I('download') + 'Word</button><button class="btn" data-aksi="cetak">' + I('printer') + 'Pratinjau & PDF</button>' +
       (boleh ? '<button class="btn" data-aksi="impor-word" data-tip="Isi formulir dari berkas Word (Template Isian KAK atau Format KAK yang sudah diisi). Hasilnya ditinjau dulu sebelum dipakai.">' + I('import') + 'Impor Word</button><button class="btn utama" data-aksi="simpan">' + I('save') + 'Simpan</button>' : '') + '</div></div>';
@@ -878,7 +1013,8 @@ Router.daftar('kakdok', {
     var simpanKak = function () {
       st.isi = KakDok.kumpul(ctx.el);
       var kurang = Object.keys(m).filter(function (k) { return m[k].wajib && !KakDok.terisi(st.isi[k]); });
-      return simpan('kak.simpan', { id: d.id, opd: d.kode_opd, isi: st.isi }, { sukses: 'Dokumen KAK tersimpan', teks: kurang.length ? kurang.length + ' isian wajib belum terisi.' : 'Semua isian wajib sudah lengkap.', render: false })
+      var jeda = DeskKAK.cekJeda(KakDok.baku(st.isi.jadwal_tabel).map(function (r) { return [r[0], r[2] || '', r[3] || '']; }));
+      return simpan('kak.simpan', { id: d.id, opd: d.kode_opd, isi: st.isi }, { sukses: 'Dokumen KAK tersimpan', teks: jeda ? 'Perhatian: ' + jeda : kurang.length ? kurang.length + ' isian wajib belum terisi.' : 'Semua isian wajib sudah lengkap.', render: false })
         .then(function (r2) { st.ubah = false; st.ver = r2.row.diperbarui; var s2 = $('[data-status-simpan]', ctx.el); if (s2) { s2.textContent = 'Tersimpan baru saja'; s2.className = 'redup'; } return r2; });
     };
     ctx.aksi('simpan', simpanKak);
