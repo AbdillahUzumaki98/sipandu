@@ -1,8 +1,8 @@
-/* hal-admin.js — Pengaturan Super Admin: Akun & Peran, Nomor HP (CRM kontak WA), Template BA, Integrasi Fonnte (token, matriks, blast, antrean),
+/* hal-admin.js — Pengaturan Super Admin: Akun & Peran, Nomor HP (CRM kontak WA), Template BA, Integrasi WhatsApp (token, matriks, blast, antrean),
    Migrasi Data dari spreadsheet daftar data, dan Log perubahan. */
 'use strict';
 
-var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi Fonnte', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['pengumuman', 'Pengumuman', 'bell'], ['cadangan', 'Cadangan Data', 'shield'], ['log', 'Log', 'history'], ['qr', 'QR Aplikasi', 'grid']];
+var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi WhatsApp', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['pengumuman', 'Pengumuman', 'bell'], ['cadangan', 'Cadangan Data', 'shield'], ['log', 'Log', 'history'], ['qr', 'QR Aplikasi', 'grid']];
 function tabBoleh() { return Sesi.me && Sesi.me.peran === 'SUPER_ADMIN' ? TAB_ADMIN : TAB_ADMIN.filter(function (t) { return t[0] === 'qr'; }); }
 function tabAdmin(q) { var t = (q && q.tab) || (HST.pengaturan && HST.pengaturan.tab) || 'akun', ok = tabBoleh(); return ok.some(function (x) { return x[0] === t; }) ? t : ok[0][0]; }
 var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]], qr: [], pengumuman: [['admin.pengaturan', {}]], cadangan: [['admin.cadangan', {}]] };
@@ -29,7 +29,7 @@ function modalAkun(u) {
 }
 
 Router.daftar('pengaturan', {
-  judul: 'Pengaturan', sub: function () { return Sesi.me.peran === 'SUPER_ADMIN' ? 'Kelola akun pengguna, hak akses OPD, dan integrasi Fonnte' : 'QR alamat aplikasi untuk peserta rapat'; }, cari: 'Cari akun atau OPD…', kerangka: 'tabel',
+  judul: 'Pengaturan', sub: function () { return Sesi.me.peran === 'SUPER_ADMIN' ? 'Kelola akun pengguna, hak akses OPD, dan integrasi WhatsApp' : 'QR alamat aplikasi untuk peserta rapat'; }, cari: 'Cari akun atau OPD…', kerangka: 'tabel',
   muat: function (q) { return ADMIN_MUAT[tabAdmin(q)] || []; },
   render: function (ctx, h) {
     var st = ctx.st, tab = tabAdmin(ctx.q); st.tab = tab;
@@ -82,26 +82,36 @@ var Admin = {
     var rows = d.rows.filter(function (u) { return (fp === 'SEMUA' || u.peran === fp) && (!q || (u.nama + ' ' + u.username + ' ' + u.nama_opd + ' ' + u.email).toLowerCase().indexOf(q) >= 0); });
     var hl = Hal.potong(rows, st, 'halAkun'), tampil = hl.rows; Hal.pasang(ctx, st);
     var warnaPeran = { SUPER_ADMIN: 'p-navy', PIMPINAN: 'p-lavender', PIC: 'p-lime', OPD: '' };
+    var kunci = d.terkunci || [], kunciDari = function (uname) { return kunci.filter(function (k) { return k.username === uname; }); };
     var kiri = '<div class="kartu" style="padding:0;overflow:hidden"><div class="kartu-h" style="padding:20px 20px 0"><div><h3>Daftar Akun & Peran</h3><div class="sub">Atur peran pengguna, penugasan OPD, dan status aktif akses sistem.</div></div>' +
       '<button class="kanan btn utama" data-aksi="tambah">' + I('userPlus') + 'Tambah Akun</button></div>' +
       '<div class="chips" style="padding:0 20px 14px">' + [['SEMUA', 'Semua']].concat(K().peran.map(function (p) { return [p.kode, p.label]; })).map(function (x) { var n = x[0] === 'SEMUA' ? d.rows.length : d.rows.filter(function (u) { return u.peran === x[0]; }).length; return '<button class="chip' + (fp === x[0] ? ' aktif' : '') + '" data-fp="' + x[0] + '">' + e(x[1]) + ' <span class="n">' + n + '</span></button>'; }).join('') + '</div>' +
       '<div style="overflow-x:auto"><table class="tabel kartu-hp"><thead><tr><th>Pengguna</th><th>Peran</th><th>Penugasan OPD</th><th>Status Aktif</th><th style="text-align:right">Aksi</th></tr></thead><tbody>' +
       (tampil.length ? tampil.map(function (u, i) {
         var tugas = u.peran === 'OPD' ? e(u.nama_opd) : u.peran === 'PIC' ? (u.opd_diampu.length ? e(u.opd_diampu.join(', ')) : 'Semua OPD') : '<span class="baris" style="gap:6px"><i style="width:7px;height:7px;border-radius:50%;background:#16A34A"></i>Semua OPD (Pemkab)</span>';
-        return '<tr><td><div class="baris" style="flex-wrap:nowrap"><div class="avatar kecil" style="background:var(--' + PASTEL[i % 4] + ')">' + e(u.inisial) + '</div><div><b>' + e(u.nama) + '</b><div class="redup kecil">' + e(u.username) + (u.email ? ' · ' + e(u.email) : '') + (u.sumber === 'IMPOR' ? ' · impor' : '') + (u.jenis === 'PERWAKILAN' ? ' <span class="pill p-kuning k" title="Akun perwakilan dari daftar hadir. Nonaktif otomatis.">Perwakilan s.d. ' + e(window.Hadir ? Hadir.jam(u.berlaku_sampai) : '') + '</span>' : '') + '</div></div></div></td>' +
+        return '<tr><td><div class="baris" style="flex-wrap:nowrap"><div class="avatar kecil" style="background:var(--' + PASTEL[i % 4] + ')">' + e(u.inisial) + '</div><div><b>' + e(u.nama) + '</b>' + (kunciDari(u.username).length ? ' <span class="pill k p-merah" title="Terlalu banyak percobaan gagal">' + I('lock', 'kecil') + 'Terkunci ' + kunciDari(u.username)[0].sisaMenit + ' mnt</span>' : '') + '<div class="redup kecil">' + e(u.username) + (u.email ? ' · ' + e(u.email) : '') + (u.sumber === 'IMPOR' ? ' · impor' : '') + (u.jenis === 'PERWAKILAN' ? ' <span class="pill p-kuning k" title="Akun perwakilan dari daftar hadir. Nonaktif otomatis.">Perwakilan s.d. ' + e(window.Hadir ? Hadir.jam(u.berlaku_sampai) : '') + '</span>' : '') + '</div></div></div></td>' +
           '<td data-l="Peran"><span class="pill ' + warnaPeran[u.peran] + '">' + e(u.peranLabel) + '</span></td><td data-l="OPD" class="kecil" style="max-width:260px">' + tugas + '</td>' +
           '<td data-l="Aktif">' + F.saklar('aktif', u.aktif, { data: 'data-aktif="' + u.id + '"', gelap: true, judul: u.aktif ? 'Aktif' : 'Nonaktif' }) + '</td>' +
           '<td class="aksi-sel" style="text-align:right"><button class="btn hantu ikon k" data-menu-u="' + u.id + '" aria-label="Aksi">' + I('more') + '</button></td></tr>';
       }).join('') : '<tr><td colspan="5">' + UI.kosong('data', 'Tidak ada akun yang cocok') + '</td></tr>') + '</tbody></table></div>' +
       '<div style="padding:0 16px">' + Hal.kaki(hl, 'akun') + '</div></div>';
-    var f = set.fonnte, r = d.ringkas;
-    var kanan = '<div class="kolom kolom-kanan"><div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('chat') + '</div><div><h3>Integrasi Fonnte</h3><div class="sub">WhatsApp Gateway API</div></div><span class="kanan pill ' + (f.ada ? 'p-hijau' : 'p-kuning') + ' k">' + (f.ada ? 'Terhubung' : 'Belum diatur') + '</span></div>' +
-      '<div class="field"><div class="lbl">Token API Fonnte</div><div class="input" style="display:flex;align-items:center;background:#F7F7F5">' + (f.ada ? e(f.samar) : '<span class="redup">belum diisi</span>') + '</div></div>' +
+    var f = set.fonnte, r = d.ringkas, ss = set.setting;
+    var keamanan = '<form class="kartu form" id="f-kunci"><div class="kartu-h" style="margin:0"><div class="chip-ikon peach">' + I('lock') + '</div><div><h3>Keamanan masuk</h3><div class="sub">Kunci sementara setelah percobaan gagal berulang</div></div></div>' +
+      '<div class="grid g2" style="gap:12px">' + F.input('LOGIN_MAKS_GAGAL', 'Batas gagal', ss.LOGIN_MAKS_GAGAL || '5', { tipe: 'number', bantu: 'kali (3–20)' }) + F.input('LOGIN_KUNCI_MENIT', 'Lama dikunci', ss.LOGIN_KUNCI_MENIT || '15', { tipe: 'number', bantu: 'menit (1–360)' }) + '</div>' +
+      '<button type="button" class="btn utama blok" data-aksi="simpan-kunci">' + I('save') + 'Simpan</button>' +
+      '<div class="lbl" style="margin-top:4px">Sedang terkunci (' + kunci.length + ')</div>' +
+      (kunci.length ? '<div style="display:grid;gap:8px">' + kunci.map(function (k) { return '<div class="baris" style="flex-wrap:nowrap;gap:8px"><div style="flex:1;min-width:0"><b class="kecil">' + e(k.username) + '</b><div class="redup kecil">' + k.jenis + ' · ' + k.gagal + '× gagal · sisa ' + k.sisaMenit + ' menit</div></div><button type="button" class="btn k" data-buka-kunci="' + e(k.username) + '">' + I('unlock', 'kecil') + 'Buka</button></div>'; }).join('') + '</div>'
+        : '<p class="redup kecil" style="margin:0">Tidak ada akun yang terkunci.</p>') + '</form>';
+    var kanan = '<div class="kolom kolom-kanan">' + keamanan + '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('chat') + '</div><div><h3>Integrasi WhatsApp</h3><div class="sub">WhatsApp Gateway API</div></div><span class="kanan pill ' + (f.ada ? 'p-hijau' : 'p-kuning') + ' k">' + (f.ada ? 'Terhubung' : 'Belum diatur') + '</span></div>' +
+      '<div class="field"><div class="lbl">Token API WhatsApp Gateway</div><div class="input" style="display:flex;align-items:center;background:#F7F7F5">' + (f.ada ? e(f.samar) : '<span class="redup">belum diisi</span>') + '</div></div>' +
       (f.device ? '<div class="baris kecil" style="margin-top:10px"><i style="width:8px;height:8px;border-radius:50%;background:#16A34A"></i>Device: ' + e(f.device) + '</div>' : '') +
       '<a class="btn blok" style="margin-top:12px" href="#/pengaturan?tab=fonnte">' + I('settings') + 'Kelola integrasi</a></div>' +
       '<div class="kartu"><div class="kartu-h"><h3>Ringkasan Akses</h3></div><div class="grid g2" style="gap:10px">' +
       [['Akun Aktif', r.aktif], ['OPD Terdaftar', r.opd], ['Nomor WA Valid', r.hpValid], ['WA Terverifikasi', r.waTerdaftar]].map(function (x) { return '<div class="tile abu" style="text-align:left;justify-items:start"><span class="kecil redup">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div></div></div>';
     var cari = function (id) { return d.rows.filter(function (u) { return u.id === id; })[0]; };
+    var bukaKunci = function (uname) { simpan('admin.bukaKunci', { username: uname }, { sukses: 'Kunci dibuka', teks: uname + ' dapat langsung masuk kembali.' }).catch(function () { }); };
+    ctx.on('click', '[data-buka-kunci]', function (ev, b) { bukaKunci(b.dataset.bukaKunci); });
+    ctx.aksi('simpan-kunci', function () { var v = UI.bacaForm($('#f-kunci', ctx.el)); simpan('admin.pengaturanSimpan', { nilai: v }, { form: $('#f-kunci', ctx.el), sukses: 'Keamanan masuk disimpan', teks: 'Dikunci ' + v.LOGIN_KUNCI_MENIT + ' menit setelah ' + v.LOGIN_MAKS_GAGAL + ' kali gagal.' }).catch(function () { }); });
     ctx.on('click', '[data-fp]', function (ev, b) { st.fp = b.dataset.fp; st.halAkun = 1; Router.segarkanDiam(); });
     ctx.aksi('tambah', function () { modalAkun(null); });
     ctx.on('change', '[data-aktif]', function (ev, x) {
@@ -111,6 +121,7 @@ var Admin = {
     ctx.on('click', '[data-menu-u]', function (ev, b) {
       var u = cari(b.dataset.menuU);
       UI.menu(b, [{ label: 'Ubah akun & peran', ikon: 'pencil', aksi: function () { modalAkun(u); } },
+        kunciDari(u.username).length ? { label: 'Buka kunci login', ikon: 'unlock', aksi: function () { bukaKunci(u.username); } } : null,
         { label: 'Reset sandi', ikon: 'key', aksi: function () {
           UI.konfirmasi({ judul: 'Reset sandi ' + u.nama + '?', teks: 'Sandi sementara dibuat dan semua sesi akun ini diakhiri.', ya: 'Reset sandi', ikon: 'key',
             tambahan: u.hpValid ? '<label class="baris" style="text-align:left;width:100%">' + F.saklar('kirim', true, { data: 'data-kirim' }) + '<span class="kecil">Kirim sandi ke WhatsApp ' + e(u.no_hp) + '</span></label>' : '',
@@ -131,7 +142,7 @@ var Admin = {
     var chip = function (k, l) { return '<button class="chip' + (fh === k ? ' aktif' : '') + '" data-fh="' + k + '">' + l + (k !== 'SEMUA' ? ' <span class="n">' + hit(k) + '</span>' : '') + '</button>'; };
     var lbl = function (u) { return !u.hpValid ? '<span class="pill p-garis k">Tanpa nomor</span>' : u.status_wa === 'Terdaftar' ? '<span class="pill p-hijau k">' + I('check') + 'Terdaftar</span>' : u.status_wa === 'Tidak Terdaftar' ? '<span class="pill p-merah k">Tidak terdaftar</span>' : '<span class="pill k">Belum dicek</span>'; };
     var tabel = '<div class="kartu" style="padding:0;overflow:hidden"><div class="kartu-h" style="padding:20px 20px 0"><div><h3>Kontak WhatsApp (CRM)</h3><div class="sub">Nomor yang hadir saat desk bisa berbeda — perbarui di sini. Nomor disimpan 08…, dikirim 62….</div></div>' +
-      '<button class="kanan btn utama k" data-aksi="cek">' + I('checkCheck') + 'Cek nomor via Fonnte</button></div><div class="chips" style="padding:0 20px 14px">' + chip('SEMUA', 'Semua') + chip('KOSONG', 'Tanpa nomor') + chip('BELUM', 'Belum dicek') + chip('TIDAK', 'Tidak terdaftar WA') + chip('OPTOUT', 'Opt-out') + '</div>' +
+      '<button class="kanan btn utama k" data-aksi="cek">' + I('checkCheck') + 'Cek nomor via WhatsApp Gateway</button></div><div class="chips" style="padding:0 20px 14px">' + chip('SEMUA', 'Semua') + chip('KOSONG', 'Tanpa nomor') + chip('BELUM', 'Belum dicek') + chip('TIDAK', 'Tidak terdaftar WA') + chip('OPTOUT', 'Opt-out') + '</div>' +
       '<div style="overflow-x:auto"><table class="tabel kartu-hp"><thead><tr><th>Pengguna</th><th>OPD</th><th style="min-width:220px">Nomor WhatsApp</th><th>Status WA</th><th title="Tidak menerima pesan massal/pengingat">Opt-out</th></tr></thead><tbody>' +
       (function () { var hl = Hal.potong(rows, st, 'halHp'); Hal.pasang(ctx, st); st._klHp = hl; return hl.rows; })().map(function (u) {
         return '<tr><td><b>' + e(u.nama) + '</b><div class="redup kecil">' + e(u.peranLabel) + (u.jabatan ? ' · ' + e(u.jabatan) : '') + '</div></td><td data-l="OPD" class="kecil">' + e(u.nama_opd || '-') + '</td>' +
@@ -145,7 +156,7 @@ var Admin = {
     ctx.on('keydown', '[data-hp]', function (ev, x) { if (ev.key === 'Enter') simpanHp(x.dataset.hp); });
     ctx.on('change', '[data-optout]', function (ev, x) { simpanHp(x.dataset.optout, x.checked); });
     ctx.aksi('cek', function () {
-      var ov = UI.memuat('Memeriksa nomor ke Fonnte…');
+      var ov = UI.memuat('Memeriksa nomor ke WhatsApp Gateway…');
       T('admin.cekWA', {}).then(function (r) { ov.selesai(); UI.alert({ jenis: 'sukses', judul: 'Pemeriksaan selesai', teks: r.dicek + ' nomor dicek: ' + r.terdaftar + ' terdaftar WhatsApp, ' + r.tidak + ' tidak terdaftar.' }); Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); });
     });
     return tabel;
@@ -180,13 +191,13 @@ var Admin = {
 
   fonnte: function (ctx, h, st) {
     var p = h[0], f = p.fonnte, blast = h[1].rows, s = p.setting, m = p.matriks;
-    var kiri = '<div class="kolom"><div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('chat') + '</div><div><h3>Integrasi Fonnte</h3><div class="sub">WhatsApp Gateway API · token disimpan di Script Properties</div></div><span class="kanan pill ' + (f.ada ? 'p-hijau' : 'p-kuning') + '">' + (f.ada ? 'Terhubung' : 'Belum diatur') + '</span></div>' +
-      '<form class="form" id="f-token">' + F.input('token', 'Token API Fonnte', '', { tipe: 'password', auto: 'off', ph: f.ada ? f.samar + ' (biarkan kosong bila tidak berubah)' : 'Tempel token dari md.fonnte.com → Device → Token', tip: 'Token tidak pernah ditampilkan utuh atau dikirim ke peramban.' }) + '</form>' +
+    var kiri = '<div class="kolom"><div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('chat') + '</div><div><h3>Integrasi WhatsApp</h3><div class="sub">WhatsApp Gateway API · token disimpan di Script Properties</div></div><span class="kanan pill ' + (f.ada ? 'p-hijau' : 'p-kuning') + '">' + (f.ada ? 'Terhubung' : 'Belum diatur') + '</span></div>' +
+      '<form class="form" id="f-token">' + F.input('token', 'Token API WhatsApp Gateway', '', { tipe: 'password', auto: 'off', ph: f.ada ? f.samar + ' (biarkan kosong bila tidak berubah)' : 'Tempel token dari dashboard penyedia gateway → Device → Token', tip: 'Token tidak pernah ditampilkan utuh atau dikirim ke peramban.' }) + '</form>' +
       (f.device ? '<div class="baris kecil" style="margin:10px 0"><i style="width:8px;height:8px;border-radius:50%;background:#16A34A"></i>Device aktif: ' + e(f.device) + '</div>' : '') + (f.cek ? '<div class="redup kecil">Cek terakhir: ' + e(f.cek) + '</div>' : '') +
       '<div class="baris" style="margin-top:14px"><button class="btn utama" data-aksi="token">' + I('save') + 'Simpan token</button><button class="btn" data-aksi="tes"' + (f.ada ? '' : ' disabled') + '>' + I('activity') + 'Test Koneksi</button>' +
       (f.ada ? '<button class="btn hantu" data-aksi="hapus-token" style="color:#991B1B">' + I('trash') + 'Hapus</button>' : '') + '</div></div>' +
       '<div class="kartu"><div class="kartu-h"><h3>Kontak Pengirim' + Tip('Pengguna diajak menyimpan nomor ini dan membalas satu kata: di layar masuk OTP, Profil, Dashboard, dan di bawah setiap pesan WhatsApp. Setelah penerima menyimpan dan membalas, WhatsApp tidak menahan pesan OTP dan Berita Acara sebagai spam.') + '</h3></div>' +
-      '<form class="form" id="f-kontak"><div class="grid g2" style="gap:14px">' + F.input('WA_PENGIRIM', 'Nomor WhatsApp pengirim', s.WA_PENGIRIM || '', { tipe: 'tel', ph: (Sesi.boot.k.kontakWA && Sesi.boot.k.kontakWA.nomor) || 'otomatis dari perangkat Fonnte', tip: 'Kosongkan untuk memakai nomor perangkat Fonnte yang terbaca saat Test Koneksi.' }) +
+      '<form class="form" id="f-kontak"><div class="grid g2" style="gap:14px">' + F.input('WA_PENGIRIM', 'Nomor WhatsApp pengirim', s.WA_PENGIRIM || '', { tipe: 'tel', ph: (Sesi.boot.k.kontakWA && Sesi.boot.k.kontakWA.nomor) || 'otomatis dari perangkat WhatsApp Gateway', tip: 'Kosongkan untuk memakai nomor perangkat gateway yang terbaca saat Test Koneksi.' }) +
       F.input('WA_NAMA_KONTAK', 'Simpan sebagai', s.WA_NAMA_KONTAK || 'Admin Statistik Kominfo') + '</div>' + F.input('WA_KATA_BALAS', 'Kata balasan', s.WA_KATA_BALAS || 'Oke', { tip: 'Satu kata yang dikirim pengguna ke nomor pengirim, mis. Oke.' }) +
         '<label class="baris" style="gap:10px;margin-top:4px">' + F.saklar('WA_AJAKAN_AKTIF', s.WA_AJAKAN_AKTIF !== 'TIDAK') + '<b>Tambahkan ajakan di bawah setiap pesan WhatsApp</b>' + Tip('Berlaku untuk semua pesan otomatis: kode OTP, Berita Acara, usulan, daftar hadir, dan blast. {kontak} dan {kata} diganti otomatis dengan isian di atas.') + '</label>' +
         F.area('WA_AJAKAN_TEKS', 'Teks ajakan', s.WA_AJAKAN_TEKS || '', { baris: 2 }) +
@@ -219,24 +230,24 @@ var Admin = {
     });
     ctx.on('change', '[data-sasaran]', hitungPenerima);
     var simpanToken = function (token, pesan) {
-      var ov = UI.memuat('Menghubungi Fonnte…');
+      var ov = UI.memuat('Menghubungi WhatsApp Gateway…');
       T('admin.fonnteSimpan', { token: token }).then(function (x) { ov.selesai(); UI.alert({ jenis: x.ada ? 'sukses' : 'info', judul: pesan, teks: x.ada ? 'Token tersimpan: ' + x.samar + (x.device ? ' · device ' + x.device : '') : 'Token dihapus.', otomatis: 2400 }); Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); });
     };
-    ctx.aksi('token', function () { var v = UI.bacaForm($('#f-token', ctx.el)); if (!v.token) return UI.toast('peringatan', 'Isi token terlebih dahulu'); simpanToken(v.token, 'Token Fonnte disimpan'); });
-    ctx.aksi('hapus-token', function () { UI.konfirmasi({ judul: 'Hapus token Fonnte?', teks: 'Notifikasi WhatsApp & OTP berhenti sampai token diisi lagi.', ya: 'Hapus', bahaya: true }).then(function (y) { if (y) simpanToken('__HAPUS__', 'Token dihapus'); }); });
+    ctx.aksi('token', function () { var v = UI.bacaForm($('#f-token', ctx.el)); if (!v.token) return UI.toast('peringatan', 'Isi token terlebih dahulu'); simpanToken(v.token, 'Token WhatsApp Gateway disimpan'); });
+    ctx.aksi('hapus-token', function () { UI.konfirmasi({ judul: 'Hapus token WhatsApp Gateway?', teks: 'Notifikasi WhatsApp & OTP berhenti sampai token diisi lagi.', ya: 'Hapus', bahaya: true }).then(function (y) { if (y) simpanToken('__HAPUS__', 'Token dihapus'); }); });
     ctx.aksi('tes', function () {
-      UI.konfirmasi({ judul: 'Test koneksi Fonnte', jenis: 'info', ikon: 'activity', teks: 'Memeriksa status perangkat dan mengirim pesan uji.',
+      UI.konfirmasi({ judul: 'Test koneksi WhatsApp Gateway', jenis: 'info', ikon: 'activity', teks: 'Memeriksa status perangkat dan mengirim pesan uji.',
         tambahan: '<div class="form" style="text-align:left;width:100%"><label class="baris">' + F.saklar('k', true, { data: 'data-kirim' }) + '<span class="kecil">Kirim pesan uji</span></label>' +
           F.input('tujuan', 'Nomor WhatsApp tujuan', '', { ph: 'Kosongkan = nomor akun saya', tipe: 'tel' }) +
-          '<p class="kecil redup" style="margin:0">Gunakan nomor yang <b>berbeda</b> dari nomor perangkat Fonnte.</p></div>', ya: 'Test',
+          '<p class="kecil redup" style="margin:0">Gunakan nomor yang <b>berbeda</b> dari nomor perangkat gateway.</p></div>', ya: 'Test',
         ambil: function (el) { return { kirim: $('[data-kirim]', el).checked, tujuan: ($('[name=tujuan]', el) || {}).value || '' }; } }).then(function (r) {
-        if (!r) return; var ov = UI.memuat('Menghubungi Fonnte…');
+        if (!r) return; var ov = UI.memuat('Menghubungi WhatsApp Gateway…');
         T('admin.fonnteTes', { kirim: r.kirim, tujuan: r.tujuan }).then(function (x) { ov.selesai(); var dv = x.device, k = x.kirim;
           var baris = ['Perangkat: ' + (dv.device ? dv.device + ' · ' + (dv.status || '-') : (dv.pesan || 'tidak terbaca'))];
           if (dv.kuota) baris.push('Kuota: ' + dv.kuota);
-          if (k) baris.push('Pesan uji ke ' + k.ke + ': ' + (k.ok ? 'diterima Fonnte' : 'ditolak') + (k.pesan ? ' (' + k.pesan + ')' : ''));
-          if (!dv.ok) baris.push('Perangkat belum connect: buka md.fonnte.com → Device → Connect, lalu pindai QR dari WhatsApp di HP.');
-          UI.alert({ jenis: dv.ok && (!k || k.ok) ? 'sukses' : 'galat', judul: dv.ok ? (k && !k.ok ? 'Pesan uji ditolak' : 'Fonnte terhubung') : 'Perangkat tidak terhubung', html: true, teks: '<div style="text-align:left">' + baris.map(e).join('<br>') + (k && k.mentah ? '<details class="kecil" style="margin-top:8px"><summary>Respons Fonnte</summary><code style="word-break:break-all">' + e(k.mentah) + '</code></details>' : '') + '</div>' });
+          if (k) baris.push('Pesan uji ke ' + k.ke + ': ' + (k.ok ? 'diterima gateway' : 'ditolak') + (k.pesan ? ' (' + k.pesan + ')' : ''));
+          if (!dv.ok) baris.push('Perangkat belum terhubung: buka dashboard penyedia WhatsApp Gateway → Device → Connect, lalu pindai QR dari WhatsApp di HP.');
+          UI.alert({ jenis: dv.ok && (!k || k.ok) ? 'sukses' : 'galat', judul: dv.ok ? (k && !k.ok ? 'Pesan uji ditolak' : 'WhatsApp Gateway terhubung') : 'Perangkat tidak terhubung', html: true, teks: '<div style="text-align:left">' + baris.map(e).join('<br>') + (k && k.mentah ? '<details class="kecil" style="margin-top:8px"><summary>Respons gateway</summary><code style="word-break:break-all">' + e(k.mentah) + '</code></details>' : '') + '</div>' });
           Router.muatUlang(); }, function (er) { ov.selesai(); UI.galat(er); });
       });
     });
@@ -300,40 +311,64 @@ var Admin = {
 
   /* Kartu pengumuman lengket (pojok kiri bawah) + popup setelah masuk. Khusus Super Admin. */
   pengumuman: function (ctx, h, st) {
-    var s = h[0].setting, WARNA = [['lime', 'Hijau lime'], ['lavender', 'Lavender'], ['peach', 'Peach'], ['mint', 'Mint'], ['sky', 'Biru langit']];
-    var vars = '<div class="bantu">Variabel: <code>{tahun}</code> <code>{batas}</code> (batas desk) <code>{sisa}</code> (sisa hari) · teks tebal dengan <code>**kata**</code></div>';
-    var kiri = '<form class="kartu form" id="f-sb"><div class="kartu-h" style="margin:0"><div class="chip-ikon lime">' + I('bell') + '</div><div><h3>Kartu pengumuman sidebar</h3><div class="sub">Kartu kecil di pojok kiri bawah menu, tampil untuk semua pengguna.</div></div></div>' +
+    var s = h[0].setting, WARNA = [['lime', 'Hijau lime'], ['lavender', 'Lavender'], ['peach', 'Peach'], ['mint', 'Mint'], ['sky', 'Biru langit']], thData = String(Sesi.boot.app.tahun);
+    var chipVar = function (tgt) { return '<div class="var-chips" data-var-target="' + tgt + '"><span class="redup kecil">Sisipkan:</span>' + [['{tahun}', 'Tahun'], ['{batas}', 'Tanggal batas'], ['{sisa}', 'Sisa hari'], ['**teks**', 'Tebal']].map(function (v) { return '<button type="button" class="chip k" data-sisip="' + e(v[0]) + '">' + e(v[1]) + ' <code>' + e(v[0]) + '</code></button>'; }).join('') + '</div>'; };
+    var nilaiVar = '<form class="kartu form" id="f-var"><div class="kartu-h" style="margin:0"><div class="chip-ikon sky">' + I('sliders') + '</div><div><h3>Nilai variabel</h3><div class="sub">Dipakai kartu sidebar dan popup. Kosongkan untuk mengikuti nilai otomatis.</div></div></div>' +
+      '<div class="grid g3" style="gap:14px">' + F.input('SB_TAHUN', 'Nilai {tahun}', s.SB_TAHUN, { ph: thData + ' (otomatis: tahun data)', bantu: 'Otomatis: ' + thData }) +
+      F.input('SB_BATAS', 'Nilai {batas}', s.SB_BATAS, { tipe: 'date', bantu: 'Otomatis: batas desk ' + (s.BATAS_DESK ? tglPendek(s.BATAS_DESK) : '-') }) +
+      '<div class="field"><label>Nilai {sisa}</label><div class="input" data-sisa-tampil style="display:flex;align-items:center;background:#F7F7F5"></div><div class="bantu">Dihitung otomatis dari tanggal {batas} sampai hari ini.</div></div></div>' +
+      '<div class="baris"><button type="button" class="btn hantu k" data-aksi="var-otomatis">' + I('refresh') + 'Kembalikan ke otomatis</button><span class="spasi"></span><button type="button" class="btn utama" data-aksi="simpan-var">' + I('save') + 'Simpan nilai</button></div></form>';
+    var kartuSb = '<form class="kartu form" id="f-sb"><div class="kartu-h" style="margin:0"><div class="chip-ikon lime">' + I('bell') + '</div><div><h3>Kartu pengumuman sidebar</h3><div class="sub">Kartu kecil di pojok kiri bawah menu, tampil untuk semua pengguna.</div></div></div>' +
       '<label class="baris">' + F.saklar('SB_AKTIF', s.SB_AKTIF !== 'TIDAK') + '<b>Tampilkan kartu</b></label>' +
-      F.input('SB_JUDUL', 'Judul', s.SB_JUDUL, { ph: 'Desk Data {tahun}' }) + F.area('SB_ISI', 'Isi', s.SB_ISI, { baris: 3 }) + vars +
+      F.input('SB_JUDUL', 'Judul', s.SB_JUDUL, { ph: 'Desk Data {tahun}' }) + chipVar('SB_JUDUL') + F.area('SB_ISI', 'Isi', s.SB_ISI, { baris: 3 }) + chipVar('SB_ISI') +
       '<div class="grid g2" style="gap:14px">' + F.input('SB_TAUTAN', 'Tautan saat diklik', s.SB_TAUTAN, { ph: '#/data atau https://…', tip: 'Awali #/ untuk halaman SIPANDU (mis. #/kak), atau https:// untuk situs lain.' }) +
       F.select('SB_WARNA', 'Warna kartu', s.SB_WARNA || 'lime', WARNA.map(function (w) { return { v: w[0], l: w[1] }; })) + '</div>' +
       '<div class="baris"><span class="spasi"></span><button type="button" class="btn utama" data-aksi="simpan-sb">' + I('save') + 'Simpan kartu</button></div></form>';
-    var kanan = '<div class="kolom kolom-kanan"><div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('eye') + '</div><h3>Pratinjau kartu</h3></div><div data-pratinjau-sb style="max-width:260px"></div><p class="redup kecil">Pratinjau berubah saat Anda mengetik.</p></div></div>';
-    var popup = '<form class="kartu form" id="f-popup" style="margin-top:20px"><div class="kartu-h" style="margin:0"><div class="chip-ikon lavender">' + I('chat') + '</div><div><h3>Popup pengumuman setelah masuk</h3><div class="sub">Muncul sekali setiap kali pengguna masuk, sampai tanggal berakhir.</div></div></div>' +
+    var popup = '<form class="kartu form" id="f-popup"><div class="kartu-h" style="margin:0"><div class="chip-ikon lavender">' + I('chat') + '</div><div><h3>Popup pengumuman setelah masuk</h3><div class="sub">Muncul sekali setiap kali pengguna masuk, sampai tanggal berakhir.</div></div></div>' +
       '<label class="baris">' + F.saklar('POPUP_AKTIF', s.POPUP_AKTIF === 'YA') + '<b>Aktifkan popup</b></label>' +
       '<div class="grid g2" style="gap:14px">' + F.input('POPUP_JUDUL', 'Judul', s.POPUP_JUDUL, { ph: 'Pengumuman' }) +
-      F.select('POPUP_PERAN', 'Ditampilkan untuk', s.POPUP_PERAN || 'SEMUA', [{ v: 'SEMUA', l: 'Semua pengguna' }, { v: 'OPD', l: 'Akun OPD saja' }, { v: 'PETUGAS', l: 'Petugas (Admin, PIC, Pimpinan)' }]) + '</div>' +
-      F.area('POPUP_ISI', 'Isi pengumuman', s.POPUP_ISI, { baris: 5, ph: 'mis. Desk data {tahun} dibuka sampai {batas}. Siapkan KAK dan daftar data.' }) + vars +
+      F.select('POPUP_PERAN', 'Ditampilkan untuk', s.POPUP_PERAN || 'SEMUA', [{ v: 'SEMUA', l: 'Semua pengguna' }, { v: 'OPD', l: 'Akun OPD saja' }, { v: 'PETUGAS', l: 'Petugas (Admin, PIC, Pimpinan)' }]) + '</div>' + chipVar('POPUP_JUDUL') +
+      F.area('POPUP_ISI', 'Isi pengumuman', s.POPUP_ISI, { baris: 5, ph: 'mis. Desk data {tahun} dibuka sampai {batas}. Siapkan KAK dan daftar data.' }) + chipVar('POPUP_ISI') +
       '<div class="grid g3" style="gap:14px">' + F.input('POPUP_TOMBOL', 'Teks tombol (opsional)', s.POPUP_TOMBOL, { ph: 'Buka' }) + F.input('POPUP_TAUTAN', 'Tautan tombol (opsional)', s.POPUP_TAUTAN, { ph: '#/kak' }) + F.input('POPUP_SAMPAI', 'Tampil sampai', s.POPUP_SAMPAI, { tipe: 'date', tip: 'Kosongkan bila tidak ada batas.' }) + '</div>' +
       '<label class="cek"><input type="checkbox" name="popupBaru"> <span>Tampilkan lagi ke semua pengguna (termasuk yang sudah melihat)</span></label>' +
-      '<div class="baris"><button type="button" class="btn" data-aksi="pratinjau-popup">' + I('eye') + 'Pratinjau popup</button><span class="spasi"></span><button type="button" class="btn utama" data-aksi="simpan-popup">' + I('save') + 'Simpan popup</button></div></form>';
+      '<div class="baris"><button type="button" class="btn" data-aksi="pratinjau-popup">' + I('eye') + 'Coba tampilkan popup</button><span class="spasi"></span><button type="button" class="btn utama" data-aksi="simpan-popup">' + I('save') + 'Simpan popup</button></div></form>';
+    var pratinjau = '<div class="peng-pratinjau"><div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('eye') + '</div><div><h3>Pratinjau</h3><div class="sub">Berubah saat Anda mengetik</div></div></div>' +
+      '<div class="isi-pratinjau"><div><div class="redup kecil tebal" style="margin-bottom:6px">Kartu sidebar</div><div class="pratinjau-sb" data-pratinjau-sb></div></div>' +
+      '<div><div class="redup kecil tebal" style="margin-bottom:6px">Popup setelah masuk</div><div class="pratinjau-popup" data-pratinjau-pp></div></div></div></div></div>';
+    var bacaVar = function () { return UI.bacaForm($('#f-var', ctx.el)); };
     var bacaSb = function () { var v = UI.bacaForm($('#f-sb', ctx.el)); v.SB_AKTIF = v.SB_AKTIF ? 'YA' : 'TIDAK'; return v; };
     var bacaPp = function () { var v = UI.bacaForm($('#f-popup', ctx.el)), baru = !!v.popupBaru; delete v.popupBaru; v.POPUP_AKTIF = v.POPUP_AKTIF ? 'YA' : 'TIDAK'; return { v: v, baru: baru }; };
-    var segar = function () { var w = $('[data-pratinjau-sb]', ctx.el); if (w) w.innerHTML = Pengumuman.kartu(Object.assign({}, s, bacaSb()), true); };
+    var gabung = function () { return Object.assign({}, s, bacaVar(), bacaSb(), bacaPp().v); };
+    var segar = function () {
+      var g = gabung(), n = Pengumuman.nilai(g), w = $('[data-pratinjau-sb]', ctx.el), pp = $('[data-pratinjau-pp]', ctx.el), sx = $('[data-sisa-tampil]', ctx.el);
+      if (sx) sx.innerHTML = n.sisa === null ? '<span class="redup">-</span>' : n.sisa < 0 ? '0 <span class="redup kecil" style="margin-left:6px">(batas sudah lewat ' + Math.abs(n.sisa) + ' hari)</span>' : '<b>' + n.sisa + '</b>&nbsp;hari';
+      if (w) w.innerHTML = g.SB_AKTIF === 'TIDAK' ? '<div class="pratinjau-mati">Kartu disembunyikan</div>' : Pengumuman.kartu(g, true);
+      if (pp) pp.innerHTML = '<div class="popup-mini' + (g.POPUP_AKTIF === 'YA' ? '' : ' mati') + '"><div class="ikon-besar info">' + I('megaphone') + '</div><b>' + Pengumuman.isi(g.POPUP_JUDUL || 'Pengumuman', g) + '</b><p>' + (g.POPUP_ISI ? Pengumuman.isi(g.POPUP_ISI, g) : '<span class="redup">Isi pengumuman masih kosong.</span>') + '</p>' +
+        '<div class="baris" style="justify-content:center">' + (g.POPUP_TAUTAN ? '<span class="btn utama k">' + e(g.POPUP_TOMBOL || 'Buka') + '</span><span class="btn k">Tutup</span>' : '<span class="btn utama k">Mengerti</span>') + '</div>' +
+        (g.POPUP_AKTIF === 'YA' ? '' : '<div class="pratinjau-mati" style="margin-top:8px">Popup belum aktif</div>') + '</div>';
+    };
     ctx.nanti(segar);
-    ctx.on('input', '#f-sb', segar); ctx.on('change', '#f-sb', segar);
-    ctx.aksi('simpan-sb', function () {
-      var v = bacaSb();
-      simpan('admin.pengaturanSimpan', { nilai: v }, { form: $('#f-sb', ctx.el), sukses: 'Kartu pengumuman disimpan', teks: v.SB_AKTIF === 'YA' ? 'Tampil untuk semua pengguna.' : 'Kartu disembunyikan.' })
-        .then(function () { Object.assign(Sesi.boot.app.setelan, v); Shell.kartuSidebar(); }, function () { });
+    ['#f-var', '#f-sb', '#f-popup'].forEach(function (f) { ctx.on('input', f, segar); ctx.on('change', f, segar); });
+    ctx.on('focusin', '#f-sb [name], #f-popup [name]', function (ev, x) { st.fokus = x.name; });
+    ctx.on('click', '[data-sisip]', function (ev, b) {
+      var nama = b.closest('[data-var-target]').dataset.varTarget, x = $('[name="' + nama + '"]', ctx.el); if (!x) return;
+      var t = b.dataset.sisip, a = x.selectionStart == null ? x.value.length : x.selectionStart, z = x.selectionEnd == null ? a : x.selectionEnd;
+      if (t === '**teks**') { var pilih = x.value.slice(a, z) || 'teks'; t = '**' + pilih + '**'; }
+      x.value = x.value.slice(0, a) + t + x.value.slice(z); x.focus(); try { x.setSelectionRange(a + t.length, a + t.length); } catch (er) { } segar();
     });
-    ctx.aksi('pratinjau-popup', function () { var x = bacaPp().v; if (!x.POPUP_ISI) return UI.toast('peringatan', 'Isi pengumuman kosong', 'Tulis isi pengumuman terlebih dahulu.'); Pengumuman.popup(true, Object.assign({}, s, x)); });
+    var simpanSetelan = function (v, form, judul, teks) {
+      return simpan('admin.pengaturanSimpan', { nilai: v.nilai || v, popupBaru: v.popupBaru }, { form: form, sukses: judul, teks: teks })
+        .then(function () { Object.assign(Sesi.boot.app.setelan, v.nilai || v); Shell.kartuSidebar(); }, function () { });
+    };
+    ctx.aksi('var-otomatis', function () { $('#f-var [name=SB_TAHUN]', ctx.el).value = ''; $('#f-var [name=SB_BATAS]', ctx.el).value = ''; segar(); });
+    ctx.aksi('simpan-var', function () { var v = bacaVar(); simpanSetelan(v, $('#f-var', ctx.el), 'Nilai variabel disimpan', '{tahun} = ' + (v.SB_TAHUN || thData + ' (otomatis)') + ' · {batas} = ' + (v.SB_BATAS ? tglPanjang(v.SB_BATAS) : 'otomatis')); });
+    ctx.aksi('simpan-sb', function () { var v = bacaSb(); simpanSetelan(v, $('#f-sb', ctx.el), 'Kartu pengumuman disimpan', v.SB_AKTIF === 'YA' ? 'Tampil untuk semua pengguna.' : 'Kartu disembunyikan.'); });
+    ctx.aksi('pratinjau-popup', function () { var g = gabung(); if (!g.POPUP_ISI) return UI.toast('peringatan', 'Isi pengumuman kosong', 'Tulis isi pengumuman terlebih dahulu.'); Pengumuman.popup(true, g); });
     ctx.aksi('simpan-popup', function () {
       var x = bacaPp(); if (x.v.POPUP_AKTIF === 'YA' && !x.v.POPUP_ISI) return UI.toast('peringatan', 'Isi pengumuman kosong', 'Popup aktif memerlukan isi pengumuman.');
-      simpan('admin.pengaturanSimpan', { nilai: x.v, popupBaru: x.baru }, { form: $('#f-popup', ctx.el), sukses: 'Popup disimpan', teks: x.v.POPUP_AKTIF === 'YA' ? 'Tampil saat pengguna masuk berikutnya.' : 'Popup nonaktif.' })
-        .then(function () { Object.assign(Sesi.boot.app.setelan, x.v); }, function () { });
+      simpanSetelan({ nilai: x.v, popupBaru: x.baru }, $('#f-popup', ctx.el), 'Popup disimpan', x.v.POPUP_AKTIF === 'YA' ? 'Tampil saat pengguna masuk berikutnya.' : 'Popup nonaktif.');
     });
-    return '<div class="dash">' + kiri + kanan + '</div>' + popup;
+    return '<div class="peng-grid"><div class="peng-form">' + nilaiVar + kartuSb + popup + '</div>' + pratinjau + '</div>';
   },
 
   /* Cadangan database: salinan spreadsheet di Drive, manual atau otomatis */

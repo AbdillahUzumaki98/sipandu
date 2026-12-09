@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.7';
+var VERSI = '1.0.8';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -562,7 +562,7 @@ var Shell = {
     app.innerHTML =
       '<aside class="sidebar" aria-label="Navigasi utama"><div class="merek"><div class="logo">' + I('landmark') + '</div><div class="nama">SIPANDU<small>Pemkab Kediri</small></div>' +
       '<button class="btn-ciut" data-ciut title="Sembunyikan/tampilkan menu" aria-label="Ciutkan menu">' + I(ciut ? 'panelOpen' : 'panelClose') + '</button></div>' +
-      '<nav class="nav">' + b.menu.map(function (m) { return '<a href="#/' + m.id + '" data-menu="' + m.id + '" title="' + e(m.label) + '">' + I(m.ikon) + '<span>' + e(m.label) + '</span>' + (m.id === 'notifikasi' || m.id === 'usulan' ? '<em class="lencana" data-badge="' + m.id + '" hidden></em><i class="titik-notif" data-titik="' + m.id + '" hidden></i>' : '') + '</a>'; }).join('') + '</nav>' +
+      '<nav class="nav">' + b.menu.map(function (m) { return '<a href="#/' + m.id + '" data-menu="' + m.id + '" title="' + e(m.label) + '">' + I(m.ikon) + '<span>' + e(m.label) + '</span>' + (m.id === 'notifikasi' || m.id === 'usulan' || m.id === 'hadir' ? '<em class="lencana" data-badge="' + m.id + '" hidden></em><i class="titik-notif" data-titik="' + m.id + '" hidden></i>' : '') + '</a>'; }).join('') + '</nav>' +
       '<div class="sb-kaki" id="sb-kaki"></div></aside>' +
       '<main class="konten"><div class="kepala"><div class="judul"><h1 id="judul"></h1><div class="sub" id="subjudul"></div></div><div class="alat">' +
       '<div class="cari-global">' + I('search') + '<input id="cari" type="search" placeholder="Cari…" autocomplete="off" aria-label="Cari"></div>' +
@@ -614,9 +614,9 @@ var Shell = {
       $$('[data-badge="' + id + '"]').forEach(function (x) { x.hidden = !n; x.textContent = n > 99 ? '99+' : n; });
       $$('[data-titik="' + id + '"]').forEach(function (x) { x.hidden = !n; });
     };
-    set('notifikasi', b.notif || 0); set('usulan', b.usulan || 0);
-    var t = $('[data-titik-hp]'); if (t) t.hidden = !((b.notif || 0) + (b.usulan || 0));
-    if (Sesi.boot) Sesi.boot.badge = { notif: b.notif || 0, usulan: b.usulan || 0 };
+    set('notifikasi', b.notif || 0); set('usulan', b.usulan || 0); set('hadir', b.hadir || 0);
+    var t = $('[data-titik-hp]'); if (t) t.hidden = !((b.notif || 0) + (b.usulan || 0) + (b.hadir || 0));
+    if (Sesi.boot) Sesi.boot.badge = { notif: b.notif || 0, usulan: b.usulan || 0, hadir: b.hadir || 0 };
   },
   kartuSidebar: function () {
     var el = $('#sb-kaki'); if (!el) return;
@@ -670,7 +670,7 @@ var Shell = {
     var b = Sesi.boot, bawah = b.menu.filter(function (m) { return m.bawah; }).slice(0, 4).map(function (m) { return m.id; });
     var sisa = b.menu.filter(function (m) { return bawah.indexOf(m.id) < 0; });
     var m = UI.modal({ judul: 'Menu lainnya', ikon: 'menu', isi: '<div class="daftar-opd" style="max-height:none">' + sisa.map(function (x) {
-      var n = x.id === 'notifikasi' ? b.badge.notif : x.id === 'usulan' ? b.badge.usulan : 0;
+      var n = x.id === 'notifikasi' ? b.badge.notif : x.id === 'usulan' ? b.badge.usulan : x.id === 'hadir' ? b.badge.hadir || 0 : 0;
       return '<button data-ke-menu="' + x.id + '"><span class="singkat">' + I(x.ikon) + '</span><span style="flex:1"><b>' + e(x.label) + '</b></span>' + (n ? '<span class="pill p-merah k">' + n + '</span>' : '') + '</button>';
     }).join('') + (Sesi.me.peran !== 'OPD' ? '<button data-ganti-opd><span class="singkat">' + I('building') + '</span><span><b>Ganti OPD</b><br><span class="redup kecil">Aktif: ' + e(Sesi.opd === 'SEMUA' ? 'Semua OPD' : Sesi.opd) + '</span></span></button>' : '') +
       '<button data-profil><span class="singkat">' + I('user') + '</span><span><b>Profil & sandi</b></span></button>' + (Shell.pasangPrompt ? '<button data-pasang><span class="singkat">' + I('install') + '</span><span><b>Pasang aplikasi</b></span></button>' : '') +
@@ -712,14 +712,18 @@ var niatTerakhir = {};
 
 /* =============== pengumuman: kartu pojok kiri bawah + pop-up setelah masuk (diatur Super Admin di Pengaturan → Pengumuman) */
 var Pengumuman = {
+  nilai: function (s) {                                       // nilai variabel; kosong di Pengaturan = otomatis
+    var batas = s.SB_BATAS || s.BATAS_DESK || '';
+    return { tahun: s.SB_TAHUN || (Sesi.boot ? String(Sesi.boot.app.tahun) : ''), batas: batas, sisa: hariMenuju(batas) };
+  },
   isi: function (t, s) {                                        // {sisa} {batas} {tahun} → nilai; **tebal**
-    var sisa = hariMenuju(s.BATAS_DESK), th = Sesi.boot ? Sesi.boot.app.tahun : '';
-    var teks = String(t || '').replace(/\{tahun\}/g, th).replace(/\{batas\}/g, s.BATAS_DESK ? tglPendek(s.BATAS_DESK) : '-')
+    var n = Pengumuman.nilai(s), sisa = n.sisa;
+    var teks = String(t || '').replace(/\{tahun\}/g, n.tahun).replace(/\{batas\}/g, n.batas ? tglPendek(n.batas) : '-')
       .replace(/\{sisa\}/g, sisa === null ? '-' : String(Math.max(0, sisa)));
     return e(teks).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
   },
   kartu: function (s, pratinjau) {
-    var judul = s.SB_JUDUL || 'Desk Data {tahun}', isi = s.SB_ISI || '', sisa = hariMenuju(s.BATAS_DESK);
+    var judul = s.SB_JUDUL || 'Desk Data {tahun}', isi = s.SB_ISI || '', sisa = Pengumuman.nilai(s).sisa;
     if (!s.SB_ISI && sisa !== null && sisa < 0) isi = 'Batas desk telah lewat ' + Math.abs(sisa) + ' hari.';
     var tautan = s.SB_TAUTAN || '#/data', luar = /^https?:/i.test(tautan);
     return '<a class="kartu-sb w-' + e(s.SB_WARNA || 'lime') + '" href="' + e(pratinjau ? '#' : tautan) + '"' + (luar && !pratinjau ? ' target="_blank" rel="noopener"' : '') + (pratinjau ? ' onclick="return false"' : '') + '><b>' + Pengumuman.isi(judul, s) + '</b><p>' + Pengumuman.isi(isi, s).replace(/(\d+) hari/, '<b>$1 hari</b>') + '</p><span class="pojok">' + I('arrowUR', 'kecil') + '</span></a>';
@@ -922,6 +926,7 @@ var Polling = {
       var lama = Sesi.boot && Sesi.boot.badge;
       Shell.badge(b);
       if (lama && b.notif > lama.notif) UI.toast('info', 'Notifikasi baru', 'Ada ' + (b.notif - lama.notif) + ' pemberitahuan baru untuk Anda.');
+      if (lama && (b.hadir || 0) > (lama.hadir || 0)) UI.toast('info', 'Kehadiran menunggu persetujuan', (b.hadir - (lama.hadir || 0)) + ' perwakilan baru mengisi daftar hadir. Buka menu Daftar Hadir.');
     }).catch(function () { }).then(function () { self.jadwal(); });
   }
 };

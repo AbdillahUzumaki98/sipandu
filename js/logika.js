@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.7', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.8', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -249,7 +249,7 @@ CC.ROM_TAHAP = [
   { kode: 'T5', nama: 'Turun Lapangan', hari: 0, syarat: [] }
 ];
 
-/* Notifikasi WhatsApp (Fonnte). wajib = tetap dikirim walau saklar matriks mati / penerima opt-out. */
+/* Notifikasi WhatsApp (WhatsApp Gateway). wajib = tetap dikirim walau saklar matriks mati / penerima opt-out. */
 CC.NOTIF_EVENTS = {
   OTP_LOGIN: { label: 'Kode masuk (OTP)', wajib: true, bawaan: true,
     pesan: '*{kode}* adalah kode masuk SIPANDU Anda. Berlaku 5 menit dan hanya sekali pakai.\nJangan bagikan kode ini kepada siapa pun.' },
@@ -270,7 +270,7 @@ CC.NOTIF_EVENTS = {
   BLAST: { label: 'Pesan massal (blast) dari admin', bawaan: true, pesan: '{pesan}' }
 };
 
-/* Pengaturan biasa (kelas C, sheet PENGATURAN). Rahasia (token Fonnte, secret sesi) TIDAK di sini — ada di Script Properties. */
+/* Pengaturan biasa (kelas C, sheet PENGATURAN). Rahasia (token WhatsApp Gateway, secret sesi) TIDAK di sini — ada di Script Properties. */
 CC.SETTING_DEFAULT = {
   NAMA_INSTANSI: 'Dinas Komunikasi dan Informatika Kabupaten Kediri',
   NAMA_PEMDA: 'Pemerintah Kabupaten Kediri',
@@ -299,9 +299,13 @@ CC.SETTING_DEFAULT = {
   /* pengumuman pop-up setelah masuk */
   POPUP_AKTIF: 'TIDAK', POPUP_JUDUL: '', POPUP_ISI: '', POPUP_PERAN: 'SEMUA', POPUP_SAMPAI: '', POPUP_TOMBOL: '', POPUP_TAUTAN: '', POPUP_VERSI: '1',
   CADANGAN_OTOMATIS: 'MINGGUAN',
+  /* nilai variabel pengumuman: kosong = otomatis ({tahun} = tahun data, {batas} = BATAS_DESK) */
+  SB_TAHUN: '', SB_BATAS: '',
+  /* keamanan masuk: kunci username setelah N kali gagal selama M menit */
+  LOGIN_MAKS_GAGAL: '5', LOGIN_KUNCI_MENIT: '15',
   WA_AJAKAN_TEKS: '📌 Simpan nomor ini sebagai *{kontak}*, lalu balas *{kata}*. Dengan begitu WhatsApp tidak menganggap pesan SIPANDU sebagai spam.'
 };
-CC.SETTING_PUBLIK = ['NAMA_INSTANSI', 'NAMA_PEMDA', 'KOTA', 'BATAS_DESK', 'APP_URL', 'BA_KOP_1', 'BA_KOP_2', 'BA_KOP_3', 'BA_CATATAN_HUKUM',
+CC.SETTING_PUBLIK = ['SB_TAHUN', 'SB_BATAS', 'NAMA_INSTANSI', 'NAMA_PEMDA', 'KOTA', 'BATAS_DESK', 'APP_URL', 'BA_KOP_1', 'BA_KOP_2', 'BA_KOP_3', 'BA_CATATAN_HUKUM',
   'SB_AKTIF', 'SB_JUDUL', 'SB_ISI', 'SB_TAUTAN', 'SB_WARNA', 'POPUP_AKTIF', 'POPUP_JUDUL', 'POPUP_ISI', 'POPUP_PERAN', 'POPUP_SAMPAI', 'POPUP_TOMBOL', 'POPUP_TAUTAN', 'POPUP_VERSI'];
 
 /* ===== Logika_Inti.gs ===== */
@@ -374,19 +378,36 @@ CC.samaAman = function (a, b) {
 };
 
 /* ---------- pembatas percobaan (5x gagal → kunci 15 menit) */
+CC.batasGagal = function () {                                 // dari Pengaturan → Akun & Peran → Keamanan masuk
+  var n = Number(CC.setting('LOGIN_MAKS_GAGAL')), m = Number(CC.setting('LOGIN_KUNCI_MENIT'));
+  return { maks: n >= 3 && n <= 20 ? n : 5, menit: m >= 1 && m <= 360 ? m : 15 };
+};
 CC.cekBatasCoba = function (kunci) {
   var s = CC.env.kv.get('gagal_' + kunci);
-  if (s && s.n >= 5 && s.sampai > CC.env.now().getTime()) {
+  if (s && s.n >= CC.batasGagal().maks && s.sampai > CC.env.now().getTime()) {
     var menit = Math.ceil((s.sampai - CC.env.now().getTime()) / 60000);
     throw CC.galat('RATE_LIMIT', 'Terlalu banyak percobaan gagal. Coba lagi dalam ' + menit + ' menit.');
   }
 };
 CC.catatGagal = function (kunci) {
-  var s = CC.env.kv.get('gagal_' + kunci) || { n: 0 };
-  s.n++; s.sampai = CC.env.now().getTime() + 15 * 60000;
-  CC.env.kv.put('gagal_' + kunci, s, 900);
+  var s = CC.env.kv.get('gagal_' + kunci) || { n: 0 }, b = CC.batasGagal();
+  s.n++; s.sampai = CC.env.now().getTime() + b.menit * 60000;
+  CC.env.kv.put('gagal_' + kunci, s, b.menit * 60);
+  if (s.n >= b.maks) {                                           // catat agar Super Admin bisa melihat & membuka kuncinya
+    var d = CC.env.kv.get('daftar_kunci') || {}; d[kunci] = { sampai: s.sampai, n: s.n }; CC.env.kv.put('daftar_kunci', d, 21600);
+  }
 };
-CC.resetGagal = function (kunci) { CC.env.kv.remove('gagal_' + kunci); };
+CC.resetGagal = function (kunci) {
+  CC.env.kv.remove('gagal_' + kunci);
+  var d = CC.env.kv.get('daftar_kunci'); if (d && d[kunci]) { delete d[kunci]; CC.env.kv.put('daftar_kunci', d, 21600); }
+};
+CC.daftarTerkunci = function () {                              // [{username, jenis, sisaMenit, gagal}] yang masih terkunci
+  var d = CC.env.kv.get('daftar_kunci') || {}, now = CC.env.now().getTime(), maks = CC.batasGagal().maks;
+  return Object.keys(d).map(function (k) {
+    var s = CC.env.kv.get('gagal_' + k); if (!s || s.n < maks || s.sampai <= now) return null;
+    var i = k.indexOf('_'); return { username: k.slice(i + 1), jenis: k.slice(0, i) === 'otp' ? 'OTP' : 'Password', sisaMenit: Math.ceil((s.sampai - now) / 60000), gagal: s.n };
+  }).filter(Boolean);
+};
 
 /* ---------- utilitas umum */
 function pad2_(n) { return (n < 10 ? '0' : '') + n; }
@@ -502,7 +523,7 @@ CC.matriksNotif = function () {
   Object.keys(CC.NOTIF_EVENTS).forEach(function (k) { hasil[k] = m[k] === undefined ? CC.NOTIF_EVENTS[k].bawaan : !!m[k]; });
   return hasil;
 };
-/* ajakan simpan kontak di bawah setiap pesan WA otomatis (bisa dimatikan di Pengaturan → Integrasi Fonnte) */
+/* ajakan simpan kontak di bawah setiap pesan WA otomatis (bisa dimatikan di Pengaturan → Integrasi WhatsApp) */
 CC.ajakanWA = function () {
   if (CC.setting('WA_AJAKAN_AKTIF') === 'TIDAK') return '';
   return CC.isiTemplate(CC.setting('WA_AJAKAN_TEKS') || CC.SETTING_DEFAULT.WA_AJAKAN_TEKS, {
@@ -623,7 +644,7 @@ CC.A['auth.boot'] = { peran: R_SEMUA, fn: function (ctx) {
   CC.SETTING_PUBLIK.forEach(function (k) { setelan[k] = CC.setting(k); });
   return {
     me: CC.profil(u), menu: menu, opd: opd,
-    badge: { usulan: usulanMenunggu, notif: CC.notifUntuk(u).belum },
+    badge: { usulan: usulanMenunggu, notif: CC.notifUntuk(u).belum, hadir: CC.hadirMenunggu(u) },
     app: { nama: CC.APP.nama, panjang: CC.APP.panjang, versi: CC.APP.versi, tahun: CC.APP.tahunData, demo: !!CC.env.demo, setelan: setelan },
     k: {
       sesiMenit: CC.SESI_MENIT, kakItems: CC.KAK_ITEMS, kakAspek: CC.KAK_ASPEK, kakFormat: CC.KAK_FORMAT, kakBawaan: CC.KAK_BAWAAN, kontakWA: CC.kontakWA(), output: CC.OUTPUT_KEBIJAKAN, romItems: CC.ROM_ITEMS, romStatus: CC.ROM_STATUS,
@@ -1776,7 +1797,7 @@ CC.A['notif.list'] = { peran: R_SEMUA, fn: function (ctx) {
 CC.A['notif.ringkas'] = { peran: R_SEMUA, fn: function (ctx) {
   var u = CC.saya(ctx);
   var usulan = CC.env.db.all('USULAN').filter(function (x) { return x.status === 'MENUNGGU' && (u.peran !== 'OPD' || x.kode_opd === u.kode_opd); }).length;
-  return { notif: CC.notifUntuk(u).belum, usulan: usulan };
+  return { notif: CC.notifUntuk(u).belum, usulan: usulan, hadir: CC.hadirMenunggu(u) };
 }};
 CC.A['notif.baca'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   var u = CC.penggunaById(ctx.user.id);
@@ -1813,10 +1834,17 @@ CC.A['admin.users'] = { peran: R_ADMIN, fn: function () {
   var rows = CC.env.db.all('PENGGUNA').map(CC.akunPublik);
   rows.sort(function (a, b) { return (a.peran === b.peran ? 0 : a.peran < b.peran ? -1 : 1) || String(a.nama).localeCompare(String(b.nama)); });
   return {
-    rows: rows,
+    rows: rows, terkunci: CC.daftarTerkunci(),
     ringkas: { total: rows.length, aktif: rows.filter(function (r) { return r.aktif; }).length, opd: CC.opdSemua().length,
       hpValid: rows.filter(function (r) { return r.hpValid; }).length, waTerdaftar: rows.filter(function (r) { return r.status_wa === 'Terdaftar'; }).length }
   };
+}};
+/* Buka kunci login/OTP sebuah username (setelah terlalu banyak percobaan gagal) */
+CC.A['admin.bukaKunci'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var uname = CC.norm(p.username); if (!uname) throw CC.galat('VALIDATION', 'Username kosong.');
+  CC.resetGagal('login_' + uname); CC.resetGagal('otp_' + uname);
+  CC.log(ctx, 'admin.bukaKunci', 'PENGGUNA', uname, '', 'Membuka kunci login ' + uname);
+  return { username: uname, terkunci: CC.daftarTerkunci() };
 }};
 CC.A['admin.userSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
   CC.wajib(p, [['username', 'Username'], ['nama', 'Nama'], ['peran', 'Peran']]);
@@ -1884,7 +1912,7 @@ CC.A['admin.hpSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
   return { row: CC.akunPublik(CC.penggunaById(u.id)) };
 }};
 
-/* ---------- Pengaturan (kelas C) — token Fonnte tidak lewat sini */
+/* ---------- Pengaturan (kelas C) — token WhatsApp Gateway tidak lewat sini */
 CC.A['admin.pengaturan'] = { peran: R_ADMIN, fn: function () {
   var s = {};
   Object.keys(CC.SETTING_DEFAULT).forEach(function (k) { s[k] = CC.setting(k); });
@@ -1905,6 +1933,11 @@ CC.A['admin.pengaturanSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ct
     if (k === 'POPUP_PERAN' && ['SEMUA', 'OPD', 'PETUGAS'].indexOf(v) < 0) v = 'SEMUA';
     if (k === 'SB_WARNA' && ['lime', 'lavender', 'peach', 'mint', 'sky'].indexOf(v) < 0) v = 'lime';
     if ((k === 'SB_TAUTAN' || k === 'POPUP_TAUTAN') && v && !/^(#\/|https?:\/\/)/i.test(v)) throw CC.galat('VALIDATION', 'Periksa isian.', (function () { var f = {}; f[k] = 'Tautan harus diawali #/ (halaman SIPANDU) atau https://'; return f; })());
+    if (k === 'SB_BATAS' && v && !CC.validTanggal(v)) throw CC.galat('VALIDATION', 'Periksa isian.', { SB_BATAS: 'Format tanggal tidak valid.' });
+    if (k === 'SB_TAHUN' && v && !/^\d{4}$/.test(v)) throw CC.galat('VALIDATION', 'Periksa isian.', { SB_TAHUN: 'Isi 4 digit tahun, mis. 2027.' });
+    if (k === 'LOGIN_MAKS_GAGAL' && !(Number(v) >= 3 && Number(v) <= 20)) throw CC.galat('VALIDATION', 'Periksa isian.', { LOGIN_MAKS_GAGAL: 'Isi 3 sampai 20 kali.' });
+    if (k === 'LOGIN_KUNCI_MENIT' && !(Number(v) >= 1 && Number(v) <= 360)) throw CC.galat('VALIDATION', 'Periksa isian.', { LOGIN_KUNCI_MENIT: 'Isi 1 sampai 360 menit.' });
+    if (k === 'LOGIN_MAKS_GAGAL' || k === 'LOGIN_KUNCI_MENIT') v = String(Math.round(Number(v)));
     if (k === 'CADANGAN_OTOMATIS' && ['MINGGUAN', 'HARIAN', 'TIDAK'].indexOf(v) < 0) v = 'MINGGUAN';
     if (k === 'MONEV_AWAL' || k === 'POPUP_VERSI') return;
     if (k === 'WA_AJAKAN_TEKS' && !v.trim()) v = CC.SETTING_DEFAULT[k];
@@ -2023,6 +2056,12 @@ CC.sesiByToken = function (t) {
   return CC.env.db.all('SESI_HADIR').filter(function (s) { return CC.samaAman(s.token, t); })[0] || null;
 };
 CC.normNama = function (v) { return CC.norm(v).replace(/[^a-z ]/g, ' ').replace(/\b(drs?|ir|st|se|sh|mm|msi|mt|mpd|spd|skom|amd|ssos|sip|ssi)\b/g, ' ').replace(/\s+/g, ' ').trim(); };
+
+/* balon menu Daftar Hadir: perwakilan yang menunggu persetujuan (hanya petugas) */
+CC.hadirMenunggu = function (u) {
+  if (!u || R_PETUGAS.indexOf(u.peran) < 0) return 0;
+  return CC.env.db.all('KEHADIRAN').filter(function (r) { return r.status === 'MENUNGGU'; }).length;
+};
 
 /* ---------- Super Admin: kelola sesi */
 CC.A['hadir.sesi'] = { peran: R_PETUGAS, fn: function () {

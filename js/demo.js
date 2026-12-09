@@ -61,8 +61,8 @@ var Demo = (function () {
       return { ringkas: ringkas, blast: blast, rows: rows.slice(-40).reverse().map(function (r) { return { id: r.id, kanal: r.kanal, tujuan: CC.samarHp(r.tujuan), nama: r.nama, event: r.event, status: r.status, respon: r.respon, dibuat: r.dibuat }; }), fonnte: CC.env.fonnteInfo(), pemicu: true };
     } };
     CC.A['admin.antreanProses'] = { peran: R_ADMIN, sendiri: true, fn: function () { return CC.A['notif.kuras'].fn(); } };
-    CC.A['admin.fonnteSimpan'] = { peran: R_ADMIN, sendiri: true, fn: tolak('Mode demo: token Fonnte disimpan di Script Properties setelah backend Apps Script terpasang.') };
-    CC.A['admin.fonnteTes'] = { peran: R_ADMIN, sendiri: true, fn: tolak('Mode demo: test koneksi Fonnte tersedia setelah backend terpasang.') };
+    CC.A['admin.fonnteSimpan'] = { peran: R_ADMIN, sendiri: true, fn: tolak('Mode demo: token WhatsApp Gateway disimpan di Script Properties setelah backend Apps Script terpasang.') };
+    CC.A['admin.fonnteTes'] = { peran: R_ADMIN, sendiri: true, fn: tolak('Mode demo: test koneksi WhatsApp Gateway tersedia setelah backend terpasang.') };
     CC.A['admin.cekWA'] = { peran: R_ADMIN, sendiri: true, fn: function () {
       var h = { dicek: 0, terdaftar: 0, tidak: 0 };
       (db.PENGGUNA || []).forEach(function (u) { if (u.aktif === 'YA' && CC.hpValid(u.no_hp) && !u.status_wa) { u.status_wa = 'Terdaftar'; u.cek_wa = CC.ts(); h.dicek++; h.terdaftar++; } });

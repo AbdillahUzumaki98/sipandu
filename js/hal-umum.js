@@ -105,7 +105,7 @@ var Login = {
       }, 1000);
     }, function (er) { Login.sibuk(btn, false); UI.galat(er); });
   },
-  /* status kirim nyata dari antrean: Terkirim / Gagal + alasan dari Fonnte */
+  /* status kirim nyata dari antrean: Terkirim / Gagal + alasan dari gateway */
   lacakOtp: function (ref, hp) {
     var no = ++Login.lacakKe, el = function () { return $('[data-status-kirim]'); };
     var tulis = function (kelas, teks, tip) { var x = el(); if (!x || no !== Login.lacakKe) return; x.className = 'status-kirim ' + kelas; x.innerHTML = '<span class="titik"></span><span>' + teks + '</span>' + (tip ? Tip(tip, 'Penjelasan status') : ''); };
@@ -113,9 +113,9 @@ var Login = {
     var coba = 0, jalan = function () {
       if (no !== Login.lacakKe || !el()) return;
       API.panggil('auth.otpStatus', { ref: ref }, { diam: true }).then(function (r) {
-        if (r.status === 'Terkirim') return tulis('ok', 'Terkirim ke WhatsApp ' + e(hp), 'Fonnte sudah meneruskan pesan. Bila belum masuk dalam 1 menit: pastikan perangkat Fonnte berstatus **connect**, dan nomor tujuan bukan nomor perangkat Fonnte itu sendiri.');
-        if (r.status === 'Gagal' || r.status === 'Batal') return tulis('gagal', 'Gagal dikirim: ' + e(r.respon || r.status), 'Tunjukkan pesan ini ke admin. Admin dapat memeriksa di Pengaturan → Integrasi Fonnte → Antrean & Riwayat.');
-        if (r.respon && r.percobaan) tulis('ulang', 'Mencoba ulang: ' + e(r.respon), 'Pengiriman pertama ditolak Fonnte. Sistem mencoba lagi otomatis hingga 3 kali.');
+        if (r.status === 'Terkirim') return tulis('ok', 'Terkirim ke WhatsApp ' + e(hp), 'Gateway sudah meneruskan pesan. Bila belum masuk dalam 1 menit: pastikan perangkat WhatsApp Gateway berstatus **connect**, dan nomor tujuan bukan nomor perangkat gateway itu sendiri.');
+        if (r.status === 'Gagal' || r.status === 'Batal') return tulis('gagal', 'Gagal dikirim: ' + e(r.respon || r.status), 'Tunjukkan pesan ini ke admin. Admin dapat memeriksa di Pengaturan → Integrasi WhatsApp → Antrean & Riwayat.');
+        if (r.respon && r.percobaan) tulis('ulang', 'Mencoba ulang: ' + e(r.respon), 'Pengiriman pertama ditolak gateway. Sistem mencoba lagi otomatis hingga 3 kali.');
         if (++coba < 8) setTimeout(jalan, coba < 3 ? 1500 : 3000); else tulis('ulang', 'Masih dalam antrean pengiriman', 'Pesan menunggu giliran kirim. Tunggu sebentar atau tekan Kirim ulang setelah hitung mundur selesai.');
       }, function () { if (++coba < 8) setTimeout(jalan, 3000); });
     };
