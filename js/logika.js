@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.9', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.10', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -768,6 +768,36 @@ CC.patchRilis = function (row, rl, jadwal) {
   var d = rl.daftar.slice(0, CC.RILIS_KALI[j] || 1);
   return { rilis: d[0], rilis_jadwal: d.length > 1 ? d.join(',') : '', iop: rl.iop ? 'YA' : '' };
 };
+
+/* Baris judul/kepala tabel di sumber impor: menandai akhir daftar data utama */
+CC.barisKepalaImpor = function (nama, no) {
+  var n = String(nama || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return /^(daftar data|nama data|nama data statistik)$/.test(n) || /^hasil uji konsekuensi/.test(n) || /^daftar data pemerintah kabupaten/.test(n) || /^no\.?$/i.test(String(no || '').trim());
+};
+/* Bersihkan baris impor yang berasal dari tabel lain di bawah daftar utama (mis. tabel "usul dihapus" & "hasil uji konsekuensi").
+   Hanya baris yang belum disentuh desk (status Belum, tanpa usulan) yang ditandai terhapus; baris lain dilaporkan. */
+CC.rapikanImporGanda = function (ctx, jalankan) {
+  var per = {}, ts = CC.ts(), hasil = { total: 0, dilewati: 0, perOpd: [] };
+  CC.env.db.all('DATA_MASTER').forEach(function (r) { if (r.sumber === 'IMPOR' && r.dihapus !== 'YA') (per[r.kode_opd] = per[r.kode_opd] || []).push(r); });
+  Object.keys(per).sort().forEach(function (kode) {
+    var rows = per[kode].sort(function (a, b) { return (Number(a.baris_sumber) || 0) - (Number(b.baris_sumber) || 0); });
+    var i0 = -1;
+    for (var i = 1; i < rows.length; i++) if (CC.barisKepalaImpor(rows[i].nama, rows[i].no)) { i0 = i; break; }
+    if (i0 < 0) return;
+    var calon = rows.slice(i0), buang = [], lewat = [];
+    calon.forEach(function (r) { (r.status && r.status !== 'BELUM') || r.id_usulan || r.verifikasi ? lewat.push(r) : buang.push(r); });
+    if (jalankan) buang.forEach(function (r) { CC.env.db.update('DATA_MASTER', r.id, { dihapus: 'YA', diperbarui: ts, oleh: ctx.user.nama, catatan_sumber: String('Dibersihkan: bukan bagian daftar utama (baris sumber ' + r.baris_sumber + '). ' + (r.catatan_sumber || '')).slice(0, 500) }); });
+    hasil.total += buang.length; hasil.dilewati += lewat.length;
+    hasil.perOpd.push({ kode: kode, nama: CC.namaOpd(kode), utama: i0, mulai: rows[i0].baris_sumber, buang: buang.length, dilewati: lewat.length, contoh: buang.slice(0, 4).map(function (r) { return r.nama; }) });
+  });
+  return hasil;
+};
+CC.A['admin.rapikanImpor'] = { peran: R_ADMIN, fn: function (ctx) { return CC.rapikanImporGanda(ctx, false); } };
+CC.A['admin.rapikanImporJalankan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx) {
+  var h = CC.rapikanImporGanda(ctx, true);
+  CC.log(ctx, 'admin.rapikanImpor', 'DATA_MASTER', '', '', 'Bersihkan impor ganda: ' + h.total + ' baris ditandai terhapus (' + h.perOpd.map(function (o) { return o.kode + ' ' + o.buang; }).join(', ') + ')');
+  return h;
+}};
 
 CC.A['data.list'] = { peran: R_SEMUA, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd);

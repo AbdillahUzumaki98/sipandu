@@ -306,7 +306,20 @@ var Admin = {
     ctx.aksi('pindai', function () { jalan('admin.migrasiPindai'); });
     ctx.aksi('jalan', function () { UI.konfirmasi({ judul: 'Jalankan impor?', teks: 'Data baru ditambahkan ke database SIPANDU. Spreadsheet sumber tidak diubah. Keputusan desk yang sudah ada tidak ditimpa.', ya: 'Impor sekarang', jenis: 'info', ikon: 'import' }).then(function (y) { if (y) jalan('admin.migrasiJalankan'); }); });
     ctx.aksi('cache', function () { T('admin.cacheBersih', {}).then(function () { Data.hapusSemua(); UI.toast('sukses', 'Cache server dibersihkan', 'Data dibaca ulang dari Google Sheets.'); }, UI.galat); });
-    return '<div style="display:grid;gap:20px">' + form + hasil + '</div>';
+    var rg = st.rapi, rapi = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('layers') + '</div><div><h3>Rapikan data ganda hasil impor</h3><div class="sub">Membuang baris yang ikut terimpor dari tabel lain di bawah daftar utama (mis. tabel "usul dihapus" atau "hasil uji konsekuensi"), sehingga daftar data tampil dobel.</div></div></div>' +
+      '<div class="baris"><button class="btn" data-aksi="rapi-pindai">' + I('search') + 'Periksa (tidak mengubah data)</button>' + (rg && rg.total && !rg.selesai ? '<button class="btn utama" data-aksi="rapi-jalan">' + I('check') + 'Bersihkan ' + rg.total + ' baris</button>' : '') + '</div>' +
+      (rg ? (rg.perOpd.length ? '<div style="overflow-x:auto;margin-top:14px"><table class="tabel"><thead><tr><th>OPD</th><th>Daftar utama</th><th>Mulai baris sumber</th><th>' + (rg.selesai ? 'Dibersihkan' : 'Akan dibersihkan') + '</th><th>Dilewati</th><th>Contoh</th></tr></thead><tbody>' +
+        rg.perOpd.map(function (o) { return '<tr><td><b>' + e(o.kode) + '</b><div class="redup kecil">' + e(o.nama) + '</div></td><td>' + o.utama + ' data</td><td>' + e(o.mulai) + '</td><td><b>' + o.buang + '</b></td><td>' + (o.dilewati ? '<span title="Sudah disentuh desk/usulan, tidak diubah">' + o.dilewati + '</span>' : '0') + '</td><td class="kecil redup">' + e(o.contoh.join('; ')).slice(0, 160) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        (rg.selesai ? '<p class="kecil" style="margin:10px 0 0;color:#166534">' + I('check', 'kecil') + ' Selesai. Baris ditandai terhapus (kolom <code>dihapus</code> = YA) dan masih bisa dipulihkan dari spreadsheet atau cadangan.</p>' : '<p class="kecil redup" style="margin:10px 0 0">Baris yang sudah dikonfirmasi atau punya usulan tidak diubah. Buat cadangan dulu di tab Cadangan Data.</p>')
+        : '<p class="kecil" style="margin:12px 0 0;color:#166534">' + I('check', 'kecil') + ' Tidak ada data ganda hasil impor.</p>') : '') + '</div>';
+    ctx.aksi('rapi-pindai', function () { var ov = UI.memuat('Memeriksa data impor…'); T('admin.rapikanImpor', { _fresh: true }).then(function (r) { ov.selesai(); st.rapi = r; Router.tampilkan({ diam: true }); }, function (er) { ov.selesai(); UI.galat(er); }); });
+    ctx.aksi('rapi-jalan', function () {
+      UI.konfirmasi({ judul: 'Bersihkan ' + rg.total + ' baris?', teks: 'Baris ditandai terhapus dan tidak tampil lagi di Pemutakhiran Data. Baris yang sudah disentuh desk tidak diubah.', ya: 'Bersihkan', jenis: 'peringatan', ikon: 'layers' }).then(function (y) {
+        if (!y) return; var ov = UI.memuat('Membersihkan…');
+        T('admin.rapikanImporJalankan', {}).then(function (r) { ov.selesai(); r.selesai = true; st.rapi = r; Data.hapusSemua(); UI.toast('sukses', 'Data ganda dibersihkan', r.total + ' baris ditandai terhapus.'); Router.tampilkan({ diam: true }); }, function (er) { ov.selesai(); UI.galat(er); });
+      });
+    });
+    return '<div style="display:grid;gap:20px">' + rapi + form + hasil + '</div>';
   },
 
   /* Kartu pengumuman lengket (pojok kiri bawah) + popup setelah masuk. Khusus Super Admin. */
