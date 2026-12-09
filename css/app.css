@@ -1118,3 +1118,28 @@ button.rom-lbl { cursor: pointer; } button.rom-lbl:hover { transform: translateY
 @media (prefers-reduced-motion: reduce) { .geo-denyut, .geo-garis, .geo-poli, .geo-pix, .geo-baris, .geo-apung, .geo-jatuh, .geo-kontur, .geo.awal *, .prog-multi i b, .prog-bar i, .prog-it { animation: none !important; } }
 .geo-ik { flex: none; display: block; }
 .pic-kartu.belum > div { flex: 1; min-width: 0; } .pic-kartu.belum .btn { flex: none; }
+
+/* ---------- v1.0.13 SelectCari: dropdown modern yang bisa diketik untuk menyaring */
+.sc { position: relative; display: block; min-width: 0; }
+.sc.k, .hal-per .sc { display: inline-block; }
+.sc-asli { position: absolute !important; inset: 0; opacity: 0 !important; pointer-events: none !important; width: 100% !important; height: 100% !important; }
+.sc-tombol { width: 100%; text-align: left; cursor: pointer; display: flex; align-items: center; font: inherit; color: var(--ink); }
+.sc-tombol .sc-teks { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-tombol.sc-belum .sc-teks { color: var(--ink-3); }
+.sc-tombol.buka { border-color: #A3C93A; box-shadow: 0 0 0 3px rgba(163, 201, 58, .22); }
+.sc-tombol:disabled { opacity: .6; cursor: not-allowed; }
+.sc-panel { position: fixed; z-index: 2000; background: #fff; border: 1px solid var(--garis); border-radius: 14px; box-shadow: 0 16px 40px rgba(20, 18, 40, .18); display: flex; flex-direction: column; overflow: hidden; animation: scMuncul .14s var(--ease); }
+.sc-panel.naik { animation-name: scNaik; }
+@keyframes scMuncul { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes scNaik { from { opacity: 0; transform: translateY(4px); } }
+.sc-cari { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--garis); color: var(--ink-3); flex: none; }
+.sc-cari input { border: 0; outline: 0; flex: 1; font: inherit; font-size: 14px; color: var(--ink); background: transparent; min-width: 0; }
+.sc-panel ul { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; outline: none; }
+.sc-panel li[role=option] { padding: 8px 10px 8px 30px; border-radius: 9px; cursor: pointer; font-size: 14px; position: relative; line-height: 1.35; }
+.sc-panel li.aktif { background: #F2F9DC; }
+.sc-panel li.dipilih { font-weight: 700; }
+.sc-panel li.dipilih::before { content: ""; position: absolute; left: 10px; top: 50%; width: 10px; height: 6px; border: solid #65A30D; border-width: 0 0 2.5px 2.5px; transform: translateY(-70%) rotate(-45deg); }
+.sc-panel li.mati { opacity: .45; cursor: not-allowed; }
+.sc-panel li.sc-grup { padding: 10px 10px 4px; font: 700 11px var(--f-judul); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); cursor: default; }
+.sc-kosong { padding: 14px; text-align: center; color: var(--ink-3); font-size: 13.5px; }
+@media (max-width: 767px) { .sc-panel li[role=option] { padding-top: 11px; padding-bottom: 11px; } }

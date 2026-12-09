@@ -64,7 +64,7 @@ var Geo = {
       var q = ($('[data-cari-sumber]', el).value || '').toLowerCase(), v = $('[name=id_data]', fm).value, w = $('[data-sumber-daftar]', el);
       var cocok = sumber.filter(function (x) { return !q || (x.no + ' ' + x.nama).toLowerCase().indexOf(q) >= 0; });
       w.innerHTML = cocok.length ? cocok.slice(0, 200).map(function (x) { return '<button type="button" class="geo-src' + (x.id === v ? ' aktif' : '') + '" data-src="' + e(x.id) + '"><span class="no">' + e(x.no || '·') + '</span><span>' + e(x.nama) + '</span>' + (x.id === v ? I('checkCircle', 'kecil') : '') + '</button>'; }).join('') + (cocok.length > 200 ? '<p class="redup kecil" style="margin:6px 4px">' + (cocok.length - 200) + ' data lain, persempit pencarian.</p>' : '')
-        : '<p class="redup kecil" style="margin:8px 4px">' + (sumber.length ? 'Tidak ada yang cocok.' : 'Daftar data OPD ini kosong.') + '</p>';
+        : '<p class="redup kecil" style="margin:8px 4px">' + (sumber.length ? 'Tidak ada yang cocok.' : (Sesi.me.peran === 'OPD' || ($('[name=opd]', fm) || {}).value) ? 'Daftar data OPD ini kosong.' : 'Pilih OPD produsen terlebih dahulu.') + '</p>';
       var pilih = sumber.filter(function (x) { return x.id === v; })[0]; if (pilih) { var a = $('.geo-src.aktif', w); if (a && !q) a.scrollIntoView({ block: 'nearest' }); }
     };
     var muatSumber = function (k) {

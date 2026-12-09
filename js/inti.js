@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.12';
+var VERSI = '1.0.13';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -910,6 +910,114 @@ document.addEventListener('keydown', function (ev) {
   else if (ev.key === 'Escape') { if (c.classList.contains('buka')) { ev.stopPropagation(); Combo.tutup(c, true); } }
   else if (ev.key === 'Tab') { if (cur && c.classList.contains('buka') && $('[role=combobox]', c).value) Combo.pilih(c, cur); else Combo.tutup(c, true); }
 });
+
+/* =============== SelectCari: semua <select> bawaan diganti dropdown modern yang bisa diketik untuk menyaring.
+   <select> asli tetap ada (tersembunyi) sebagai sumber nilai, jadi formulir, onchange, dan UI.bacaForm tetap bekerja. */
+var SelectCari = {
+  norm: function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); },
+  pasang: function (sel) {
+    if (sel.dataset.cari || sel.multiple || sel.size > 1 || sel.closest('[data-polos]')) return;
+    sel.dataset.cari = '1';
+    var w = document.createElement('div'); w.className = 'sc' + (sel.classList.contains('k') ? ' k' : '');
+    if (sel.style.cssText) w.style.cssText = sel.style.cssText;
+    sel.parentNode.insertBefore(w, sel); w.appendChild(sel); sel.classList.add('sc-asli'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'sc-tombol ' + sel.className.replace(/\bsc-asli\b/, '');
+    b.setAttribute('role', 'combobox'); b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-expanded', 'false');
+    var lbl = sel.id && document.querySelector('label[for="' + sel.id + '"]'); if (lbl) { b.id = sel.id + '-sc'; lbl.htmlFor = b.id; } else if (sel.getAttribute('aria-label')) b.setAttribute('aria-label', sel.getAttribute('aria-label'));
+    b.innerHTML = '<span class="sc-teks"></span>'; w.appendChild(b);
+    sel._sc = b; SelectCari.sinkron(sel);
+    sel.addEventListener('change', function () { SelectCari.sinkron(sel); });
+    b.addEventListener('click', function () { SelectCari.panel ? SelectCari.tutup() : SelectCari.buka(sel, ''); });
+    b.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); SelectCari.buka(sel, ''); }
+      else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); SelectCari.buka(sel, ev.key); }
+    });
+  },
+  sinkron: function (sel) {
+    var b = sel._sc; if (!b) return;
+    var o = sel.options[sel.selectedIndex];
+    $('.sc-teks', b).textContent = o ? o.text : '';
+    b.classList.toggle('sc-belum', !o || o.value === '');
+    b.disabled = sel.disabled;
+  },
+  buka: function (sel, awal) {
+    SelectCari.tutup();
+    if (sel.disabled) return;
+    var b = sel._sc, p = document.createElement('div'), banyak = sel.options.length > 5 || awal;
+    p.className = 'sc-panel'; p.setAttribute('role', 'presentation');
+    p.innerHTML = (banyak ? '<div class="sc-cari">' + I('search', 'kecil') + '<input type="text" placeholder="Ketik untuk mencari…" aria-label="Cari pilihan" autocomplete="off"></div>' : '') + '<ul role="listbox"></ul><div class="sc-kosong" hidden>Tidak ada yang cocok</div>';
+    var ul = $('ul', p), item = [];
+    Array.prototype.forEach.call(sel.children, function (ch) {
+      var tambah = function (o, grup) {
+        if (o.hidden) return;
+        var li = document.createElement('li'); li.setAttribute('role', 'option'); li.dataset.i = o.index; li.textContent = o.text;
+        if (o.disabled) li.className = 'mati'; if (o.index === sel.selectedIndex) { li.classList.add('dipilih'); li.setAttribute('aria-selected', 'true'); }
+        li._k = SelectCari.norm(o.text + ' ' + o.value + ' ' + (grup || '')); ul.appendChild(li); item.push(li);
+      };
+      if (ch.tagName === 'OPTGROUP') { var g = document.createElement('li'); g.className = 'sc-grup'; g.textContent = ch.label; g._grup = 1; ul.appendChild(g); Array.prototype.forEach.call(ch.children, function (o) { tambah(o, ch.label); }); }
+      else tambah(ch);
+    });
+    document.body.appendChild(p); SelectCari.panel = p; SelectCari.sel = sel; b.setAttribute('aria-expanded', 'true'); b.classList.add('buka');
+    SelectCari.posisi();
+    var cari = $('input', p), aktif = null;
+    var sorot = function (li) { if (aktif) aktif.classList.remove('aktif'); aktif = li; if (li) { li.classList.add('aktif'); li.scrollIntoView({ block: 'nearest' }); } };
+    var tampak = function () { return item.filter(function (li) { return !li.hidden && !li.classList.contains('mati'); }); };
+    var saring = function () {
+      var kata = SelectCari.norm(cari ? cari.value : '').split(' ').filter(String), n = 0;
+      item.forEach(function (li) { var ok = kata.every(function (k) { return li._k.indexOf(k) >= 0; }); li.hidden = !ok; if (ok) n++; });
+      $$('.sc-grup', ul).forEach(function (g) { var x = g.nextElementSibling, ada = false; while (x && !x._grup) { if (!x.hidden) ada = true; x = x.nextElementSibling; } g.hidden = !ada; });
+      $('.sc-kosong', p).hidden = n > 0; sorot(kata.length ? tampak()[0] : ($('.dipilih', ul) || tampak()[0]));
+    };
+    var pilih = function (li) {
+      if (!li || li.classList.contains('mati')) return;
+      var lama = sel.selectedIndex; sel.selectedIndex = Number(li.dataset.i); SelectCari.tutup(); b.focus();
+      if (lama !== sel.selectedIndex) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } else SelectCari.sinkron(sel);
+    };
+    if (cari) { cari.value = awal || ''; cari.addEventListener('input', saring); setTimeout(function () { cari.focus(); var n = cari.value.length; cari.setSelectionRange(n, n); }, 0); }
+    else setTimeout(function () { ul.tabIndex = -1; ul.focus(); }, 0);
+    saring();
+    ul.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    ul.addEventListener('click', function (ev) { var li = ev.target.closest('li[role=option]'); if (li) pilih(li); });
+    ul.addEventListener('mousemove', function (ev) { var li = ev.target.closest('li[role=option]'); if (li && li !== aktif && !li.classList.contains('mati')) sorot(li); });
+    p.addEventListener('keydown', function (ev) {
+      var v = tampak(), i = v.indexOf(aktif);
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); sorot(v[Math.min(v.length - 1, i + 1)]); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); sorot(v[Math.max(0, i - 1)]); }
+      else if (ev.key === 'Home' && !cari) { ev.preventDefault(); sorot(v[0]); }
+      else if (ev.key === 'End' && !cari) { ev.preventDefault(); sorot(v[v.length - 1]); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); pilih(aktif); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); SelectCari.tutup(); b.focus(); }
+      else if (ev.key === 'Tab') SelectCari.tutup();
+      else if (!cari && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) { var h = SelectCari.norm(ev.key), j = v.filter(function (li) { return li._k.indexOf(h) === 0; }); if (j.length) sorot(j[(j.indexOf(aktif) + 1) % j.length]); }
+    });
+  },
+  posisi: function () {
+    var p = SelectCari.panel; if (!p) return;
+    var r = SelectCari.sel._sc.getBoundingClientRect(), w = Math.max(r.width, 240), bawah = window.innerHeight - r.bottom - 12, atas = r.top - 12;
+    p.style.width = Math.min(w, window.innerWidth - 16) + 'px'; p.style.left = Math.max(8, Math.min(window.innerWidth - Math.min(w, window.innerWidth - 16) - 8, r.left)) + 'px';
+    var naik = bawah < 260 && atas > bawah, maks = Math.max(160, Math.min(360, naik ? atas : bawah));
+    p.style.maxHeight = maks + 'px';
+    if (naik) { p.style.top = ''; p.style.bottom = (window.innerHeight - r.top + 6) + 'px'; p.classList.add('naik'); } else { p.style.bottom = ''; p.style.top = (r.bottom + 6) + 'px'; p.classList.remove('naik'); }
+  },
+  tutup: function () {
+    var p = SelectCari.panel; if (!p) return;
+    p.remove(); SelectCari.panel = null;
+    var b = SelectCari.sel && SelectCari.sel._sc; if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('buka'); }
+    SelectCari.sel = null;
+  },
+  pindai: function (akar) { $$('select', akar || document).forEach(SelectCari.pasang); $$('select[data-cari]', akar || document).forEach(SelectCari.sinkron); }
+};
+document.addEventListener('mousedown', function (ev) { if (SelectCari.panel && !SelectCari.panel.contains(ev.target) && !(SelectCari.sel && SelectCari.sel._sc.contains(ev.target))) SelectCari.tutup(); }, true);
+window.addEventListener('resize', function () { SelectCari.tutup(); });
+document.addEventListener('scroll', function (ev) { if (SelectCari.panel && !SelectCari.panel.contains(ev.target)) SelectCari.posisi(); }, true);
+(function () {
+  var jadwal = null, mulai = function () {
+    SelectCari.pindai(document);
+    new MutationObserver(function () { if (jadwal) return; jadwal = setTimeout(function () { jadwal = null; SelectCari.pindai(document); if (SelectCari.sel && !document.body.contains(SelectCari.sel)) SelectCari.tutup(); }, 0); })
+      .observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
+})();
 
 /* =============== polling adaptif (hanya saat tab terlihat): 60 dtk aktif, 180 dtk diam */
 var Polling = {
