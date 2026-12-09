@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.6', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.7', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -1135,6 +1135,33 @@ CC.A['rom.get'] = { peran: R_SEMUA, fn: function (ctx, p) {
   return { opd: kode, ada: opd.romantik_ada || '', dijawab_oleh: opd.romantik_oleh || '', dijawab: opd.romantik_ts || '', kegiatan: rows.map(CC.romPublik) };
 }};
 
+/* Statistik usulan Romantik tahun berjalan (tahun data aplikasi) untuk seluruh OPD */
+CC.A['rom.ringkas'] = { peran: ['SUPER_ADMIN', 'PIC', 'PIMPINAN'], fn: function (ctx) {
+  var opd = CC.env.db.all('OPD').filter(function (o) { return o.aktif !== 'TIDAK'; });
+  var keg = CC.env.db.all('ROMANTIK').filter(function (r) { return r.dihapus !== 'YA'; });
+  var nItem = CC.ROM_ITEMS.length, perCara = {}, perBulan = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], perItem = {}, siapPenuh = 0, totSiap = 0, perOpd = {};
+  CC.CARA_KEGIATAN.forEach(function (c) { perCara[c] = 0; });
+  CC.ROM_ITEMS.forEach(function (it) { perItem[it.kode] = { SIAP: 0, PROSES: 0, BELUM: 0 }; });
+  keg.forEach(function (r) {
+    var c = CC.json(r.checklist, {}), n = CC.romSiap(r);
+    perCara[r.cara] = (perCara[r.cara] || 0) + 1;
+    var b = Number(String(r.tanggal_lapangan || '').slice(5, 7)); if (b >= 1 && b <= 12) perBulan[b - 1]++;
+    CC.ROM_ITEMS.forEach(function (it) { var v = CC.ROM_STATUS[c[it.kode]] ? c[it.kode] : 'BELUM'; perItem[it.kode][v]++; });
+    totSiap += n; if (n === nItem) siapPenuh++;
+    var o = perOpd[r.kode_opd] = perOpd[r.kode_opd] || { n: 0, siap: 0, penuh: 0, terakhir: '' };
+    o.n++; o.siap += n; if (n === nItem) o.penuh++; if (String(r.diperbarui || r.dibuat) > o.terakhir) o.terakhir = String(r.diperbarui || r.dibuat);
+  });
+  var rows = opd.map(function (o) {
+    var x = perOpd[o.kode] || { n: 0, siap: 0, penuh: 0, terakhir: '' };
+    return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, jawab: o.romantik_ada || '', n: x.n, penuh: x.penuh, persen: x.n ? Math.round(x.siap / (x.n * nItem) * 100) : 0, terakhir: x.terakhir || o.romantik_ts || '' };
+  });
+  return {
+    tahun: CC.APP.tahunData, total: keg.length, opd: opd.length, siapPenuh: siapPenuh, persenSiap: keg.length ? Math.round(totSiap / (keg.length * nItem) * 100) : 0,
+    jawabYa: rows.filter(function (r) { return r.jawab === 'YA'; }).length, jawabTidak: rows.filter(function (r) { return r.jawab === 'TIDAK'; }).length,
+    opdKegiatan: rows.filter(function (r) { return r.n > 0; }).length, perCara: perCara, perBulan: perBulan, perItem: perItem, rows: rows
+  };
+}};
+
 CC.A['rom.jawab'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd), ada = CC.str(p.ada).toUpperCase();
   if (ada !== 'YA' && ada !== 'TIDAK') throw CC.galat('VALIDATION', 'Pilih Ya atau Tidak.');
@@ -1758,7 +1785,7 @@ CC.A['notif.baca'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   else {
     var ada = CC.str(u.notif_dibaca).split(',').filter(String);
     (p.ids || []).forEach(function (id) { if (ada.indexOf(id) < 0) ada.push(CC.str(id, 40)); });
-    CC.env.db.update('PENGGUNA', u.id, { notif_dibaca: ada.slice(-80).join(',') });
+    CC.env.db.update('PENGGUNA', u.id, { notif_dibaca: ada.slice(-300).join(',') });
   }
   return { ok: true };
 }};

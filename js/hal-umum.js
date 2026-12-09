@@ -235,18 +235,23 @@ Router.daftar('notifikasi', {
   judul: 'Notifikasi <span class="pill" style="vertical-align:middle;margin-left:8px">Pusat Informasi & Pengingat</span>', sub: '', cari: 'Cari notifikasi…', kerangka: 'daftar',
   muat: function () { return [['notif.list', {}]]; },
   render: function (ctx, h) {
-    var d = h[0], st = ctx.st, f = st.f || 'SEMUA', q = String(st.cari || '').toLowerCase();
+    var d = h[0], st = ctx.st, f = st.f || 'SEMUA', q = String(st.cari || '').toLowerCase(); st.pilihN = st.pilihN || {};
     Shell.badge({ notif: d.belum, usulan: Sesi.boot.badge.usulan });
     var items = d.items.filter(function (n) { return (f === 'SEMUA' || (f === 'BARU' ? n.baru : n.modul === f)) && (!q || (n.judul + ' ' + n.isi).toLowerCase().indexOf(q) >= 0); });
+    Object.keys(st.pilihN).forEach(function (id) { if (!d.items.some(function (n) { return n.id === id && n.baru; })) delete st.pilihN[id]; });
+    var hl = Hal.potong(items, st), baruTampil = hl.rows.filter(function (n) { return n.baru; }), nPilih = Object.keys(st.pilihN).length;
     var warna = { INFO: '#79767D', SUKSES: '#16A34A', PERINGATAN: '#A16207' };
     var chip = function (k, l, n) { return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f="' + k + '">' + l + (n !== undefined ? ' <span class="n">(' + n + ')</span>' : '') + '</button>'; };
     var modulAda = {}; d.items.forEach(function (n) { if (n.modul) modulAda[n.modul] = 1; });
     var kiri = '<div class="kolom"><div class="kartu"><div class="baris">' + '<div class="chips" style="flex:1">' + chip('SEMUA', 'Semua', d.items.length) + chip('BARU', 'Belum Dibaca', d.belum) +
       Object.keys(MODUL_NOTIF).filter(function (k) { return modulAda[k]; }).map(function (k) { return chip(k, MODUL_NOTIF[k]); }).join('') + '</div>' +
       '<button class="btn utama k" data-aksi="semua"' + (d.belum ? '' : ' disabled') + '>' + I('checkCheck') + 'Tandai semua dibaca</button></div></div>' +
-      '<div class="kartu" style="padding:0;overflow:hidden">' + (items.length ? items.map(function (n) {
-        return '<div class="notif-it' + (n.baru ? ' baru' : '') + '" data-n="' + e(n.id) + '" data-tautan="' + e(n.tautan || '') + '" tabindex="0"><span class="dot" style="background:' + (warna[n.jenis] || '#79767D') + '"></span><div><b>' + e(n.judul) + '</b><p>' + e(n.isi) + '</p></div><span class="redup kecil" style="white-space:nowrap">' + e(waktuLalu(n.dibuat)) + '</span></div>';
-      }).join('') : UI.kosong('notif', 'Tidak ada notifikasi', f === 'BARU' ? 'Semua pemberitahuan sudah dibaca.' : 'Pemberitahuan dari desk akan muncul di sini.')) + '</div></div>';
+      '<div class="kartu" style="padding:0;overflow:hidden">' + (baruTampil.length ? '<div class="notif-alat"><label class="cek" style="padding:0"><input type="checkbox" data-pilih-n-semua' + (baruTampil.every(function (n) { return st.pilihN[n.id]; }) ? ' checked' : '') + '> <span class="kecil tebal">Pilih semua yang belum dibaca (' + baruTampil.length + ')</span></label><span class="spasi"></span>' +
+        (nPilih ? '<button class="btn utama k" data-aksi="baca-pilih">' + I('check') + 'Tandai ' + nPilih + ' dibaca</button><button class="btn hantu k" data-aksi="batal-n">Batal</button>' : '<span class="redup kecil">Centang notifikasi untuk menandai sudah dibaca</span>') + '</div>' : '') +
+      (items.length ? hl.rows.map(function (n) {
+        var cek = n.baru ? '<label class="cek notif-cek" title="Pilih"><input type="checkbox" data-pilih-n="' + e(n.id) + '"' + (st.pilihN[n.id] ? ' checked' : '') + ' aria-label="Pilih notifikasi ' + e(n.judul) + '"></label>' : '<span class="notif-cek"></span>';
+        return '<div class="notif-it' + (n.baru ? ' baru' : '') + (st.pilihN[n.id] ? ' dipilih' : '') + '" data-n="' + e(n.id) + '" data-tautan="' + e(n.tautan || '') + '" tabindex="0">' + cek + '<span class="dot" style="background:' + (warna[n.jenis] || '#79767D') + '"></span><div><b>' + e(n.judul) + '</b><p>' + e(n.isi) + '</p></div><span class="redup kecil" style="white-space:nowrap">' + e(waktuLalu(n.dibuat)) + '</span></div>';
+      }).join('') + '<div style="padding:0 16px">' + Hal.kaki(hl, 'notifikasi') + '</div>' : UI.kosong('notif', 'Tidak ada notifikasi', f === 'BARU' ? 'Semua pemberitahuan sudah dibaca.' : 'Pemberitahuan dari desk akan muncul di sini.')) + '</div></div>';
     var kanan = '<div class="kolom kolom-kanan"><div class="kartu"><div class="kartu-h"><h3>Ringkasan Aktivitas</h3></div><div class="grid g3" style="gap:10px">' +
       [['INFO', 'Info', 'lavender', '#79767D'], ['SUKSES', 'Sukses', 'mint', '#16A34A'], ['PERINGATAN', 'Peringatan', 'peach', '#A16207']].map(function (x) { return '<div class="tile ' + x[2] + '"><i style="width:8px;height:8px;border-radius:50%;background:' + x[3] + '"></i><b>' + d.ringkas[x[0]] + '</b><span class="kecil">' + x[1] + '</span></div>'; }).join('') + '</div></div>' +
       '<div class="kartu"><div class="kartu-h"><h3>Preferensi Pengingat</h3><span class="kanan pill p-hijau k">Aktif</span></div><div style="display:grid;gap:14px">' +
@@ -255,7 +260,16 @@ Router.daftar('notifikasi', {
       '<p class="redup kecil" style="margin:0">Kode masuk (OTP) dan sandi sementara tetap dikirim walau WhatsApp dimatikan.</p></div></div></div>';
     ctx.on('click', '[data-f]', function (ev, b) { st.f = b.dataset.f; Router.segarkanDiam(); });
     ctx.aksi('semua', function () { simpan('notif.baca', { semua: true }, { sukses: 'Semua notifikasi ditandai dibaca', overlay: false }); });
+    Hal.pasang(ctx, st);
+    ctx.on('change', '[data-pilih-n]', function (ev, x) { if (x.checked) st.pilihN[x.dataset.pilihN] = 1; else delete st.pilihN[x.dataset.pilihN]; Router.segarkanDiam(); });
+    ctx.on('change', '[data-pilih-n-semua]', function (ev, x) { baruTampil.forEach(function (n) { if (x.checked) st.pilihN[n.id] = 1; else delete st.pilihN[n.id]; }); Router.segarkanDiam(); });
+    ctx.aksi('batal-n', function () { st.pilihN = {}; Router.segarkanDiam(); });
+    ctx.aksi('baca-pilih', function () {
+      var ids = Object.keys(st.pilihN); if (!ids.length) return;
+      simpan('notif.baca', { ids: ids }, { sukses: ids.length + ' notifikasi ditandai dibaca', overlay: false }).then(function () { st.pilihN = {}; }, function () { });
+    });
     ctx.on('click', '[data-n]', function (ev, el) {
+      if (ev.target.closest('.notif-cek')) return;
       var id = el.dataset.n, tautan = el.dataset.tautan;
       if (el.classList.contains('baru')) T('notif.baca', { ids: [id] }, { diam: true }).then(function () { Shell.badge({ notif: Math.max(0, Sesi.boot.badge.notif - 1), usulan: Sesi.boot.badge.usulan }); }).catch(function () { });
       el.classList.remove('baru');

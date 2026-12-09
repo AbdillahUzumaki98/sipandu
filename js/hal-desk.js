@@ -142,7 +142,7 @@ function romRencana(ctx, d) {
     if (d.ada === 'TIDAK') {
       isi = '<div class="kartu">' + UI.kosong('ok', 'Romantik selesai untuk OPD ini', 'OPD tidak memiliki kegiatan pengumpulan data sendiri pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
     } else if (d.ada === 'YA') {
-      isi = (d.kegiatan.length ? '<div class="kartu baris" style="padding:14px 18px"><div class="chip-ikon lavender k">' + I('target') + '</div><div style="flex:1;min-width:180px"><b>' + d.kegiatan.length + ' kegiatan pengumpulan data</b><div class="redup kecil">Kegiatan terbaru tampil paling atas.</div></div>' +
+      isi = (d.kegiatan.length ? RomStat.ringkasOpd(d) : '') + (d.kegiatan.length ? '<div class="kartu baris" style="padding:14px 18px"><div class="chip-ikon lavender k">' + I('target') + '</div><div style="flex:1;min-width:180px"><b>' + d.kegiatan.length + ' kegiatan pengumpulan data</b><div class="redup kecil">Kegiatan terbaru tampil paling atas.</div></div>' +
         (tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>' : '') +
         (d.kegiatan.length ? d.kegiatan.slice().reverse().map(function (keg) {
         var tahap = tahapRomantik(keg), ed = st.ed[keg.id] || keg.checklist, siap = K().romItems.filter(function (it) { return ed[it.kode] === 'SIAP'; }).length, nItem = K().romItems.length;
@@ -347,12 +347,56 @@ var Monev = {
   }
 };
 
+/* Statistik usulan Romantik tahun berjalan (seluruh OPD) */
+var RomStat = {
+  html: function (ctx, d) {
+    var st = ctx.st, f = st.fRom || 'SEMUA', K2 = K(), items = K2.romItems || [], BLN2 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var belum = d.opd - d.jawabYa - d.jawabTidak, pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+    var kpi = [['Usulan kegiatan ' + d.tahun, d.total, '', d.opdKegiatan + ' OPD mengusulkan', 'lavender', 'fileText'],
+      ['OPD menjawab "Ya"', d.jawabYa, '/' + d.opd, belum + ' OPD belum menjawab · ' + d.jawabTidak + ' tidak', 'mint', 'checkCircle'],
+      ['Kesiapan dokumen', d.persenSiap + '%', '', 'rata-rata ' + items.length + ' butir persyaratan', 'sky', 'target'],
+      ['Siap diajukan ke BPS', d.siapPenuh, '/' + d.total, pct(d.siapPenuh, d.total) + '% semua butir siap', 'peach', 'badge']];
+    var kpiHtml = '<div class="monev-kpi">' + kpi.map(function (x) { return '<div class="kartu monev-k" style="cursor:default"><div class="chip-ikon ' + x[4] + '">' + I(x[5]) + '</div><div><b>' + x[1] + '<small>' + x[2] + '</small></b><span>' + e(x[0]) + '</span><em>' + e(x[3]) + '</em></div></div>'; }).join('') + '</div>';
+    var maks = Math.max.apply(null, d.perBulan.concat([1]));
+    var bulan = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lime">' + I('calendar') + '</div><div><h3>Jadwal turun lapangan</h3><div class="sub">Jumlah kegiatan per bulan pelaksanaan</div></div></div><div class="rom-bulan">' +
+      d.perBulan.map(function (n, i) { return '<div title="' + BLN2[i] + ': ' + n + ' kegiatan"><i style="height:' + Math.round(n / maks * 100) + '%"></i><b>' + (n || '') + '</b><span>' + BLN2[i] + '</span></div>'; }).join('') + '</div></div>';
+    var cara = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon peach">' + I('layers') + '</div><h3>Cara pengumpulan data</h3></div><div style="display:grid;gap:10px">' +
+      Object.keys(d.perCara).map(function (c) { var n = d.perCara[c]; return '<div><div class="baris kecil" style="justify-content:space-between"><span>' + e(c) + '</span><b>' + n + '</b></div><div class="bar-tipis"><i style="width:' + pct(n, d.total) + '%"></i></div></div>'; }).join('') + '</div></div>';
+    var butir = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('checkCheck') + '</div><div><h3>Kesiapan per persyaratan</h3><div class="sub">Siap · Dalam proses · Belum ada</div></div></div><div style="display:grid;gap:10px">' +
+      items.map(function (it) { var x = d.perItem[it.kode] || { SIAP: 0, PROSES: 0, BELUM: 0 }; return '<div><div class="baris kecil" style="justify-content:space-between"><span>' + e(it.teks) + '</span><span class="redup">' + x.SIAP + ' / ' + x.PROSES + ' / ' + x.BELUM + '</span></div><div class="bar-tiga"><i class="s" style="width:' + pct(x.SIAP, d.total) + '%"></i><i class="p" style="width:' + pct(x.PROSES, d.total) + '%"></i></div></div>'; }).join('') + '</div></div>';
+    var rows = d.rows.filter(function (r) { return f === 'SEMUA' || (f === 'ADA' ? r.n > 0 : f === 'TIDAK' ? r.jawab === 'TIDAK' : !r.jawab); }).sort(function (a, b) { return b.n - a.n || String(a.nama).localeCompare(b.nama); });
+    var hl = Hal.potong(rows, st), chip = function (k, l, n) { return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f-rom="' + k + '">' + l + ' <span class="n">(' + n + ')</span></button>'; };
+    var tabel = '<div class="kartu" style="padding:0;overflow:hidden"><div class="baris" style="padding:16px 18px"><h3 style="margin:0;flex:1">Usulan per OPD</h3><div class="chips">' + chip('SEMUA', 'Semua', d.rows.length) + chip('ADA', 'Mengusulkan', d.opdKegiatan) + chip('BELUM', 'Belum menjawab', belum) + chip('TIDAK', 'Tidak ada kegiatan', d.jawabTidak) + '</div></div>' +
+      '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr><th>OPD</th><th>Jawaban</th><th style="text-align:right">Kegiatan</th><th>Kesiapan</th><th>Diperbarui</th><th></th></tr></thead><tbody>' +
+      hl.rows.map(function (r) { return '<tr><td><b>' + e(r.singkatan || r.kode) + '</b><div class="redup kecil">' + e(r.nama) + '</div></td><td data-l="Jawaban">' + (r.jawab === 'YA' ? '<span class="pill k p-hijau">Ya</span>' : r.jawab === 'TIDAK' ? '<span class="pill k">Tidak</span>' : '<span class="pill k p-kuning">Belum</span>') + '</td>' +
+        '<td data-l="Kegiatan" style="text-align:right" class="tnum"><b>' + r.n + '</b>' + (r.penuh ? ' <span class="redup kecil">(' + r.penuh + ' siap)</span>' : '') + '</td><td data-l="Kesiapan">' + (r.n ? '<div class="bar-tipis" style="min-width:90px"><i style="width:' + r.persen + '%"></i></div><span class="kecil">' + r.persen + '%</span>' : '<span class="redup">-</span>') + '</td>' +
+        '<td data-l="Diperbarui" class="redup kecil">' + (r.terakhir ? e(waktuLalu(r.terakhir)) : '-') + '</td><td class="aksi-sel" style="text-align:right"><button class="btn k hantu" data-buka-opd="' + e(r.kode) + '">Buka' + I('arrowR', 'kecil') + '</button></td></tr>'; }).join('') +
+      '</tbody></table></div><div style="padding:0 16px">' + Hal.kaki(hl, 'OPD') + '</div></div>';
+    Hal.pasang(ctx, st);
+    ctx.on('click', '[data-f-rom]', function (ev, b) { st.fRom = b.dataset.fRom; st.hal = 1; Router.segarkanDiam(); });
+    ctx.on('click', '[data-buka-opd]', function (ev, b) { Sesi.setOpd(b.dataset.bukaOpd); Shell.terpasang = false; HST.romantik = { tab: 'rencana' }; Router.tampilkan(); });
+    return '<div class="kartu monev-kepala"><div class="chip-ikon lavender">' + I('badge') + '</div><div style="flex:1;min-width:220px"><h3>Usulan Romantik ' + e(d.tahun) + '</h3><div class="sub">Kegiatan statistik yang direncanakan OPD dan kesiapan dokumen rekomendasi BPS · data langsung dari isian OPD</div></div></div>' +
+      kpiHtml + '<div class="grid g3 rom-stat">' + bulan + cara + butir + '</div>' + tabel;
+  },
+  ringkasOpd: function (d) {                                 // baris statistik di tab Rencana (satu OPD)
+    var n = d.kegiatan.length, items = (K().romItems || []).length, siap = 0, penuh = 0;
+    d.kegiatan.forEach(function (k) { var x = 0; Object.keys(k.checklist || {}).forEach(function (c) { if (k.checklist[c] === 'SIAP') x++; }); siap += x; if (x === items) penuh++; });
+    var t = [['Usulan kegiatan ' + Sesi.boot.app.tahun, n, 'lavender', 'fileText'], ['Siap diajukan ke BPS', penuh + '/' + n, 'peach', 'badge'], ['Kesiapan dokumen', (n ? Math.round(siap / (n * items) * 100) : 0) + '%', 'sky', 'target']];
+    return '<div class="grid g3" style="gap:12px">' + t.map(function (x) { return '<div class="kartu baris" style="padding:14px 16px;flex-wrap:nowrap"><div class="chip-ikon ' + x[2] + ' k">' + I(x[3]) + '</div><div><b style="font:800 22px var(--f-judul)">' + x[1] + '</b><div class="redup kecil">' + e(x[0]) + '</div></div></div>'; }).join('') + '</div>';
+  }
+};
+
 Router.daftar('romantik', {
   judul: 'Romantik', sub: function () { return Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA' ? 'Monitoring rekomendasi statistik semua OPD' : 'Usulan tahun berjalan dan pendampingan rencana ' + Sesi.boot.app.tahun; },
   label: 'Romantik', tanpaCari: true,
-  muat: function () { var semua = Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA'; return semua ? [['monev.get', {}]] : [['monev.get', { opd: Sesi.p() }], ['rom.get', { opd: Sesi.p() }]]; },
+  muat: function () { var semua = Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA'; return semua ? [['monev.get', {}], ['rom.ringkas', {}]] : [['monev.get', { opd: Sesi.p() }], ['rom.get', { opd: Sesi.p() }]]; },
   render: function (ctx, h) {
-    if (Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA') return Monev.dasbor(ctx, h[0]);
+    if (Sesi.me.peran !== 'OPD' && Sesi.opd === 'SEMUA') {
+      var st0 = ctx.st, tab0 = st0.tabS || 'monev';
+      var tabs0 = '<div class="segmen" role="tablist" style="justify-self:start">' + [['monev', 'Monev Usulan ' + h[0].tahun], ['usulan', 'Usulan Romantik ' + h[1].tahun + ' <span class="pill k" style="margin-left:4px">' + h[1].total + '</span>']].map(function (x) { return '<button role="tab" aria-selected="' + (tab0 === x[0]) + '" class="' + (tab0 === x[0] ? 'aktif' : '') + '" data-tab-roms="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+      ctx.on('click', '[data-tab-roms]', function (ev, b) { st0.tabS = b.dataset.tabRoms; st0.hal = 1; Router.segarkanDiam(); });
+      return '<div style="display:grid;gap:16px">' + tabs0 + (tab0 === 'monev' ? Monev.dasbor(ctx, h[0]) : RomStat.html(ctx, h[1])) + '</div>';
+    }
     var st = ctx.st, tab = st.tab || 'usulan', th = Sesi.boot.app.tahun, m = h[0];
     var tabs = '<div class="segmen" role="tablist" style="justify-self:start">' + [['usulan', 'Usulan ' + m.tahun], ['rencana', 'Rencana ' + th]].map(function (x) { return '<button role="tab" aria-selected="' + (tab === x[0]) + '" class="' + (tab === x[0] ? 'aktif' : '') + '" data-tab-rom="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     ctx.on('click', '[data-tab-rom]', function (ev, b) { st.tab = b.dataset.tabRom; Router.segarkanDiam(); });

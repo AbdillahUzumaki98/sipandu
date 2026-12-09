@@ -756,3 +756,16 @@ textarea.tumbuh { resize: vertical; min-height: 76px; overflow: hidden; line-hei
 .impor-kak td.nilai { max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .impor-kak .beda { color: #A16207; font-size: 12px; }
 .impor-kak .wadah { max-height: 52vh; overflow: auto; }
+/* v1.0.7 · statistik Romantik & centang notifikasi */
+.rom-stat { align-items: start; }
+.rom-bulan { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 150px; align-items: end; }
+.rom-bulan > div { display: grid; grid-template-rows: 1fr auto auto; height: 100%; text-align: center; font-size: 11px; }
+.rom-bulan i { align-self: end; display: block; background: #A78BFA; border-radius: 4px 4px 0 0; min-height: 2px; }
+.rom-bulan b { font-size: 11px; } .rom-bulan span { color: var(--ink-3); }
+.bar-tipis, .bar-tiga { height: 8px; border-radius: 99px; background: #EEEDF2; overflow: hidden; display: flex; margin-top: 4px; }
+.bar-tipis i { background: #16A34A; display: block; } .bar-tiga i.s { background: #16A34A; } .bar-tiga i.p { background: #F59E0B; }
+.notif-alat { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--garis); background: #FAFAFC; }
+.notif-it .notif-cek { display: inline-flex; align-items: center; width: 20px; flex: none; padding: 0; margin: 0; }
+.notif-it.dipilih { background: #F4F8E3; }
+.notif-it { grid-template-columns: 20px 14px minmax(0, 1fr) auto; }
+@media (max-width: 560px) { .notif-it { grid-template-columns: 20px 10px minmax(0, 1fr); } .notif-it > .redup { grid-column: 3; } }
