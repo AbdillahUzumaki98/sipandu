@@ -92,19 +92,34 @@ var Admin = {
   },
   /* ---------- Desk KAK & Romantik: template pengingat (Admin & Super Admin), jeda jadwal dan label proses Romantik (Super Admin) */
   desk: function (ctx, h, st) {
-    var d = h[0], sup = Sesi.me.peran === 'SUPER_ADMIN', asal = JSON.stringify([d.tpl, d.items, d.jeda]);
-    if (st.deskAsal !== asal) { st.deskAsal = asal; st.tpl = JSON.parse(JSON.stringify(d.tpl)); st.items = JSON.parse(JSON.stringify(d.items)); }
-    var VAR = [['nama', 'nama penerima'], ['opd', 'nama OPD'], ['kegiatan', 'judul kegiatan'], ['progres', 'kemajuan KAK (%)'], ['status', 'draf / sudah dikirim'], ['batas', 'batas desk'], ['sisa', 'sisa hari'], ['link', 'alamat SIPANDU'], ['instansi', 'nama instansi']];
-    var contoh = { nama: 'Rina Wijaya', opd: 'Dinas Pendidikan', kegiatan: 'Kompilasi Data Kependidikan Kabupaten Kediri', progres: '64', status: 'masih draf', batas: tglPanjang((Sesi.boot.app.setelan || {}).BATAS_DESK || isoHari()), sisa: '12', link: location.origin + location.pathname, instansi: (Sesi.boot.app.setelan || {}).NAMA_INSTANSI || '' };
-    var bacaTpl = function () { return $$('[data-tpl-i]', ctx.el).map(function (w) { return { judul: $('[data-tpl-judul]', w).value, isi: $('[data-tpl-isi]', w).value }; }); };
+    var d = h[0], sup = Sesi.me.peran === 'SUPER_ADMIN';
+    var asal = JSON.stringify([d.tpl, d.tplData, d.items, d.jeda]);
+    if (st.deskAsal !== asal) { st.deskAsal = asal; st.tpl = JSON.parse(JSON.stringify(d.tpl)); st.tplData = JSON.parse(JSON.stringify(d.tplData || [])); st.items = JSON.parse(JSON.stringify(d.items)); }
+    var setelan = Sesi.boot.app.setelan || {};
+    /* dua jenis template pengingat (seragam): Desk KAK & Pemutakhiran Data */
+    var JENIS = {
+      tpl: { judul: 'Template pengingat Desk KAK', sub: 'Dipakai tombol <b>Ingatkan OPD</b> di Desk KAK (tab Usulan dan Proses).', bawaan: d.tplBawaan,
+        VAR: [['nama', 'nama penerima'], ['opd', 'nama OPD'], ['kegiatan', 'judul kegiatan'], ['progres', 'kemajuan KAK (%)'], ['status', 'draf / sudah dikirim'], ['batas', 'batas desk'], ['sisa', 'sisa hari'], ['link', 'alamat SIPANDU'], ['instansi', 'nama instansi']],
+        contoh: { nama: 'Rina Wijaya', opd: 'Dinas Pendidikan', kegiatan: 'Kompilasi Data Kependidikan Kabupaten Kediri', progres: '64', status: 'masih draf' } },
+      tplData: { judul: 'Template pengingat Pemutakhiran Data', sub: 'Dipakai tombol <b>Ingatkan OPD</b> di Pemutakhiran Data. <code>{capaian}</code> dan <code>{kurang}</code> otomatis berisi rincian kemajuan OPD tersebut.', bawaan: d.tplDataBawaan || [],
+        VAR: [['nama', 'nama penerima'], ['opd', 'nama OPD'], ['progres', 'kemajuan (%)'], ['total', 'jumlah data'], ['capaian', 'daftar capaian per komponen'], ['kurang', 'daftar kekurangan'], ['kurang_singkat', 'kekurangan satu baris'], ['batas', 'batas desk'], ['sisa', 'sisa hari'], ['link', 'alamat SIPANDU'], ['instansi', 'nama instansi']],
+        contoh: { nama: 'Rina Wijaya', opd: 'Dinas Pendidikan', progres: '53', total: '33', capaian: '✅ Status dikonfirmasi: 6% (2/33)\n✅ Jadwal rilis terisi: 6% (2/33)\n✅ Klasifikasi terisi: 100% (33/33)', kurang: '• 31 data belum dikonfirmasi\n• 31 data tanpa jadwal rilis', kurang_singkat: '31 belum dikonfirmasi, 31 tanpa jadwal rilis' } }
+    };
+    Object.keys(JENIS).forEach(function (j) { Object.assign(JENIS[j].contoh, { batas: tglPanjang(setelan.BATAS_DESK || isoHari()), sisa: '12', link: location.origin + location.pathname, instansi: setelan.NAMA_INSTANSI || '' }); });
+    var pratinjau = function (j, isi) { return e(Ingatkan.isiPesan(isi, JENIS[j].contoh)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
+    var bacaTpl = function (j) { return $$('[data-tpl-jenis="' + j + '"] [data-tpl-i]', ctx.el).map(function (w) { return { judul: $('[data-tpl-judul]', w).value, isi: $('[data-tpl-isi]', w).value }; }); };
     var bacaItems = function () { return $$('[data-lbl-i]', ctx.el).map(function (w) { return { kode: w.dataset.kode, teks: $('[data-lbl-teks]', w).value, ket: $('[data-lbl-ket]', w).value }; }); };
-    var kartuTpl = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('chat') + '</div><div style="flex:1"><h3>Template pesan "Ingatkan OPD"</h3><div class="sub">Dipakai tombol <b>Ingatkan OPD</b> di Desk KAK: admin memilih nomor pengelola data, lalu WhatsApp terbuka dengan pesan ini.</div></div></div>' +
-      '<div class="var-chips"><span class="redup kecil">Sisipkan variabel ke kotak isi yang terakhir diklik:</span>' + VAR.map(function (v) { return '<button type="button" class="chip k" data-sisip="{' + v[0] + '}" data-tip="' + e(v[1]) + '"><code>{' + v[0] + '}</code></button>'; }).join('') + '</div>' +
-      '<div class="tpl-daftar">' + st.tpl.map(function (t, i) {
-        return '<div class="tpl-ed" data-tpl-i="' + i + '"><div class="tpl-ed-h"><span class="no-bulat">' + (i + 1) + '</span><input class="input" data-tpl-judul value="' + e(t.judul) + '" aria-label="Nama template ' + (i + 1) + '" placeholder="Nama template"><button type="button" class="btn hantu ikon k" data-tpl-hapus="' + i + '" aria-label="Hapus template">' + I('trash') + '</button></div>' +
-          '<div class="tpl-ed-b"><textarea class="textarea" rows="5" data-tpl-isi aria-label="Isi template ' + (i + 1) + '">' + e(t.isi) + '</textarea><div class="tpl-pratinjau"><small>Pratinjau</small><div data-tpl-pra>' + e(DeskKAK.isiPesan(t.isi, contoh)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + '</div></div></div></div>';
-      }).join('') + '</div>' +
-      '<div class="baris" style="margin-top:12px"><button type="button" class="btn k" data-aksi="tpl-tambah"' + (st.tpl.length >= 8 ? ' disabled' : '') + '>' + I('plus') + 'Tambah template</button><button type="button" class="btn hantu k" data-aksi="tpl-bawaan">' + I('refresh') + 'Kembalikan bawaan</button><span class="spasi"></span><button class="btn utama" data-aksi="tpl-simpan">' + I('save') + 'Simpan template</button></div></div>';
+    var kartuJenis = function (j) {
+      var J = JENIS[j], daftar = st[j];
+      return '<div class="kartu" data-tpl-jenis="' + j + '"><div class="kartu-h"><div class="chip-ikon mint">' + I('wa') + '</div><div style="flex:1"><h3>' + J.judul + '</h3><div class="sub">' + J.sub + ' Admin dan Super Admin dapat mengubahnya.</div></div></div>' +
+        '<div class="var-chips"><span class="redup kecil">Sisipkan variabel ke kotak isi yang terakhir diklik:</span>' + J.VAR.map(function (v) { return '<button type="button" class="chip k" data-sisip="{' + v[0] + '}" data-tip="' + e(v[1]) + '"><code>{' + v[0] + '}</code></button>'; }).join('') + '</div>' +
+        '<div class="tpl-daftar">' + daftar.map(function (t, i) {
+          return '<div class="tpl-ed" data-tpl-i="' + i + '"><div class="tpl-ed-h"><span class="no-bulat">' + (i + 1) + '</span><input class="input" data-tpl-judul value="' + e(t.judul) + '" aria-label="Nama template ' + (i + 1) + '" placeholder="Nama template"><button type="button" class="btn hantu ikon k" data-tpl-hapus="' + i + '" aria-label="Hapus template">' + I('trash') + '</button></div>' +
+            '<div class="tpl-ed-b"><textarea class="textarea" rows="' + (j === 'tplData' ? 8 : 5) + '" data-tpl-isi aria-label="Isi template ' + (i + 1) + '">' + e(t.isi) + '</textarea><div class="tpl-pratinjau"><small>Pratinjau WhatsApp</small><div data-tpl-pra>' + pratinjau(j, t.isi) + '</div></div></div></div>';
+        }).join('') + '</div>' +
+        '<div class="baris" style="margin-top:12px"><button type="button" class="btn k" data-tpl-tambah' + (daftar.length >= 8 ? ' disabled' : '') + '>' + I('plus') + 'Tambah template</button><button type="button" class="btn hantu k" data-tpl-bawaan>' + I('refresh') + 'Kembalikan bawaan</button><span class="spasi"></span><button class="btn utama" data-tpl-simpan>' + I('save') + 'Simpan template</button></div></div>';
+    };
+    var kartuTpl = kartuJenis('tpl') + kartuJenis('tplData');
     var kartuJeda = sup ? '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('calendar') + '</div><div style="flex:1"><h3>Jeda jadwal KAK</h3><div class="sub">Tahap B–E (Pelaksanaan Lapangan s.d. Penyajian) baru boleh dimulai sekian hari kalender setelah tahap A (Perencanaan/Persiapan) selesai. Tanggal yang lebih awal tidak bisa dipilih di kalender, dan KAK tidak bisa dikirim.</div></div></div>' +
       '<form class="form" id="f-jeda"><div class="baris" style="align-items:flex-end;gap:14px"><div style="width:180px">' + F.input('jeda', 'Jeda minimal (hari)', String(d.jeda), { tipe: 'number', wajib: true }) + '</div>' +
       '<p class="redup kecil" style="flex:1;min-width:220px;margin:0 0 12px">Contoh: perencanaan selesai 10 Februari dan jeda ' + d.jeda + ' hari → pelaksanaan lapangan paling cepat ' + tglPanjang(isoHari(new Date(new Date().getFullYear(), 1, 10 + Number(d.jeda)))).replace(/\d{4}$/, '').trim() + '. Isi 0 untuk mematikan aturan ini.</p>' +
@@ -117,17 +132,17 @@ var Admin = {
       }).join('') + '</div>' +
       '<div class="baris" style="margin-top:12px"><button type="button" class="btn k" data-aksi="lbl-tambah"' + (st.items.length >= 15 ? ' disabled' : '') + '>' + I('plus') + 'Tambah label</button><button type="button" class="btn hantu k" data-aksi="lbl-bawaan">' + I('refresh') + 'Kembalikan bawaan</button><span class="spasi"></span><button class="btn utama" data-aksi="lbl-simpan">' + I('save') + 'Simpan label</button></div></div>' : '';
     var terap = function (r) { Sesi.boot.k.kakJeda = r.jeda; Sesi.boot.k.romItems = r.items; Data.hapusSemua(); st.deskAsal = null; };
-    var sisipTerakhir = null;
+    var sisipTerakhir = null, jenisDari = function (el) { return el.closest('[data-tpl-jenis]').dataset.tplJenis; };
     ctx.on('focusin', '[data-tpl-isi]', function (ev, x) { sisipTerakhir = x; });
     ctx.on('click', '[data-sisip]', function (ev, b) {
-      var x = sisipTerakhir || $('[data-tpl-isi]', ctx.el); if (!x) return;
+      var kartu = b.closest('[data-tpl-jenis]'), x = sisipTerakhir && kartu.contains(sisipTerakhir) ? sisipTerakhir : $('[data-tpl-isi]', kartu); if (!x) return;
       var a = x.selectionStart || x.value.length, z = x.selectionEnd || a; x.value = x.value.slice(0, a) + b.dataset.sisip + x.value.slice(z); x.focus(); x.selectionStart = x.selectionEnd = a + b.dataset.sisip.length; x.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    ctx.on('input', '[data-tpl-isi]', function (ev, x) { $('[data-tpl-pra]', x.closest('[data-tpl-i]')).innerHTML = e(DeskKAK.isiPesan(x.value, contoh)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); });
-    ctx.on('click', '[data-tpl-hapus]', function (ev, b) { st.tpl = bacaTpl(); if (st.tpl.length <= 1) return UI.toast('peringatan', 'Sisakan satu template', ''); st.tpl.splice(+b.dataset.tplHapus, 1); Router.segarkanDiam(); });
-    ctx.aksi('tpl-tambah', function () { st.tpl = bacaTpl(); st.tpl.push({ judul: 'Template ' + (st.tpl.length + 1), isi: 'Yth. {nama},\n' }); Router.segarkanDiam(); });
-    ctx.aksi('tpl-bawaan', function () { UI.konfirmasi({ judul: 'Kembalikan template bawaan?', teks: 'Isian template saat ini diganti ' + d.tplBawaan.length + ' template bawaan. Belum tersimpan sampai Anda menekan Simpan.', ya: 'Kembalikan' }).then(function (y) { if (y) { st.tpl = JSON.parse(JSON.stringify(d.tplBawaan)); Router.segarkanDiam(); } }); });
-    ctx.aksi('tpl-simpan', function () { var t = bacaTpl(); st.tpl = t; simpan('admin.deskSimpan', { tpl: t }, { sukses: 'Template pengingat disimpan', teks: t.length + ' template tersedia di tombol Ingatkan OPD.' }).then(terap, function () { }); });
+    ctx.on('input', '[data-tpl-isi]', function (ev, x) { $('[data-tpl-pra]', x.closest('[data-tpl-i]')).innerHTML = pratinjau(jenisDari(x), x.value); });
+    ctx.on('click', '[data-tpl-hapus]', function (ev, b) { var j = jenisDari(b); st[j] = bacaTpl(j); if (st[j].length <= 1) return UI.toast('peringatan', 'Sisakan satu template', ''); st[j].splice(+b.dataset.tplHapus, 1); Router.segarkanDiam(); });
+    ctx.on('click', '[data-tpl-tambah]', function (ev, b) { var j = jenisDari(b); st[j] = bacaTpl(j); st[j].push({ judul: 'Template ' + (st[j].length + 1), isi: 'Yth. {nama},\n' }); Router.segarkanDiam(); });
+    ctx.on('click', '[data-tpl-bawaan]', function (ev, b) { var j = jenisDari(b); UI.konfirmasi({ judul: 'Kembalikan template bawaan?', teks: 'Isian template saat ini diganti ' + JENIS[j].bawaan.length + ' template bawaan. Belum tersimpan sampai Anda menekan Simpan.', ya: 'Kembalikan' }).then(function (y) { if (y) { st[j] = JSON.parse(JSON.stringify(JENIS[j].bawaan)); Router.segarkanDiam(); } }); });
+    ctx.on('click', '[data-tpl-simpan]', function (ev, b) { var j = jenisDari(b), t = bacaTpl(j), kirim = {}; st[j] = t; kirim[j] = t; simpan('admin.deskSimpan', kirim, { sukses: 'Template pengingat disimpan', teks: t.length + ' template tersedia di tombol Ingatkan OPD.' }).then(terap, function () { }); });
     ctx.aksi('jeda-simpan', function () { var fm = $('#f-jeda', ctx.el), v = UI.bacaForm(fm); simpan('admin.deskSimpan', { jeda: v.jeda }, { form: fm, sukses: 'Jeda jadwal disimpan', teks: Number(v.jeda) ? 'Tahap B–E paling cepat ' + v.jeda + ' hari setelah tahap A selesai.' : 'Aturan jeda dimatikan.' }).then(terap, function () { }); });
     ctx.on('click', '[data-lbl-geser]', function (ev, b) { st.items = bacaItems(); var x = b.dataset.lblGeser.split(':'), i = +x[0], j = i + Number(x[1]), t = st.items[i]; st.items[i] = st.items[j]; st.items[j] = t; Router.segarkanDiam(); });
     ctx.on('click', '[data-lbl-hapus]', function (ev, b) { st.items = bacaItems(); if (st.items.length <= 1) return UI.toast('peringatan', 'Sisakan satu label', ''); st.items.splice(+b.dataset.lblHapus, 1); Router.segarkanDiam(); });

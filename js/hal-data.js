@@ -202,7 +202,16 @@ var DataProgres = {
     }).filter(function (x) { return x.n; });
     return { persen: tot ? Math.floor(sel / tot * 100) : 0, komp: komp, selesai: sel, total: tot };
   },
-  modal: function (p, nama, keFilter) {
+  /* isi variabel template pengingat Pemutakhiran Data: capaian & kekurangan */
+  ingat: function (p, d) {
+    var kurang = p.komp.filter(function (x) { return x.kurang; });
+    return { jenis: 'DATA', opd: d.opd, judul: 'Pemutakhiran daftar data Tahun ' + Sesi.boot.app.tahun, ringkas: 'kemajuan ' + p.persen + '%' + (kurang.length ? ' · ' + kurang.length + ' komponen kurang' : ' · lengkap'),
+      vars: { progres: String(p.persen), total: String(d.rows.length),
+        capaian: p.komp.map(function (x) { return (x.kurang ? '⏳ ' : '✅ ') + x.c.label + ': ' + x.persen + '% (' + x.ok + '/' + x.n + ')'; }).join('\n'),
+        kurang: kurang.length ? kurang.map(function (x) { return '• ' + x.kurang + ' data ' + x.c.pendek; }).join('\n') : '• Tidak ada — semua sudah lengkap, tinggal dipastikan.',
+        kurang_singkat: kurang.length ? kurang.map(function (x) { return x.kurang + ' ' + x.c.pendek; }).join(', ') : 'tidak ada' } };
+  },
+  modal: function (p, nama, keFilter, ingat) {
     var m = UI.modal({ judul: 'Rincian kemajuan pemutakhiran', ikon: 'activity', warna: 'lime', lebar: true,
       isi: '<div class="prog-rinci"><div class="prog-atas"><div class="cincin besar" style="--p:' + p.persen + '"><b>' + p.persen + '%</b></div><div><b style="font:800 18px var(--f-judul)">' + e(nama) + '</b>' +
         '<p class="redup" style="margin:4px 0 0">Kemajuan dihitung dari semua kelengkapan: ' + p.komp.map(function (x) { return x.c.label.toLowerCase(); }).join(', ') + '. ' + angka(p.selesai) + ' dari ' + angka(p.total) + ' butir terpenuhi.</p></div></div>' +
@@ -211,7 +220,8 @@ var DataProgres = {
             '<div class="prog-bar"><i style="width:' + x.persen + '%"></i></div><div class="baris kecil" style="justify-content:space-between"><span class="redup">' + angka(x.ok) + ' dari ' + angka(x.n) + ' data</span>' +
             (x.kurang ? '<button class="btn k" data-ke-f="' + x.c.f + '">' + I('filter', 'kecil') + 'Tampilkan ' + angka(x.kurang) + ' data yang kurang</button>' : '<span class="pill k p-hijau">' + I('check', 'kecil') + 'Lengkap</span>') + '</div></div>';
         }).join('') + '</div></div>',
-      kaki: '<button class="btn utama" data-tutup>Tutup</button>' });
+      kaki: (ingat ? Ingatkan.tombol('data-ingat-m', 'Ingatkan OPD') : '') + '<button class="btn utama" data-tutup>Tutup</button>' });
+    if (ingat) $('[data-ingat-m]', m.el).onclick = function () { m.tutup(); ingat(); };
     $$('[data-ke-f]', m.el).forEach(function (b) { b.onclick = function () { m.tutup(); keFilter(b.dataset.keF); }; });
   }
 };
@@ -316,7 +326,7 @@ Router.daftar('data', {
     var dipilih = d.rows.filter(function (x) { return st.pilih[x.id]; });
     var chip = function (k, l, n) { return '<button class="chip' + (f === k ? ' aktif' : '') + '" data-f="' + k + '">' + l + (n !== undefined ? ' <span class="n">' + n + '</span>' : '') + '</button>'; };
     var alat = '<div class="kartu" style="margin-bottom:16px"><div class="baris"><div class="chips" style="flex:1">' + chip('SEMUA', 'Semua', r.total) + chip('BELUM', 'Belum', r.BELUM) + chip('TETAP', 'Tetap', r.TETAP) + chip('BARU', 'Baru', r.BARU) + chip('DIUBAH', 'Diubah', r.DIUBAH) + chip('DIHAPUS', 'Dihapus', r.DIHAPUS) +
-      (r.menunggu ? chip('MENUNGGU', 'Menunggu verifikasi', r.menunggu) : '') + (labelF ? '<button class="chip aktif" data-f="' + f + '">' + I('filter', 'kecil') + labelF + ' <span class="n">' + rows.length + '</span> ' + I('x', 'kecil') + '</button>' : '') + '</div>' + (tulis ? '<button class="btn utama" data-aksi="baru">' + I('plusCircle') + 'Tambah Usulan Data Baru</button>' : '') + '</div>' +
+      (r.menunggu ? chip('MENUNGGU', 'Menunggu verifikasi', r.menunggu) : '') + (labelF ? '<button class="chip aktif" data-f="' + f + '">' + I('filter', 'kecil') + labelF + ' <span class="n">' + rows.length + '</span> ' + I('x', 'kecil') + '</button>' : '') + '</div>' + (Sesi.peran('SUPER_ADMIN PIC') && d.opd !== 'SEMUA' ? Ingatkan.tombol('data-aksi="ingat-data" data-tip="Kirim pengingat WhatsApp berisi capaian dan kekurangan ke pengelola data OPD"', 'Ingatkan OPD') : '') + (tulis ? '<button class="btn utama" data-aksi="baru">' + I('plusCircle') + 'Tambah Usulan Data Baru</button>' : '') + '</div>' +
       '<div class="baris" style="margin-top:12px"><label class="kecil tebal" for="f-rilis-sama">' + I('calendar', 'kecil') + ' Jadwal rilis</label><select class="select k" id="f-rilis-sama" data-fr style="width:auto;min-width:200px"><option value="">Semua jadwal rilis</option>' +
         (nHarian ? '<option value="HARIAN"' + (fr === 'HARIAN' ? ' selected' : '') + '>Harian / IOP (' + nHarian + ')</option>' : '') + (nKosong ? '<option value="KOSONG"' + (fr === 'KOSONG' ? ' selected' : '') + '>Belum berjadwal (' + nKosong + ')</option>' : '') +
         Object.keys(perTgl).sort().map(function (t) { return '<option value="' + t + '"' + (fr === t ? ' selected' : '') + '>' + e(tglPanjang(t)) + ' (' + perTgl[t] + ')</option>'; }).join('') + '</select>' +
@@ -360,7 +370,9 @@ Router.daftar('data', {
     ctx.on('change', '[data-fr]', function (ev, x) { st.fr = x.value; st.hal = 1; Router.segarkanDiam(); });
     ctx.aksi('pilih-tersaring', function () { rows.forEach(function (x) { st.pilih[x.id] = 1; }); Router.segarkanDiam(); });
     ctx.aksi('atr-massal', function () { modalMassal(bisaAtr, d.opd); });
-    ctx.aksi('progres', function () { DataProgres.modal(prog, d.nama_opd, function (kf) { st.f = kf; st.hal = 1; Router.segarkanDiam(); }); });
+    var ingatData = function () { Ingatkan.buka(DataProgres.ingat(prog, d)); };
+    ctx.aksi('ingat-data', ingatData);
+    ctx.aksi('progres', function () { DataProgres.modal(prog, d.nama_opd, function (kf) { st.f = kf; st.hal = 1; Router.segarkanDiam(); }, Sesi.peran('SUPER_ADMIN PIC') && d.opd !== 'SEMUA' ? ingatData : null); });
     ctx.on('click', '[data-kolom]', function (ev, b) { KolomF.buka(b, b.dataset.kolom, st, d.rows, function () { Router.segarkanDiam(); }); });
     ctx.on('click', '[data-hapus-kf]', function (ev, b) { var k = b.dataset.hapusKf; if (k === 'SEMUA') { st.kf = {}; st.urut = null; } else if (k === 'urut') st.urut = null; else if (k === 'nama') st.kf.nama = ''; else st.kf[k] = []; st.hal = 1; Router.segarkanDiam(); });
     ctx.on('change', '[data-pilih]', function (ev, x) { if (x.checked) st.pilih[x.dataset.pilih] = 1; else delete st.pilih[x.dataset.pilih]; Router.segarkanDiam(); });

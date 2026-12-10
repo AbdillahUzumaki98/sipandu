@@ -85,49 +85,12 @@ var DeskKAK = {
     var salah = rows.slice(1).filter(function (r) { return r[1] && r[1] < min; });
     return salah.length ? 'Tahap ' + salah.map(function (r) { return r[0]; }).join(', ') + ' harus dimulai paling cepat ' + n + ' hari kalender setelah Perencanaan/Persiapan selesai (mulai ' + tglPanjang(min) + ' atau sesudahnya).' : '';
   },
-  /* ---------- Ingatkan OPD: pilih nomor pengelola → WhatsApp terbuka dengan pesan dari template */
+  /* ---------- Ingatkan OPD: komponen seragam Ingatkan (inti.js) */
   ingatkan: function (o) {
-    var ov = UI.memuat('Memuat kontak pengelola data…');
-    T('kak.kontak', { opd: o.opd }).then(function (k) { ov.selesai(); DeskKAK.modalIngat(o, k); }, function (er) { ov.selesai(); UI.galat(er); });
+    Ingatkan.buka({ jenis: 'KAK', opd: o.opd, id: o.id, judul: o.judul, ringkas: o.belumKak ? 'KAK belum dibuat' : 'kemajuan ' + o.progres + '% · ' + o.status, tplAwal: o.belumKak ? /belum/i : null,
+      vars: { kegiatan: o.judul, progres: String(o.progres), status: o.status } });
   },
-  isiPesan: function (t, v) { return String(t || '').replace(/\{(\w+)\}/g, function (m, k) { return v[k] !== undefined && v[k] !== '' ? v[k] : m; }); },
-  modalIngat: function (o, k) {
-    var v = { opd: k.opd_nama, kegiatan: o.judul, progres: String(o.progres), status: o.status, batas: k.batas ? tglPanjang(k.batas) : '-', sisa: k.sisa || '-', link: k.link || (location.origin + location.pathname), instansi: k.instansi || '' };
-    var tplAwal = Math.max(0, k.tpl.map(function (t) { return o.belumKak ? /belum/i.test(t.judul) : false; }).indexOf(true));
-    var orang = function (c, i, cek) { return '<label class="ingat-org"><input type="checkbox" data-org="' + i + '"' + (cek ? ' checked' : '') + '><span class="ingat-av">' + e((c.nama || '?').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase()) + '</span><span class="ingat-nm"><b>' + e(c.nama) + '</b><small>' + e((c.jabatan ? c.jabatan + ' · ' : '') + c.hp) + '</small></span>' + I('chat', 'kecil') + '</label>'; };
-    var kontak = k.kontak.length ? '<div class="ingat-daftar">' + (k.kontak.length > 1 ? '<label class="cek kecil" style="margin:0 0 4px"><input type="checkbox" data-semua checked><span><b>Pilih semua</b> (' + k.kontak.length + ' nomor)</span></label>' : '') + k.kontak.map(function (c, i) { return orang(c, i, true); }).join('') + '</div>'
-      : '<div class="kak-jdw-kosong">' + I('phone') + '<span>Belum ada nomor WhatsApp pengelola data ' + e(k.opd_nama) + '. ' + (Sesi.me.peran === 'SUPER_ADMIN' ? 'Lengkapi di <a href="#/pengaturan?tab=hp">Pengaturan → Nomor HP</a>.' : 'Minta Super Admin melengkapi nomor pengelola data.') + '</span></div>';
-    var isi = '<div class="form"><div class="ingat-kegiatan">' + I('clipboard') + '<div><b>' + e(o.judul) + '</b><small>' + e(k.opd_nama) + ' · ' + (o.belumKak ? 'KAK belum dibuat' : 'kemajuan ' + o.progres + '% · ' + o.status) + '</small></div></div>' +
-      '<div class="field"><label>Kirim ke pengelola data</label>' + kontak + '</div>' +
-      '<div class="field"><label>Template pesan</label><div class="chips" data-tpl-pilih>' + k.tpl.map(function (t, i) { return '<button type="button" class="chip" data-tpl="' + i + '">' + e(t.judul) + '</button>'; }).join('') + '</div></div>' +
-      '<div class="field"><label for="ingat-teks">Isi pesan (boleh diubah)</label><textarea class="textarea" id="ingat-teks" rows="7"></textarea><div class="bantu"><code>{nama}</code> diganti nama tiap penerima saat WhatsApp dibuka. Template diatur di Pengaturan → Desk &amp; Romantik.</div></div></div>';
-    var m = UI.modal({ judul: 'Ingatkan OPD', ikon: 'chat', warna: 'mint', lebar: true, isi: isi, tanpaFokus: true,
-      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-kirim' + (k.kontak.length ? '' : ' disabled') + '>' + I('send') + 'Buka WhatsApp</button>' });
-    var ta = $('#ingat-teks', m.el);
-    var pilihTpl = function (i) { ta.value = DeskKAK.isiPesan(k.tpl[i].isi, v); $$('[data-tpl]', m.el).forEach(function (b) { b.classList.toggle('aktif', +b.dataset.tpl === i); }); };
-    pilihTpl(tplAwal);
-    $$('[data-tpl]', m.el).forEach(function (b) { b.onclick = function () { pilihTpl(+b.dataset.tpl); }; });
-    var semua = $('[data-semua]', m.el);
-    if (semua) semua.onchange = function () { $$('[data-org]', m.el).forEach(function (c) { c.checked = semua.checked; }); };
-    $$('[data-org]', m.el).forEach(function (c) { c.onchange = function () { if (semua) semua.checked = $$('[data-org]', m.el).every(function (x) { return x.checked; }); }; });
-    $('[data-kirim]', m.el).onclick = function () {
-      var pilih = $$('[data-org]', m.el).filter(function (c) { return c.checked; }).map(function (c) { return k.kontak[+c.dataset.org]; });
-      if (!pilih.length) return UI.toast('peringatan', 'Pilih penerima', 'Centang minimal satu nomor pengelola data.');
-      if (!ta.value.trim()) return UI.toast('peringatan', 'Pesan kosong', 'Tulis isi pesan pengingat.');
-      var antre = pilih.map(function (c) { return { c: c, url: 'https://wa.me/' + c.intl + '?text=' + encodeURIComponent(ta.value.replace(/\{nama\}/g, c.nama)) }; });
-      window.open(antre[0].url, '_blank', 'noopener'); antre[0].buka = true;
-      T('kak.ingatCatat', { opd: o.opd, id: o.id, judul: o.judul, jumlah: antre.length }).catch(function () { });
-      if (antre.length === 1) { m.tutup(); UI.toast('sukses', 'WhatsApp dibuka', 'Pesan untuk ' + antre[0].c.nama + ' siap dikirim. Tekan kirim di WhatsApp.'); return; }
-      var gambar = function () {
-        $('.modal-b', m.el).innerHTML = '<p style="margin:0 0 12px">WhatsApp untuk <b>' + e(antre[0].c.nama) + '</b> sudah dibuka. Browser hanya mengizinkan satu jendela per klik, jadi buka nomor berikutnya satu per satu:</p><div class="ingat-daftar">' +
-          antre.map(function (a, i) { return '<a class="ingat-org' + (a.buka ? ' sudah' : '') + '" href="' + e(a.url) + '" target="_blank" rel="noopener" data-antre="' + i + '"><span class="ingat-av">' + (i + 1) + '</span><span class="ingat-nm"><b>' + e(a.c.nama) + '</b><small>' + e(a.c.hp) + '</small></span><span class="pill k ' + (a.buka ? 'p-hijau' : 'p-lime') + '">' + (a.buka ? I('check', 'kecil') + 'Dibuka' : I('chat', 'kecil') + 'Buka WhatsApp') + '</span></a>'; }).join('') + '</div>';
-        $$('[data-antre]', m.el).forEach(function (a) { a.onclick = function () { antre[+a.dataset.antre].buka = true; setTimeout(gambar, 50); }; });
-      };
-      gambar();
-      $('.modal-k', m.el).innerHTML = '<span class="redup kecil" style="margin-right:auto">' + antre.length + ' penerima</span><button class="btn utama" data-selesai>' + I('check') + 'Selesai</button>';
-      $('[data-selesai]', m.el).onclick = m.tutup;
-    };
-  }
+  isiPesan: function (t, v) { return Ingatkan.isiPesan(t, v); }
 };
 
 /* =============== MODUL A: DESK KAK */
@@ -163,7 +126,7 @@ Router.daftar('kak', {
       var hu = Hal.potong(usulan, st, 'halUsulan', hlOpsi);
       daftar = usulan.length ? '<div class="kartu kak-rom"><div class="kak-rom-daftar">' + hu.rows.map(function (x) {
         return '<div class="kak-rom-it"><div class="chip-ikon k lavender">' + I('badge') + '</div><div style="flex:1;min-width:0"><b>' + e(x.judul) + '</b><div class="redup kecil">' + (semua ? e(x.opd) + ' · ' : '') + e(x.cara || '-') + (x.tanggal_rencana ? ' · perencanaan ' + e(tglPanjang(x.tanggal_rencana)) : x.tanggal_lapangan ? ' · turun lapangan ' + e(tglPanjang(x.tanggal_lapangan)) : '') + '</div></div>' +
-          (petugas ? '<button class="btn hantu k" data-ingat-rom="' + e(x.id) + '" data-tip="Kirim pengingat WhatsApp ke pengelola data OPD">' + I('chat') + 'Ingatkan</button>' : '') +
+          (petugas ? Ingatkan.tombol('data-ingat-rom="' + e(x.id) + '" data-tip="Kirim pengingat WhatsApp ke pengelola data OPD"', 'Ingatkan', true) : '') +
           (tulis ? '<button class="btn utama k" data-kak-rom="' + e(x.id) + '">' + I('plus') + 'Tambah KAK</button>' : '') + '</div>';
       }).join('') + '</div>' + Hal.kaki(hu, 'usulan') + '</div>'
         : '<div class="kartu">' + UI.kosong('ok', (d.romantik || []).length ? 'Tidak ada yang cocok' : 'Semua usulan Romantik sudah ber-KAK', (d.romantik || []).length ? 'Ubah kata pencarian.' : 'Kegiatan Romantik yang belum memiliki KAK akan muncul di sini. Untuk kegiatan lain di luar Romantik, klik Buat Formulir KAK.', tombolBaru) + '</div>';
@@ -179,7 +142,7 @@ Router.daftar('kak', {
         return '<div class="kartu akordeon buka">' + kepala + '<div class="badan">' + HapusUsul.pita(x, 'kak') + DeskKAK.progresBlok(x) + DeskKAK.jadwalBlok(x) +
           '<div class="field"><label>Catatan desk</label><textarea class="textarea" rows="2" data-catatan="' + x.id + '"' + (boleh ? '' : ' disabled') + ' placeholder="Catatan pendamping atau OPD (opsional)">' + e(dr.catatan !== undefined ? dr.catatan : x.catatan) + '</textarea></div>' +
           '<div class="aksi-bawah">' + (x.diperbarui ? '<span class="redup kecil" style="margin-right:auto">Diperbarui ' + e(waktuLalu(x.diperbarui)) + (x.oleh ? ' oleh ' + e(x.oleh) : '') + '</span>' : '') +
-          (petugas ? '<button class="btn" data-ingat="' + x.id + '">' + I('chat') + 'Ingatkan OPD</button>' : '') +
+          (petugas ? Ingatkan.tombol('data-ingat="' + x.id + '"', 'Ingatkan OPD') : '') +
           (boleh ? '<button class="btn hantu" data-simpan="' + x.id + '" data-status="">Simpan catatan</button>' : '') +
           '<a class="btn" href="#/kakdok?id=' + x.id + '">' + I('fileText') + (boleh ? 'Isi dokumen KAK' : 'Lihat dokumen KAK') + '</a>' + (boleh && x.status !== 'SUBMIT' ? '<button class="btn utama" data-simpan="' + x.id + '" data-status="SUBMIT">' + I('send') + 'Kirim KAK</button>' : '') + '</div></div></div>';
       }).join('') + '<div class="kartu" style="padding:4px 16px">' + Hal.kaki(hk, 'KAK') + '</div>'

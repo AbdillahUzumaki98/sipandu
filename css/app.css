@@ -1143,3 +1143,12 @@ button.rom-lbl { cursor: pointer; } button.rom-lbl:hover { transform: translateY
 .sc-panel li.sc-grup { padding: 10px 10px 4px; font: 700 11px var(--f-judul); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); cursor: default; }
 .sc-kosong { padding: 14px; text-align: center; color: var(--ink-3); font-size: 13.5px; }
 @media (max-width: 767px) { .sc-panel li[role=option] { padding-top: 11px; padding-bottom: 11px; } }
+
+/* ---------- v1.0.14 tombol Ingatkan seragam (WhatsApp) */
+.btn.btn-wa { background: #25D366; border-color: #25D366; color: #fff; box-shadow: 0 2px 8px rgba(37, 211, 102, .28); }
+.btn.btn-wa:hover:not(:disabled) { background: #1EBE5A; border-color: #1EBE5A; }
+.btn.btn-wa:disabled { background: #A7E9C0; border-color: #A7E9C0; box-shadow: none; }
+.btn.btn-wa .i { stroke-width: 2; }
+.ingat-tulis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.ingat-tulis .tpl-pratinjau { max-height: 260px; overflow: auto; }
+@media (max-width: 767px) { .ingat-tulis { grid-template-columns: minmax(0, 1fr); } }

@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.13', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.14', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -272,6 +272,18 @@ CC.KAK_INGAT_BAWAAN = [
   { judul: 'Belum mulai', isi: 'Yth. {nama},\nKegiatan *{kegiatan}* sudah diusulkan di Romantik, tetapi KAK-nya belum disusun.\nSilakan buka SIPANDU → Desk KAK → tab Usulan → *Tambah KAK*.\n{link}\n— {instansi}' },
   { judul: 'Singkat', isi: 'Pengingat SIPANDU: KAK {kegiatan} ({opd}) {progres}% — mohon segera dilengkapi. Terima kasih.' }
 ];
+/* Template pengingat Pemutakhiran Data (tombol Ingatkan di halaman Pemutakhiran Data).
+   Variabel tambahan: {capaian} daftar capaian, {kurang} daftar kekurangan, {kurang_singkat} satu baris, {total} jumlah data. */
+CC.DATA_INGAT_BAWAAN = [
+  { judul: 'Capaian & kekurangan', isi: 'Yth. {nama},\nKemajuan pemutakhiran daftar data sektoral *{opd}* di SIPANDU saat ini *{progres}%* ({total} data).\n\n*Capaian:*\n{capaian}\n\n*Masih perlu dilengkapi:*\n{kurang}\n\nMohon dilengkapi paling lambat *{batas}* (sisa {sisa} hari). Kami tunggu, terima kasih.\n{link}\n— {instansi}' },
+  { judul: 'Tenggat dekat', isi: 'Yth. {nama},\nBatas pemutakhiran daftar data tinggal *{sisa} hari* lagi ({batas}).\nKemajuan {opd} baru *{progres}%*. Yang belum: {kurang_singkat}.\nMohon segera dilengkapi di menu Pemutakhiran Data.\n{link}\n— {instansi}' },
+  { judul: 'Singkat', isi: 'Pengingat SIPANDU: pemutakhiran data {opd} {progres}% — kurang: {kurang_singkat}. Ditunggu sampai {batas}. Terima kasih.' }
+];
+CC.dataIngatTpl = function () {
+  var t = CC.json(CC.setting('DATA_INGAT_TPL'), null);
+  t = Array.isArray(t) ? t.filter(function (x) { return x && x.isi; }).slice(0, 8).map(function (x) { return { judul: CC.str(x.judul, 60) || 'Template', isi: CC.str(x.isi, 1500) }; }) : [];
+  return t.length ? t : CC.DATA_INGAT_BAWAAN;
+};
 CC.kakIngatTpl = function () {
   var t = CC.json(CC.setting('KAK_INGAT_TPL'), null);
   t = Array.isArray(t) ? t.filter(function (x) { return x && x.isi; }).slice(0, 8).map(function (x) { return { judul: CC.str(x.judul, 60) || 'Template', isi: CC.str(x.isi, 1500) }; }) : [];
@@ -373,7 +385,7 @@ CC.SETTING_DEFAULT = {
   /* keamanan masuk: kunci username setelah N kali gagal selama M menit */
   LOGIN_MAKS_GAGAL: '5', LOGIN_KUNCI_MENIT: '15',
   /* Desk KAK & Romantik: jeda minimal setelah tahap A, template pengingat (JSON), daftar label proses Romantik (JSON; kosong = bawaan) */
-  KAK_JEDA_HARI: '5', KAK_INGAT_TPL: '', ROM_CEKLIS: '',
+  KAK_JEDA_HARI: '5', KAK_INGAT_TPL: '', DATA_INGAT_TPL: '', ROM_CEKLIS: '',
   WA_AJAKAN_TEKS: '📌 Simpan nomor ini sebagai *{kontak}*, lalu balas *{kata}*. Dengan begitu WhatsApp tidak menganggap pesan SIPANDU sebagai spam.'
 };
 CC.SETTING_PUBLIK = ['SB_TAHUN', 'SB_BATAS', 'NAMA_INSTANSI', 'NAMA_PEMDA', 'KOTA', 'BATAS_DESK', 'APP_URL', 'BA_KOP_1', 'BA_KOP_2', 'BA_KOP_3', 'BA_CATATAN_HUKUM',
@@ -1319,11 +1331,11 @@ CC.A['kak.kontak'] = { peran: R_PETUGAS, fn: function (ctx, p) {
   if (CC.validTanggal(batas)) sisa = String(Math.max(0, Math.round((new Date(batas + 'T00:00:00Z') - new Date(CC.ts().slice(0, 10) + 'T00:00:00Z')) / 864e5)));
   var kontak = CC.penggunaOpd(kode).filter(function (u) { return CC.hpValid(u.no_hp); })
     .map(function (u) { return { id: u.id, nama: u.nama, jabatan: u.jabatan || '', hp: CC.hp08(u.no_hp), intl: CC.hp62(u.no_hp) }; });
-  return { opd: kode, opd_nama: CC.namaOpd(kode), kontak: kontak, tpl: CC.kakIngatTpl(), batas: batas, sisa: sisa, link: CC.setting('APP_URL'), instansi: CC.setting('NAMA_INSTANSI') };
+  return { opd: kode, opd_nama: CC.namaOpd(kode), kontak: kontak, tpl: p.jenis === 'DATA' ? CC.dataIngatTpl() : CC.kakIngatTpl(), jenis: p.jenis === 'DATA' ? 'DATA' : 'KAK', batas: batas, sisa: sisa, link: CC.setting('APP_URL'), instansi: CC.setting('NAMA_INSTANSI') };
 }};
 CC.A['kak.ingatCatat'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd);
-  CC.log(ctx, 'kak.ingat', 'KAK', CC.str(p.id, 40), kode, 'Mengingatkan OPD lewat WhatsApp (' + (Number(p.jumlah) || 1) + ' nomor): ' + CC.str(p.judul, 120));
+  CC.log(ctx, p.jenis === 'DATA' ? 'data.ingat' : 'kak.ingat', p.jenis === 'DATA' ? 'DATA_MASTER' : 'KAK', CC.str(p.id, 40), kode, 'Mengingatkan OPD lewat WhatsApp (' + (Number(p.jumlah) || 1) + ' nomor): ' + CC.str(p.judul, 120));
   return { ok: true };
 }};
 
@@ -1448,7 +1460,7 @@ CC.pasangHapus('rom', 'ROMANTIK', 'kegiatan Romantik', function (r) { return r.j
 
 /* Pengaturan Desk KAK & Romantik: template pengingat (Admin & Super Admin), jeda jadwal dan daftar label proses Romantik (Super Admin) */
 CC.A['admin.deskSetelan'] = { peran: R_PETUGAS, fn: function () {
-  return { tpl: CC.kakIngatTpl(), tplBawaan: CC.KAK_INGAT_BAWAAN, jeda: CC.kakJeda(), items: CC.romItems(), itemsBawaan: CC.ROM_ITEMS, status: CC.ROM_STATUS };
+  return { tpl: CC.kakIngatTpl(), tplBawaan: CC.KAK_INGAT_BAWAAN, tplData: CC.dataIngatTpl(), tplDataBawaan: CC.DATA_INGAT_BAWAAN, jeda: CC.kakJeda(), items: CC.romItems(), itemsBawaan: CC.ROM_ITEMS, status: CC.ROM_STATUS };
 }};
 CC.A['admin.deskSimpan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   var super_ = ctx.user.peran === 'SUPER_ADMIN', n = 0;
@@ -1457,6 +1469,12 @@ CC.A['admin.deskSimpan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p
     if (!t.length) throw CC.galat('VALIDATION', 'Sisakan minimal satu template pengingat.');
     t.forEach(function (x, i) { if (!x.judul) x.judul = 'Template ' + (i + 1); });
     CC.setSetting('KAK_INGAT_TPL', JSON.stringify(t)); n++;
+  }
+  if (p.tplData !== undefined) {
+    var td = (Array.isArray(p.tplData) ? p.tplData : []).slice(0, 8).map(function (x) { return { judul: CC.str(x && x.judul, 60).trim(), isi: CC.str(x && x.isi, 1500).trim() }; }).filter(function (x) { return x.isi; });
+    if (!td.length) throw CC.galat('VALIDATION', 'Sisakan minimal satu template pengingat.');
+    td.forEach(function (x, i) { if (!x.judul) x.judul = 'Template ' + (i + 1); });
+    CC.setSetting('DATA_INGAT_TPL', JSON.stringify(td)); n++;
   }
   if (p.jeda !== undefined || p.items !== undefined) {
     if (!super_) throw CC.galat('FORBIDDEN', 'Jeda jadwal dan label proses Romantik hanya dapat diubah Super Admin.');
