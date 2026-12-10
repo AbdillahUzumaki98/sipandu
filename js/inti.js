@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.20';
+var VERSI = '1.0.21';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -601,7 +601,7 @@ var KartuOpd = {
     return '<button data-pilih-opd="' + e(r.kode) + '" class="opd-p' + (Sesi.opd === r.kode ? ' aktif' : '') + '" style="--i:' + Math.min(i, 30) + '" data-tip="' + e(tip) + '">' +
       '<span class="opd-p-atas">' + monogramOpd(r) + '<span class="opd-p-nm"><b>' + e(r.singkatan) + '</b><small>' + e(r.nama) + '</small></span></span>' +
       '<span class="opd-p-bawah"><span class="opd-p-pic">' + (r.pic.length ? r.pic.map(function (x) { return '<span class="pic-chip"><i>' + e(x.inisial) + '</i>' + e(String(x.nama).split(/[\s,]+/)[0]) + '</span>'; }).join('') : '<span class="pic-chip kosong">Belum ada PIC</span>') +
-      (r.total ? '<em>' + angka(r.lengkap || 0) + '/' + angka(r.total) + ' data</em>' : '') + '</span>' + KartuOpd.cincin(r.progres) + '</span></button>';
+      (r.total ? '<em>' + angka(r.lengkap || 0) + '/' + angka(r.total) + ' data lengkap</em>' : '') + '</span>' + KartuOpd.cincin(r.progres) + '</span></button>';
   },
   grid: function (rows) { return rows.length ? rows.map(KartuOpd.kartu).join('') : '<div class="opd-p-kosong">' + UI.kosong('search', 'Tidak ada OPD yang cocok', 'Ubah kata pencarian atau saringan.') + '</div>'; },
   html: function (ctx, km, def) {
@@ -614,7 +614,7 @@ var KartuOpd = {
       '<div class="chips" data-kf-wrap>' + KartuOpd.KAT.map(function (x) { return '<button type="button" class="chip' + ((st.kf || 'SEMUA') === x[0] ? ' aktif' : '') + '" data-kf="' + x[0] + '">' + (x[0] !== 'SEMUA' ? '<i class="titik-k" style="background:' + KartuOpd.warna(x[0] === 'SELESAI' ? 100 : x[0] === 'JALAN' ? 50 : 0) + '"></i>' : '') + x[1] + ' <span class="n">' + c[x[0]] + '</span></button>'; }).join('') + '</div>' +
       '<div class="opd-p-pilih">' + pilihPic + '<select class="select k" data-kurut aria-label="Urutkan">' + KartuOpd.URUT.map(function (x) { return '<option value="' + x[0] + '"' + ((st.kurut || 'bawaan') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div></div>';
     var semua = '<button data-pilih-opd="SEMUA" class="opd-p semua">' + '<span class="opd-p-atas"><span class="monogram semua">' + I('layers') + '</span><span class="opd-p-nm"><b>Semua OPD</b><small>Ringkasan seluruh perangkat daerah</small></span></span>' +
-      '<span class="opd-p-bawah"><span class="opd-p-pic"><span class="pic-chip kosong">' + angka(tot.lengkap || 0) + ' / ' + angka(tot.total || 0) + ' data tercapai</span></span>' + KartuOpd.cincin(tot.persen, 'terang') + '</span></button>';
+      '<span class="opd-p-bawah"><span class="opd-p-pic"><span class="pic-chip kosong">' + angka(tot.lengkap || 0) + ' / ' + angka(tot.total || 0) + ' data lengkap</span></span>' + KartuOpd.cincin(tot.persen, 'terang') + '</span></button>';
     var gambar = function () {
       var g = $('#grid-opd', ctx.el), hasil = KartuOpd.saring(rows, st); if (!g) return;
       g.innerHTML = KartuOpd.grid(hasil); $('[data-kjml]', ctx.el).textContent = hasil.length + ' dari ' + rows.length + ' OPD';
@@ -626,7 +626,7 @@ var KartuOpd = {
     ctx.on('change', '[data-kpic]', function (ev, x) { st.kpic = x.value; gambar(); });
     ctx.on('click', '[data-pilih-opd]', function (ev, b) { Shell.gantiOpd(b.dataset.pilihOpd); });
     var awal = KartuOpd.saring(rows, st);
-    return '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('building') + '</div><div style="flex:1"><h3>Pilih OPD' + Tip((def.label || 'Halaman ini') + ' bekerja per perangkat daerah. Persentase di pojok kanan bawah setiap kartu adalah kemajuan pemutakhiran data OPD tersebut: status dikonfirmasi, jadwal rilis, klasifikasi, prioritas, dan verifikasi usulan.') + '</h3><div class="sub">Persentase = kemajuan pemutakhiran data · <span data-kjml>' + awal.length + ' dari ' + rows.length + ' OPD</span></div></div></div>' +
+    return '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('building') + '</div><div style="flex:1"><h3>Pilih OPD' + Tip((def.label || 'Halaman ini') + ' bekerja per perangkat daerah. Persentase di setiap kartu OPD adalah kemajuan parameter pemutakhiran data OPD tersebut: status dikonfirmasi, jadwal rilis, klasifikasi, dan verifikasi usulan (prioritas kosong tidak dihitung kekurangan). Kartu Semua OPD menghitung data yang sudah benar-benar lengkap dibagi seluruh daftar data.') + '</h3><div class="sub">Persentase = kemajuan pemutakhiran data · <span data-kjml>' + awal.length + ' dari ' + rows.length + ' OPD</span></div></div></div>' +
       alat + '<div class="opd-p-grid">' + semua + '</div><div class="opd-p-grid" id="grid-opd">' + KartuOpd.grid(awal) + '</div></div>';
   }
 };

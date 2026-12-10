@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.20', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.21', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -1886,7 +1886,7 @@ CC.agregat = function () {
   Object.keys(m).forEach(function (k) {
     var a = m[k];
     a.data = CC.hitungStatus(grup[k]);
-    a.kemajuan = CC.dataKemajuan(grup[k]);                 // 5 komponen, sama dengan progress bar Pemutakhiran Data
+    a.kemajuan = CC.dataKemajuan(grup[k]);                 // parameter yang berlaku, sama dengan progress bar Pemutakhiran Data
     a.kak = CC.hitungLampu(a.kakRows); delete a.kakRows;
     a.baStatus = a.ba ? a.ba.status : 'BELUM';
   });
@@ -1946,7 +1946,7 @@ CC.A['dash.data'] = { peran: R_SEMUA, fn: function (ctx, p) {
     opd: kode, nama_opd: kode === 'SEMUA' ? 'Semua OPD' : agr[kode].nama, total: total, tren: CC.tren(rows, 14), rilis: rilis, aktivitas: aktivitas,
     semua: kode === 'SEMUA' ? { data: total.data.total, opd: daftar.length } : (function () { var t2 = CC.jumlahkan(Object.keys(agr).map(function (k) { return agr[k]; })); return { data: t2.data.total, opd: Object.keys(agr).length }; })(),
     batas: { tanggal: batas, sisaHari: sisa },
-    kemajuan: CC.gabungKemajuan(daftar.map(function (a) { return a.kemajuan; })),
+    kemajuan: kode === 'SEMUA' ? CC.gabungKemajuan(daftar.map(function (a) { return a.kemajuan; })) : agr[kode].kemajuan,   // satu OPD: parameter; semua OPD: data lengkap
     perOpd: kode === 'SEMUA' ? (function () {
       var pic = CC.picPerOpd();
       return daftar.map(function (a) { return CC.opdKemajuanBaris(a, pic); });
@@ -2589,7 +2589,7 @@ CC.DATA_KOMPONEN = [
   { k: 'status', label: 'Status dikonfirmasi', pendek: 'belum dikonfirmasi', berlaku: function () { return true; }, ok: function (x) { return (x.status || 'BELUM') !== 'BELUM'; } },
   { k: 'rilis', label: 'Jadwal rilis terisi', pendek: 'tanpa jadwal rilis', berlaku: function (x) { return x.status !== 'DIHAPUS'; }, ok: function (x) { return !!(x.rilis || CC.rilisHarian(x)); } },
   { k: 'klas', label: 'Klasifikasi terisi', pendek: 'tanpa klasifikasi', berlaku: function (x) { return x.status !== 'DIHAPUS'; }, ok: function (x) { return !!String(x.klasifikasi || '').trim(); } },
-  { k: 'prio', label: 'Prioritas terisi', pendek: 'tanpa prioritas', berlaku: function (x) { return x.status !== 'DIHAPUS'; }, ok: function (x) { return !!String(x.prioritas || '').trim(); } },
+  { k: 'prio', label: 'Prioritas terisi', pendek: 'tanpa prioritas', berlaku: function () { return false; },   /* v1.0.21: kosong = bukan data prioritas, tidak dihitung kekurangan */ ok: function (x) { return !!String(x.prioritas || '').trim(); } },
   { k: 'verif', label: 'Usulan terverifikasi', pendek: 'menunggu verifikasi', berlaku: function (x) { return !!x.verifikasi; }, ok: function (x) { return x.verifikasi !== 'MENUNGGU'; } }
 ];
 CC.dataKemajuan = function (rows) {                    // sama dengan DataProgres.hitung di frontend
@@ -2600,16 +2600,18 @@ CC.dataKemajuan = function (rows) {                    // sama dengan DataProgre
   }).filter(function (x) { return x.n; });
   /* data yang sudah tercapai: semua komponen yang berlaku untuk baris itu sudah lengkap */
   var lengkap = rows.filter(function (x) { return CC.DATA_KOMPONEN.every(function (c) { return !c.berlaku(x) || c.ok(x); }); }).length;
-  return { persen: rows.length ? Math.floor(lengkap / rows.length * 100) : 0, total: rows.length, lengkap: lengkap, sel: sel, tot: tot, komp: komp };
+  /* per OPD: persen = butir parameter yang terpenuhi ÷ butir yang berlaku (sama dengan bar di halaman Pemutakhiran Data) */
+  return { persen: tot ? Math.floor(sel / tot * 100) : 0, persenLengkap: rows.length ? Math.floor(lengkap / rows.length * 100) : 0, total: rows.length, lengkap: lengkap, sel: sel, tot: tot, komp: komp };
 };
-/* gabungan kemajuan beberapa OPD (bobot = jumlah butir yang dinilai) */
+/* gabungan kemajuan beberapa OPD (Semua OPD): persen = data yang benar-benar lengkap ÷ seluruh daftar data;
+   persenButir = gabungan butir parameter (cadangan untuk rincian) */
 CC.gabungKemajuan = function (daftar) {
   var komp = {}, sel = 0, tot = 0, total = 0, lengkap = 0;
   daftar.forEach(function (k) {
     if (!k) return; sel += k.sel; tot += k.tot; total += k.total; lengkap += k.lengkap || 0;
     k.komp.forEach(function (c) { var x = komp[c.k] = komp[c.k] || { k: c.k, label: c.label, pendek: c.pendek, n: 0, ok: 0, kurang: 0 }; x.n += c.n; x.ok += c.ok; x.kurang += c.kurang; });
   });
-  return { persen: total ? Math.floor(lengkap / total * 100) : 0, sel: sel, tot: tot, total: total, lengkap: lengkap, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
+  return { persen: total ? Math.floor(lengkap / total * 100) : 0, persenButir: tot ? Math.floor(sel / tot * 100) : 0, sel: sel, tot: tot, total: total, lengkap: lengkap, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
 };
 /* PIC pendamping per OPD (hanya pembagian yang ditetapkan; PIC tanpa OPD = mendampingi semua, tidak ditampilkan per kartu) */
 CC.picPerOpd = function () {

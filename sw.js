@@ -1,6 +1,6 @@
 /* sw.js — Service worker SIPANDU: aset statis cache-dulu + segarkan di latar; navigasi jaringan-dulu dengan cadangan offline.
    API Google Apps Script TIDAK PERNAH di-cache. Naikkan VERSI setiap rilis. */
-var VERSI = 'sipandu-v1.0.20';
+var VERSI = 'sipandu-v1.0.21';
 var ASET = ['./', './index.html', './css/app.css', './js/config.js', './js/ikon.js', './js/inti.js', './js/hal-umum.js', './js/hal-desk.js', './js/hal-hadir.js', './js/hal-geo.js', './js/qr.js', './js/hal-data.js',
   './js/hal-ba.js', './js/hal-admin.js', './js/logika.js', './js/xlsx.js', './manifest.webmanifest', './img/favicon.svg', './img/icon-192.png', './img/icon-512.png', './img/lambang-kediri.png'];
 self.addEventListener('install', function (e) {
