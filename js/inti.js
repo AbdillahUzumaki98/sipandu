@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.15';
+var VERSI = '1.0.16';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -1048,13 +1048,13 @@ var Ingatkan = {
     var tplAwal = Math.max(0, k.tpl.map(function (t) { return o.tplAwal ? o.tplAwal.test(t.judul) : false; }).indexOf(true));
     var orang = function (c, i) { return '<label class="ingat-org"><input type="checkbox" data-org="' + i + '" checked><span class="ingat-av">' + e((c.nama || '?').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase()) + '</span><span class="ingat-nm"><b>' + e(c.nama) + '</b><small>' + e((c.jabatan ? c.jabatan + ' · ' : '') + c.hp) + '</small></span>' + I('wa', 'kecil') + '</label>'; };
     var kontak = k.kontak.length ? '<div class="ingat-daftar">' + (k.kontak.length > 1 ? '<label class="cek kecil" style="margin:0 0 4px"><input type="checkbox" data-semua checked><span><b>Pilih semua</b> (' + k.kontak.length + ' nomor)</span></label>' : '') + k.kontak.map(orang).join('') + '</div>'
-      : '<div class="kak-jdw-kosong">' + I('phone') + '<span>Belum ada nomor WhatsApp pengelola data ' + e(k.opd_nama) + '. ' + (Sesi.me.peran === 'SUPER_ADMIN' ? 'Lengkapi di <a href="#/pengaturan?tab=hp">Pengaturan → Nomor HP</a>.' : 'Minta Super Admin melengkapi nomor pengelola data.') + '</span></div>';
-    var isi = '<div class="form"><div class="ingat-kegiatan">' + I(o.jenis === 'DATA' ? 'database' : 'clipboard') + '<div><b>' + e(o.judul) + '</b><small>' + e(k.opd_nama + (o.ringkas ? ' · ' + o.ringkas : '')) + '</small></div></div>' +
-      '<div class="field"><label>Kirim ke pengelola data</label>' + kontak + '</div>' +
+      : '<div class="kak-jdw-kosong">' + I('phone') + '<span>' + (o.kosongTeks || 'Belum ada nomor WhatsApp pengelola data ' + e(k.opd_nama) + '. ' + (Sesi.me.peran === 'SUPER_ADMIN' ? 'Lengkapi di <a href="#/pengaturan?tab=hp">Pengaturan → Nomor HP</a>.' : 'Minta Super Admin melengkapi nomor pengelola data.')) + '</span></div>';
+    var isi = '<div class="form"><div class="ingat-kegiatan">' + I(o.ikon || (o.jenis === 'DATA' ? 'database' : 'clipboard')) + '<div><b>' + e(o.judul) + '</b><small>' + e(k.opd_nama + (o.ringkas ? ' · ' + o.ringkas : '')) + '</small></div></div>' +
+      '<div class="field"><label>' + e(o.labelKirim || 'Kirim ke pengelola data') + '</label>' + kontak + '</div>' +
       '<div class="field"><label>Template pesan</label><div class="chips">' + k.tpl.map(function (t, i) { return '<button type="button" class="chip" data-tpl="' + i + '">' + e(t.judul) + '</button>'; }).join('') + '</div></div>' +
-      '<div class="field"><label for="ingat-teks">Isi pesan (boleh diubah)</label><div class="ingat-tulis"><textarea class="textarea" id="ingat-teks" rows="9"></textarea><div class="tpl-pratinjau"><small>Pratinjau WhatsApp</small><div data-pra></div></div></div>' +
+      '<div class="field"><label for="ingat-teks">Isi pesan (boleh diubah)</label><div class="ingat-tulis"><textarea class="textarea" id="ingat-teks" rows="' + (o.baris || 9) + '"></textarea><div class="tpl-pratinjau"><small>Pratinjau WhatsApp</small><div data-pra></div></div></div>' +
       '<div class="bantu"><code>{nama}</code> diganti nama tiap penerima saat WhatsApp dibuka. Template diatur di Pengaturan → Desk &amp; Romantik.</div></div></div>';
-    var m = UI.modal({ judul: 'Ingatkan OPD lewat WhatsApp', ikon: 'wa', warna: 'mint', lebar: true, isi: isi, tanpaFokus: true,
+    var m = UI.modal({ judul: o.judulModal || 'Ingatkan OPD lewat WhatsApp', ikon: 'wa', warna: 'mint', lebar: true, isi: isi, tanpaFokus: true,
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn btn-wa" data-kirim' + (k.kontak.length ? '' : ' disabled') + '>' + I('wa') + 'Buka WhatsApp</button>' });
     var ta = $('#ingat-teks', m.el), pra = $('[data-pra]', m.el);
     var gambarPra = function () { pra.innerHTML = e(ta.value.replace(/\{nama\}/g, k.kontak[0] ? k.kontak[0].nama : 'Bapak/Ibu')).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
@@ -1070,7 +1070,7 @@ var Ingatkan = {
       if (!ta.value.trim()) return UI.toast('peringatan', 'Pesan kosong', 'Tulis isi pesan pengingat.');
       var antre = pilih.map(function (c) { return { c: c, url: 'https://wa.me/' + c.intl + '?text=' + encodeURIComponent(ta.value.replace(/\{nama\}/g, c.nama)) }; });
       window.open(antre[0].url, '_blank', 'noopener'); antre[0].buka = true;
-      T('kak.ingatCatat', { opd: o.opd, id: o.id || '', judul: o.judul, jumlah: antre.length, jenis: o.jenis || 'KAK' }).catch(function () { });
+      (o.catat ? o.catat(antre.length) : T('kak.ingatCatat', { opd: o.opd, id: o.id || '', judul: o.judul, jumlah: antre.length, jenis: o.jenis || 'KAK' })).catch(function () { });
       if (antre.length === 1) { m.tutup(); UI.toast('sukses', 'WhatsApp dibuka', 'Pesan untuk ' + antre[0].c.nama + ' siap dikirim. Tekan kirim di WhatsApp.'); return; }
       var gambar = function () {
         $('.modal-b', m.el).innerHTML = '<p style="margin:0 0 12px">WhatsApp untuk <b>' + e(antre[0].c.nama) + '</b> sudah dibuka. Browser hanya mengizinkan satu jendela per klik, jadi buka nomor berikutnya satu per satu:</p><div class="ingat-daftar">' +

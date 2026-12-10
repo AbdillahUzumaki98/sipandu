@@ -5,7 +5,7 @@
 var TAB_ADMIN = [['akun', 'Akun & Peran', 'users'], ['pic', 'PIC Pengampu', 'userPlus'], ['hp', 'Nomor HP', 'phone'], ['template', 'Template BA', 'fileText'], ['fonnte', 'Integrasi WhatsApp', 'chat'], ['migrasi', 'Migrasi Data', 'import'], ['pengumuman', 'Pengumuman', 'bell'], ['desk', 'Desk & Romantik', 'clipboard'], ['cadangan', 'Cadangan Data', 'shield'], ['log', 'Log', 'history'], ['qr', 'QR Aplikasi', 'grid']];
 function tabBoleh() { return Sesi.me && Sesi.me.peran === 'SUPER_ADMIN' ? TAB_ADMIN : TAB_ADMIN.filter(function (t) { return t[0] === 'qr' || t[0] === 'desk'; }); }
 function tabAdmin(q) { var t = (q && q.tab) || (HST.pengaturan && HST.pengaturan.tab) || 'akun', ok = tabBoleh(); return ok.some(function (x) { return x[0] === t; }) ? t : ok[0][0]; }
-var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]], qr: [], pengumuman: [['admin.pengaturan', {}]], cadangan: [['admin.cadangan', {}]], desk: [['admin.deskSetelan', {}]], pic: [['admin.picData', {}]] };
+var ADMIN_MUAT = { akun: [['admin.users', {}], ['admin.pengaturan', {}]], hp: [['admin.users', {}]], template: [['admin.pengaturan', {}]], fonnte: [['admin.pengaturan', {}], ['admin.blastList', {}]], migrasi: [], log: [['admin.log', {}]], qr: [], pengumuman: [['admin.pengaturan', {}]], cadangan: [['admin.cadangan', {}]], desk: [['admin.deskSetelan', {}]], pic: [['admin.picData', {}], ['admin.laporanPic', {}]] };
 
 function modalAkun(u) {
   u = u || { peran: 'OPD', aktif: true, opd_diampu: [] };
@@ -65,6 +65,26 @@ var Admin = {
         '<div class="pic-pilih" role="radiogroup" aria-label="PIC untuk ' + e(o.nama) + '">' + urutPic.map(function (u) { return '<button type="button" role="radio" aria-checked="' + (v === u.id) + '" class="' + (v === u.id ? 'aktif' : '') + '" style="--w:' + warna(u) + '" data-peta="' + o.kode + '" data-pic="' + u.id + '">' + e(String(u.nama).split(/\s+/)[0]) + '</button>'; }).join('') +
         '<button type="button" class="' + (v ? '' : 'aktif nol') + '" data-peta="' + o.kode + '" data-pic="" aria-label="Tanpa PIC">—</button></div></div>';
     }).join('');
+    /* laporan WhatsApp Super Admin → PIC: kemajuan Pemutakhiran Data & KAK OPD dampingan + komponen yang perlu segera ditindaklanjuti */
+    var lp = h[1] || { pic: [], tpl: [] }, bar = function (v, w) { return v === null || v === undefined ? '<span class="redup kecil">-</span>' : '<span class="lap-bar"><i style="width:' + v + '%;background:' + w + '"></i></span><b class="tnum">' + v + '%</b>'; };
+    var kartuLap = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('wa') + '</div><div style="flex:1"><h3>Laporan WhatsApp ke PIC</h3><div class="sub">Rekap kemajuan Pemutakhiran Data dan penyusunan KAK tiap OPD dampingan, lengkap dengan komponen yang perlu segera ditindaklanjuti. Pesan dibuka di WhatsApp Anda; template diatur di Pengaturan → Desk &amp; Romantik.</div></div></div>' +
+      (lp.pic.length ? '<div class="lap-pic">' + lp.pic.map(function (u) {
+        var w = warna(urutPic.filter(function (x) { return x.id === u.id; })[0]) || '#16A34A';
+        return '<div class="lap-pic-kartu" style="--w:' + w + '"><div class="lap-pic-h"><span class="pic-av">' + e(u.inisial) + '</span><div style="flex:1;min-width:0"><b>' + e(u.nama) + '</b><div class="redup kecil">' + (u.semua ? 'Semua OPD' : u.opd.length + ' OPD dampingan') + ' · ' + (u.hp ? e(u.hp) : '<span style="color:#B45309">nomor WA belum ada</span>') + '</div></div>' +
+          Ingatkan.tombol('data-lap="' + u.id + '"' + (u.intl ? '' : ' data-tip="Lengkapi nomor WhatsApp PIC di tab Nomor HP"'), 'Kirim laporan', true) + '</div>' +
+          '<div class="lap-angka"><div><small>Pemutakhiran data</small>' + bar(u.data_persen, '#2A78D6') + '</div><div><small>Penyusunan KAK</small>' + bar(u.kak_persen, '#16A34A') + '</div><div><small>Perlu tindak lanjut</small><b class="tnum">' + u.perlu + '</b><span class="redup kecil"> OPD</span></div></div>' +
+          (u.opd.length ? '<details class="lap-rinci"><summary>Rincian per OPD</summary><div style="overflow-x:auto"><table class="tabel k"><thead><tr><th>OPD</th><th>Data</th><th>KAK</th><th>Segera ditindaklanjuti</th></tr></thead><tbody>' +
+            u.opd.map(function (o) { return '<tr><td><b>' + e(o.singkatan) + '</b></td><td>' + bar(o.data, '#2A78D6') + '</td><td>' + bar(o.kak, '#16A34A') + '</td><td class="kecil">' + (o.tindak.length ? e(o.tindak.join('; ')) : '<span style="color:#166534">' + I('check', 'kecil') + ' lengkap</span>') + '</td></tr>'; }).join('') + '</tbody></table></div></details>' : '') + '</div>';
+      }).join('') + '</div>' : UI.kosong('users', 'Belum ada PIC aktif', 'Buat akun PIC dan bagi OPD dampingannya terlebih dahulu.')) + '</div>';
+    ctx.on('click', '[data-lap]', function (ev, b) {
+      var u = lp.pic.filter(function (x) { return x.id === b.dataset.lap; })[0]; if (!u) return;
+      Ingatkan.modal({ jenis: 'LAPORAN', judulModal: 'Kirim laporan ke PIC lewat WhatsApp', labelKirim: 'Kirim ke PIC', ikon: 'activity', baris: 12, judul: 'Laporan kemajuan OPD dampingan',
+        ringkas: (u.semua ? 'semua OPD' : u.opd.length + ' OPD') + ' · data ' + u.data_persen + '% · KAK ' + u.kak_persen + '%',
+        kosongTeks: 'Nomor WhatsApp ' + e(u.nama) + ' belum ada atau tidak valid. Lengkapi di <a href="#/pengaturan?tab=hp">Pengaturan → Nomor HP</a>.',
+        vars: Object.assign({ tanggal: tglPanjang(isoHari()) }, u.vars),
+        catat: function () { return T('admin.laporanCatat', { id: u.id, judul: 'kemajuan ' + u.opd.length + ' OPD' }); } },
+      { opd_nama: u.nama, kontak: u.intl ? [{ id: u.id, nama: u.nama, jabatan: u.jabatan, hp: u.hp, intl: u.intl }] : [], tpl: lp.tpl, batas: lp.batas, sisa: lp.sisa, link: lp.link, instansi: lp.instansi });
+    });
     var isi = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('users') + '</div><div style="flex:1"><h3>Tim PIC pendamping</h3><div class="sub">Setiap OPD didampingi satu PIC. PIC menerima notifikasi WhatsApp usulan dan KAK dari OPD yang diampunya.</div></div></div><div class="pic-tim">' + kartu + '</div></div>' +
       '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('building') + '</div><div style="flex:1"><h3>Pembagian OPD</h3><div class="sub">' + d.opd.length + ' OPD · <span data-pic-kosong>' + kosong + '</span> belum punya PIC. PIC tanpa OPD sama sekali dianggap mendampingi semua OPD.</div></div></div>' +
       '<div class="baris" style="margin-bottom:12px"><div class="cari-mini">' + I('search', 'kecil') + '<input class="input k" placeholder="Cari OPD…" data-cari-pic value="' + e(st.cariPic || '') + '"></div><span class="spasi"></span>' +
@@ -88,13 +108,13 @@ var Admin = {
       simpan('admin.picAtur', { peta: st.peta }, { popup: true, sukses: 'Pembagian PIC disimpan', teks: function (r) { return r.pic.map(function (p) { return p.nama + ': ' + p.opd.length + ' OPD'; }).join(' · '); } })
         .then(function () { st.picAsal = null; }, function () { });
     });
-    return '<div style="display:grid;gap:18px">' + isi + '</div>';
+    return '<div style="display:grid;gap:18px">' + kartuLap + isi + '</div>';
   },
   /* ---------- Desk KAK & Romantik: template pengingat (Admin & Super Admin), jeda jadwal dan label proses Romantik (Super Admin) */
   desk: function (ctx, h, st) {
     var d = h[0], sup = Sesi.me.peran === 'SUPER_ADMIN';
-    var asal = JSON.stringify([d.tpl, d.tplData, d.items, d.jeda]);
-    if (st.deskAsal !== asal) { st.deskAsal = asal; st.tpl = JSON.parse(JSON.stringify(d.tpl)); st.tplData = JSON.parse(JSON.stringify(d.tplData || [])); st.items = JSON.parse(JSON.stringify(d.items)); }
+    var asal = JSON.stringify([d.tpl, d.tplData, d.tplPic, d.items, d.jeda]);
+    if (st.deskAsal !== asal) { st.deskAsal = asal; st.tpl = JSON.parse(JSON.stringify(d.tpl)); st.tplData = JSON.parse(JSON.stringify(d.tplData || [])); st.tplPic = JSON.parse(JSON.stringify(d.tplPic || [])); st.items = JSON.parse(JSON.stringify(d.items)); }
     var setelan = Sesi.boot.app.setelan || {};
     /* dua jenis template pengingat (seragam): Desk KAK & Pemutakhiran Data */
     var JENIS = {
@@ -103,7 +123,13 @@ var Admin = {
         contoh: { nama: 'Rina Wijaya', opd: 'Dinas Pendidikan', kegiatan: 'Kompilasi Data Kependidikan Kabupaten Kediri', progres: '64', status: 'masih draf' } },
       tplData: { judul: 'Template pengingat Pemutakhiran Data', sub: 'Dipakai tombol <b>Ingatkan OPD</b> di Pemutakhiran Data. <code>{capaian}</code> dan <code>{kurang}</code> otomatis berisi rincian kemajuan OPD tersebut.', bawaan: d.tplDataBawaan || [],
         VAR: [['nama', 'nama penerima'], ['opd', 'nama OPD'], ['progres', 'kemajuan (%)'], ['total', 'jumlah data'], ['capaian', 'daftar capaian per komponen'], ['kurang', 'daftar kekurangan'], ['kurang_singkat', 'kekurangan satu baris'], ['batas', 'batas desk'], ['sisa', 'sisa hari'], ['link', 'alamat SIPANDU'], ['instansi', 'nama instansi']],
-        contoh: { nama: 'Rina Wijaya', opd: 'Dinas Pendidikan', progres: '53', total: '33', capaian: '✅ Status dikonfirmasi: 6% (2/33)\n✅ Jadwal rilis terisi: 6% (2/33)\n✅ Klasifikasi terisi: 100% (33/33)', kurang: '• 31 data belum dikonfirmasi\n• 31 data tanpa jadwal rilis', kurang_singkat: '31 belum dikonfirmasi, 31 tanpa jadwal rilis' } }
+        contoh: { nama: 'Rina Wijaya', opd: 'Dinas Pendidikan', progres: '53', total: '33', capaian: '✅ Status dikonfirmasi: 6% (2/33)\n✅ Jadwal rilis terisi: 6% (2/33)\n✅ Klasifikasi terisi: 100% (33/33)', kurang: '• 31 data belum dikonfirmasi\n• 31 data tanpa jadwal rilis', kurang_singkat: '31 belum dikonfirmasi, 31 tanpa jadwal rilis' } },
+      tplPic: { judul: 'Template laporan ke PIC', sub: 'Khusus Super Admin. Dipakai tombol <b>Kirim laporan</b> di Pengaturan → PIC Pengampu. <code>{rincian}</code> dan <code>{prioritas}</code> otomatis berisi kemajuan tiap OPD dampingan PIC tersebut.', bawaan: d.tplPicBawaan || [], hanyaSuper: true,
+        VAR: [['nama', 'nama PIC'], ['tanggal', 'tanggal hari ini'], ['jumlah_opd', 'jumlah OPD dampingan'], ['data_persen', 'rata-rata pemutakhiran data (%)'], ['kak_persen', 'rata-rata penyusunan KAK (%)'], ['rincian', 'rincian per OPD (data + KAK)'], ['rincian_data', 'rincian data per OPD'], ['rincian_kak', 'rincian KAK per OPD'], ['prioritas', 'OPD yang perlu segera ditindaklanjuti'], ['batas', 'batas desk'], ['sisa', 'sisa hari'], ['link', 'alamat SIPANDU'], ['instansi', 'nama instansi']],
+        contoh: { nama: 'Ali', tanggal: tglPanjang(isoHari()), jumlah_opd: '2', data_persen: '68', kak_persen: '45',
+          rincian: '*1. BKAD*\n📊 Data *52%* — 12 belum dikonfirmasi, 9 tanpa jadwal rilis\n📝 KAK *30%* (0/2 terkirim) — 1 kegiatan belum dibuat KAK, 1 KAK draf belum lengkap\n\n*2. Diskominfo*\n📊 Data *88%* — 5 tanpa jadwal rilis\n📝 KAK *60%* (1/3 terkirim) — 2 KAK draf belum lengkap',
+          rincian_data: '1. *BKAD* — *52%* — 12 belum dikonfirmasi, 9 tanpa jadwal rilis\n2. *Diskominfo* — *88%* — 5 tanpa jadwal rilis', rincian_kak: '1. *BKAD* — *30%* (0/2 terkirim) — 1 kegiatan belum dibuat KAK\n2. *Diskominfo* — *60%* (1/3 terkirim) — 2 KAK draf belum lengkap',
+          prioritas: '• *BKAD*: 12 data belum dikonfirmasi; 9 data tanpa jadwal rilis; 1 kegiatan belum dibuat KAK\n• *Diskominfo*: 5 data tanpa jadwal rilis; 2 KAK draf belum lengkap' } }
     };
     Object.keys(JENIS).forEach(function (j) { Object.assign(JENIS[j].contoh, { batas: tglPanjang(setelan.BATAS_DESK || isoHari()), sisa: '12', link: location.origin + location.pathname, instansi: setelan.NAMA_INSTANSI || '' }); });
     var pratinjau = function (j, isi) { return e(Ingatkan.isiPesan(isi, JENIS[j].contoh)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
@@ -111,15 +137,15 @@ var Admin = {
     var bacaItems = function () { return $$('[data-lbl-i]', ctx.el).map(function (w) { return { kode: w.dataset.kode, teks: $('[data-lbl-teks]', w).value, ket: $('[data-lbl-ket]', w).value }; }); };
     var kartuJenis = function (j) {
       var J = JENIS[j], daftar = st[j];
-      return '<div class="kartu" data-tpl-jenis="' + j + '"><div class="kartu-h"><div class="chip-ikon mint">' + I('wa') + '</div><div style="flex:1"><h3>' + J.judul + '</h3><div class="sub">' + J.sub + ' Admin dan Super Admin dapat mengubahnya.</div></div></div>' +
+      return '<div class="kartu" data-tpl-jenis="' + j + '"><div class="kartu-h"><div class="chip-ikon mint">' + I('wa') + '</div><div style="flex:1"><h3>' + J.judul + '</h3><div class="sub">' + J.sub + (J.hanyaSuper ? '' : ' Admin dan Super Admin dapat mengubahnya.') + '</div></div></div>' +
         '<div class="var-chips"><span class="redup kecil">Sisipkan variabel ke kotak isi yang terakhir diklik:</span>' + J.VAR.map(function (v) { return '<button type="button" class="chip k" data-sisip="{' + v[0] + '}" data-tip="' + e(v[1]) + '"><code>{' + v[0] + '}</code></button>'; }).join('') + '</div>' +
         '<div class="tpl-daftar">' + daftar.map(function (t, i) {
           return '<div class="tpl-ed" data-tpl-i="' + i + '"><div class="tpl-ed-h"><span class="no-bulat">' + (i + 1) + '</span><input class="input" data-tpl-judul value="' + e(t.judul) + '" aria-label="Nama template ' + (i + 1) + '" placeholder="Nama template"><button type="button" class="btn hantu ikon k" data-tpl-hapus="' + i + '" aria-label="Hapus template">' + I('trash') + '</button></div>' +
-            '<div class="tpl-ed-b"><textarea class="textarea" rows="' + (j === 'tplData' ? 8 : 5) + '" data-tpl-isi aria-label="Isi template ' + (i + 1) + '">' + e(t.isi) + '</textarea><div class="tpl-pratinjau"><small>Pratinjau WhatsApp</small><div data-tpl-pra>' + pratinjau(j, t.isi) + '</div></div></div></div>';
+            '<div class="tpl-ed-b"><textarea class="textarea" rows="' + (j === 'tpl' ? 5 : 8) + '" data-tpl-isi aria-label="Isi template ' + (i + 1) + '">' + e(t.isi) + '</textarea><div class="tpl-pratinjau"><small>Pratinjau WhatsApp</small><div data-tpl-pra>' + pratinjau(j, t.isi) + '</div></div></div></div>';
         }).join('') + '</div>' +
         '<div class="baris" style="margin-top:12px"><button type="button" class="btn k" data-tpl-tambah' + (daftar.length >= 8 ? ' disabled' : '') + '>' + I('plus') + 'Tambah template</button><button type="button" class="btn hantu k" data-tpl-bawaan>' + I('refresh') + 'Kembalikan bawaan</button><span class="spasi"></span><button class="btn utama" data-tpl-simpan>' + I('save') + 'Simpan template</button></div></div>';
     };
-    var kartuTpl = kartuJenis('tpl') + kartuJenis('tplData');
+    var kartuTpl = kartuJenis('tpl') + kartuJenis('tplData') + (sup && d.tplPic ? kartuJenis('tplPic') : '');
     var kartuJeda = sup ? '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('calendar') + '</div><div style="flex:1"><h3>Jeda jadwal KAK</h3><div class="sub">Tahap B–E (Pelaksanaan Lapangan s.d. Penyajian) baru boleh dimulai sekian hari kalender setelah tahap A (Perencanaan/Persiapan) selesai. Tanggal yang lebih awal tidak bisa dipilih di kalender, dan KAK tidak bisa dikirim.</div></div></div>' +
       '<form class="form" id="f-jeda"><div class="baris" style="align-items:flex-end;gap:14px"><div style="width:180px">' + F.input('jeda', 'Jeda minimal (hari)', String(d.jeda), { tipe: 'number', wajib: true }) + '</div>' +
       '<p class="redup kecil" style="flex:1;min-width:220px;margin:0 0 12px">Contoh: perencanaan selesai 10 Februari dan jeda ' + d.jeda + ' hari → pelaksanaan lapangan paling cepat ' + tglPanjang(isoHari(new Date(new Date().getFullYear(), 1, 10 + Number(d.jeda)))).replace(/\d{4}$/, '').trim() + '. Isi 0 untuk mematikan aturan ini.</p>' +
@@ -142,7 +168,7 @@ var Admin = {
     ctx.on('click', '[data-tpl-hapus]', function (ev, b) { var j = jenisDari(b); st[j] = bacaTpl(j); if (st[j].length <= 1) return UI.toast('peringatan', 'Sisakan satu template', ''); st[j].splice(+b.dataset.tplHapus, 1); Router.segarkanDiam(); });
     ctx.on('click', '[data-tpl-tambah]', function (ev, b) { var j = jenisDari(b); st[j] = bacaTpl(j); st[j].push({ judul: 'Template ' + (st[j].length + 1), isi: 'Yth. {nama},\n' }); Router.segarkanDiam(); });
     ctx.on('click', '[data-tpl-bawaan]', function (ev, b) { var j = jenisDari(b); UI.konfirmasi({ judul: 'Kembalikan template bawaan?', teks: 'Isian template saat ini diganti ' + JENIS[j].bawaan.length + ' template bawaan. Belum tersimpan sampai Anda menekan Simpan.', ya: 'Kembalikan' }).then(function (y) { if (y) { st[j] = JSON.parse(JSON.stringify(JENIS[j].bawaan)); Router.segarkanDiam(); } }); });
-    ctx.on('click', '[data-tpl-simpan]', function (ev, b) { var j = jenisDari(b), t = bacaTpl(j), kirim = {}; st[j] = t; kirim[j] = t; simpan('admin.deskSimpan', kirim, { sukses: 'Template pengingat disimpan', teks: t.length + ' template tersedia di tombol Ingatkan OPD.' }).then(terap, function () { }); });
+    ctx.on('click', '[data-tpl-simpan]', function (ev, b) { var j = jenisDari(b), t = bacaTpl(j), kirim = {}; st[j] = t; kirim[j] = t; simpan('admin.deskSimpan', kirim, { sukses: j === 'tplPic' ? 'Template laporan disimpan' : 'Template pengingat disimpan', teks: t.length + ' template tersedia di tombol ' + (j === 'tplPic' ? 'Kirim laporan (PIC Pengampu).' : 'Ingatkan OPD.') }).then(terap, function () { }); });
     ctx.aksi('jeda-simpan', function () { var fm = $('#f-jeda', ctx.el), v = UI.bacaForm(fm); simpan('admin.deskSimpan', { jeda: v.jeda }, { form: fm, sukses: 'Jeda jadwal disimpan', teks: Number(v.jeda) ? 'Tahap B–E paling cepat ' + v.jeda + ' hari setelah tahap A selesai.' : 'Aturan jeda dimatikan.' }).then(terap, function () { }); });
     ctx.on('click', '[data-lbl-geser]', function (ev, b) { st.items = bacaItems(); var x = b.dataset.lblGeser.split(':'), i = +x[0], j = i + Number(x[1]), t = st.items[i]; st.items[i] = st.items[j]; st.items[j] = t; Router.segarkanDiam(); });
     ctx.on('click', '[data-lbl-hapus]', function (ev, b) { st.items = bacaItems(); if (st.items.length <= 1) return UI.toast('peringatan', 'Sisakan satu label', ''); st.items.splice(+b.dataset.lblHapus, 1); Router.segarkanDiam(); });
@@ -434,7 +460,87 @@ var Admin = {
         T('admin.rapikanImporJalankan', {}).then(function (r) { ov.selesai(); r.selesai = true; st.rapi = r; Data.hapusSemua(); UI.toast('sukses', 'Data ganda dibersihkan', r.total + ' baris ditandai terhapus.'); Router.tampilkan({ diam: true }); }, function (er) { ov.selesai(); UI.galat(er); });
       });
     });
-    return '<div style="display:grid;gap:20px">' + rapi + form + hasil + '</div>';
+    /* ---------- Impor Monev Romantik (tahun berjalan) + usulan Romantik tahun depan dari Excel: Periksa → Terapkan */
+    var mi = st.mimpor || {}, rc = mi.hasil, LBL9 = ['Pengajuan Romantik', 'Terbit Surat Rekomendasi', 'Surat Komitmen', 'Pengajuan MS Kegiatan', 'Pengajuan MS Variabel', 'Pengajuan MS Indikator', 'Input MS Kegiatan', 'Input MS Variabel', 'Input MS Indikator'];
+    var tile = function (n, l, w, tip) { return '<div class="tile ' + w + '"' + (tip ? ' data-tip="' + e(tip) + '"' : '') + '><b>' + n + '</b><span class="kecil">' + l + '</span></div>'; };
+    var tabel = function (judul, kepala, baris, ikon, warnaJ) { return baris.length ? '<details class="imp-blok"' + (baris.length <= 8 ? ' open' : '') + '><summary>' + I(ikon, 'kecil') + '<b' + (warnaJ ? ' style="color:' + warnaJ + '"' : '') + '>' + judul + '</b> <span class="pill k">' + baris.length + '</span></summary><div style="overflow-x:auto"><table class="tabel k"><thead><tr>' + kepala.map(function (k) { return '<th>' + k + '</th>'; }).join('') + '</tr></thead><tbody>' + baris.join('') + '</tbody></table></div></details>' : ''; };
+    var titik = function (t) { return '<span class="imp-9">' + String(t).split('').map(function (c, i) { return '<i class="v' + c + '" title="' + e(LBL9[i]) + ': ' + (c === '1' ? 'Sudah' : c === '2' ? 'Belum' : 'kosong') + '"></i>'; }).join('') + '</span>'; };
+    var hasilImpor = '';
+    if (rc) {
+      var M = rc.monev, U = rc.usulan, thU = U.tahun || rc.tahun + 1, ikut = mi.ikut || {};
+      hasilImpor = '<div class="imp-hasil"><div class="baris" style="margin-bottom:10px"><b>' + (rc.selesai ? I('check', 'kecil') + ' Impor selesai' : 'Hasil pemeriksaan (belum ditulis)') + '</b><span class="pill ' + (rc.selesai ? 'p-hijau' : 'p-kuning') + '">' + e(mi.nama || '') + '</span>' +
+        rc.sheet.map(function (x) { return '<span class="pill k ' + (x.jenis === 'tidak dikenali' ? '' : 'p-garis') + '">' + e(x.nama) + ': ' + (x.jenis === 'monev' ? 'Monev ' + x.tahun + ' · ' + x.baris + ' kegiatan' : x.jenis === 'usulan' ? 'Usulan ' + x.tahun + ' · ' + x.baris + ' kegiatan' : 'tidak dikenali') + '</span>'; }).join('') + '</div>' +
+        '<div class="imp-sub">' + I('clipboard', 'kecil') + ' Monev Romantik ' + rc.tahun + '</div><div class="grid g4 hp2" style="gap:10px;margin-bottom:12px">' + tile(M.tambah.length, 'Kegiatan baru', 'mint') + tile(M.ubah.length, 'Status naik', 'sky') + tile(M.sama, 'Sudah sama', 'abu') + tile(M.ditahan.length, 'Ditahan (tidak diturunkan)', 'peach', 'Database sudah Sudah, berkas masih Belum. Status di database dipertahankan.') + '</div>' +
+        '<div class="imp-sub">' + I('calendar', 'kecil') + ' Usulan Romantik ' + thU + '</div><div class="grid g4 hp2" style="gap:10px;margin-bottom:12px">' + tile(U.tambah.length, 'Usulan baru', 'mint') + tile(U.ada, 'Sudah ada (dilewati)', 'abu') + tile(U.mirip.length, 'Nama mirip (ditahan)', 'lavender', 'Kemungkinan sama dengan usulan yang sudah ada. Centang bila tetap ingin ditambahkan.') + tile(M.mirip.length, 'Kegiatan monev mirip', 'lavender') + '</div>' +
+        (rc.opdTakDikenal.length ? '<p class="kecil" style="color:#991B1B;margin:0 0 10px">' + I('alert', 'kecil') + ' OPD tidak dikenali (baris dilewati): ' + rc.opdTakDikenal.map(function (o) { return '<b>' + e(o.teks) + '</b> (' + e(o.baris.slice(0, 3).join(', ')) + (o.baris.length > 3 ? ', …' : '') + ')'; }).join('; ') + '. Tulis kode OPD seperti di sheet "Daftar Kode OPD" pada template.</p>' : '') +
+        (rc.nLewat ? '<p class="kecil redup" style="margin:0 0 10px">' + rc.nLewat + ' baris dilewati: ' + e(rc.lewat.slice(0, 4).map(function (x) { return x.sheet + ' baris ' + x.baris + ' (' + x.alasan + ')'; }).join('; ')) + (rc.nLewat > 4 ? '; …' : '') + '</p>' : '') +
+        tabel('Monev: status yang naik', ['OPD', 'Kegiatan', 'Database → hasil', 'Perubahan'], M.ubah.map(function (x) { return '<tr><td><b>' + e(x.opd) + '</b></td><td>' + e(x.kegiatan) + '</td><td>' + titik(x.dari) + ' → ' + titik(x.ke) + '</td><td class="kecil">' + (x.naik.length ? '<span style="color:#166534">Sudah: ' + e(x.naik.join(', ')) + '</span>' : '') + (x.isi.length ? (x.naik.length ? '<br>' : '') + '<span class="redup">Diisi Belum: ' + e(x.isi.join(', ')) + '</span>' : '') + '</td></tr>'; }), 'trendUp', '#1D4ED8') +
+        tabel('Monev: kegiatan baru', ['OPD', 'Kegiatan', 'Jenis', 'Tahapan'], M.tambah.map(function (x) { return '<tr><td><b>' + e(x.opd) + '</b></td><td>' + e(x.kegiatan) + '</td><td class="kecil">' + e(x.jenis) + '</td><td>' + titik(x.tahap) + ' <span class="kecil redup">' + x.sudah + '/9</span></td></tr>'; }), 'plusCircle', '#166534') +
+        tabel('Monev: ditahan karena aturan Aman', ['OPD', 'Kegiatan', 'Database', 'Berkas', 'Kolom yang tidak diturunkan'], M.ditahan.map(function (x) { return '<tr><td><b>' + e(x.opd) + '</b></td><td>' + e(x.kegiatan) + '<div class="redup kecil">terakhir oleh ' + e(x.oleh || '-') + '</div></td><td>' + titik(x.db) + '</td><td>' + titik(x.berkas) + '</td><td class="kecil">' + e(x.kolom.join(', ')) + '</td></tr>'; }), 'shield', '#B45309') +
+        tabel('Usulan ' + thU + ' yang akan ditambahkan', ['OPD', 'Kegiatan', 'Cara', 'Tanggal rencana'], U.tambah.map(function (x) { return '<tr><td><b>' + e(x.opd) + '</b></td><td>' + e(x.judul) + '</td><td class="kecil">' + e(x.cara) + '</td><td class="kecil">' + (x.tanggal ? tglPanjang(x.tanggal) : '<span class="redup">diisi kemudian</span>') + '</td></tr>'; }), 'plusCircle', '#166534') +
+        tabel('Nama mirip dengan yang sudah ada (ditahan)', ['Tambahkan?', 'OPD', 'Di berkas', 'Sudah ada di SIPANDU'], M.mirip.map(function (x) { return [x, x.kegiatan]; }).concat(U.mirip.map(function (x) { return [x, x.judul]; })).map(function (a) { var x = a[0]; return '<tr><td><label class="cek kecil" style="margin:0"><input type="checkbox" data-ikut="' + e(x.kunci) + '"' + (ikut[x.kunci] ? ' checked' : '') + (rc.selesai ? ' disabled' : '') + '><span>Ya</span></label></td><td><b>' + e(x.opd) + '</b></td><td>' + e(a[1]) + '</td><td class="redup">' + e(x.mirip) + '</td></tr>'; }), 'layers', '#6D28D9') +
+        (rc.selesai ? '<p class="kecil" style="margin:10px 0 0;color:#166534">' + I('check', 'kecil') + ' Tersimpan. Menjalankan ulang berkas yang sama tidak membuat baris ganda.</p>' : '') + '</div>';
+    }
+    var adaUbah = rc && !rc.selesai && (rc.monev.tambah.length + rc.monev.ubah.length + rc.usulan.tambah.length + Object.keys(mi.ikut || {}).length) > 0;
+    var kartuImpor = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon mint">' + I('clipboard') + '</div><div style="flex:1"><h3>Impor Monev Romantik &amp; usulan dari Excel</h3><div class="sub">Memperbarui 9 tahapan Monev Romantik tahun berjalan dan menambah usulan Romantik tahun depan yang belum ada. Aturan <b>Aman</b>: status tidak pernah diturunkan, kegiatan yang tidak ada di berkas tidak disentuh, dan aman diulang.</div></div></div>' +
+      '<div class="baris" style="gap:10px;flex-wrap:wrap"><button class="btn" data-aksi="mimp-tpl">' + I('download') + 'Unduh format / template</button><label class="btn utama" style="cursor:pointer">' + I('upload') + 'Pilih berkas Excel (.xlsx)<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-mimp-berkas hidden></label>' +
+      '<div class="field" style="margin:0;min-width:180px"><label for="mimp-per" class="kecil">Tanggal data monev</label><input class="input k" type="date" id="mimp-per" value="' + e(mi.per || isoHari()) + '"></div>' +
+      (rc && !rc.selesai ? '<span class="spasi"></span><button class="btn hantu" data-aksi="mimp-periksa">' + I('refresh') + 'Periksa ulang</button><button class="btn utama" data-aksi="mimp-terap"' + (adaUbah ? '' : ' disabled') + '>' + I('check') + 'Terapkan ke database</button>' : '') + '</div>' +
+      '<ul class="redup kecil" style="margin:12px 0 0;padding-left:18px;display:grid;gap:4px"><li>Format yang dikenali: berkas <i>Monev Romantik dan Metadata Statistik</i> (sheet monev 9 tahapan + sheet 2026 vs 2027), atau template dari tombol di atas. Isi <b>1</b> = Sudah, <b>2</b> = Belum.</li><li>Nama OPD dicocokkan ke kode SIPANDU (mis. BAPPENDA → BAPENDA, PERIKANAN → DISKAN). Nama kegiatan yang mirip ditahan sampai Anda pilih.</li><li>Sebelum diterapkan, salinan cadangan database dibuat otomatis.</li></ul>' + hasilImpor + '</div>';
+    var periksa = function () {
+      var ov = UI.memuat('Memeriksa berkas terhadap database…');
+      return T('admin.monevImporPindai', { sheets: mi.sheets, ikut: Object.keys(mi.ikut || {}), _fresh: true }, { batasMs: 120000 }).then(function (r) { ov.selesai(); mi.hasil = r; st.mimpor = mi; Router.tampilkan({ diam: true, tetapGulir: true }); }, function (er) { ov.selesai(); UI.galat(er); });
+    };
+    ctx.on('change', '[data-mimp-berkas]', function (ev, inp) {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      if (!/\.xlsx$/i.test(f.name)) return UI.toast('peringatan', 'Format belum didukung', 'Simpan berkas sebagai Excel .xlsx lalu pilih lagi.');
+      var ov = UI.memuat('Membaca ' + f.name + '…');
+      muatSkrip('js/xlsx.js').then(function () { return f.arrayBuffer(); }).then(function (buf) { return XlsxMini.baca(buf); }).then(function (sh) {
+        ov.selesai();
+        mi = { nama: f.name, sheets: sh.map(function (x) { return { nama: x.nama, sel: x.sel }; }), ikut: {}, per: ($('#mimp-per', ctx.el) || {}).value || isoHari() }; st.mimpor = mi;
+        periksa();
+      }).catch(function (er) { ov.selesai(); UI.galat({ message: er.message || String(er) }); });
+      inp.value = '';
+    });
+    ctx.on('change', '[data-ikut]', function (ev, c) { mi.ikut = mi.ikut || {}; if (c.checked) mi.ikut[c.dataset.ikut] = 1; else delete mi.ikut[c.dataset.ikut]; periksa(); });
+    ctx.on('change', '#mimp-per', function (ev, x) { mi.per = x.value; st.mimpor = mi; });
+    ctx.aksi('mimp-periksa', periksa);
+    ctx.aksi('mimp-terap', function () {
+      var M = rc.monev, U = rc.usulan;
+      UI.konfirmasi({ judul: 'Terapkan impor ke database?', teks: 'Monev ' + rc.tahun + ': ' + M.tambah.length + ' kegiatan baru, ' + M.ubah.length + ' status naik' + (M.ditahan.length ? ' (' + M.ditahan.length + ' ditahan, tidak diturunkan)' : '') + '. Usulan ' + (U.tahun || rc.tahun + 1) + ': ' + U.tambah.length + ' ditambahkan. Cadangan database dibuat dulu.', ya: 'Terapkan', jenis: 'info', ikon: 'import' }).then(function (y) {
+        if (!y) return;
+        var ov = UI.memuat('Membuat cadangan database…');
+        T('admin.cadangkan', {}, { batasMs: 120000 }).then(function (r) { return r; }, function (er) { if (er && er.code === 'VALIDATION') return null; throw er; }).then(function (cad) {
+          ov.selesai(); ov = UI.memuat('Menerapkan impor…');
+          return T('admin.monevImporJalankan', { sheets: mi.sheets, ikut: Object.keys(mi.ikut || {}), per: mi.per || isoHari() }, { batasMs: 300000 }).then(function (r) {
+            ov.selesai(); mi.hasil = r; st.mimpor = mi; Data.hapusSemua();
+            UI.alert({ jenis: 'sukses', judul: 'Impor diterapkan', teks: 'Monev: ' + r.monev.tambah.length + ' baru, ' + r.monev.ubah.length + ' diperbarui. Usulan: ' + r.usulan.tambah.length + ' ditambahkan.' + (cad && cad.nama ? ' Cadangan: ' + cad.nama + '.' : '') });
+            Router.tampilkan({ diam: true, tetapGulir: true });
+          });
+        }).catch(function (er) { ov.selesai(); UI.galat(er); });
+      });
+    });
+    ctx.aksi('mimp-tpl', function () {
+      var ov = UI.memuat('Menyiapkan template…');
+      Promise.all([T('monev.get', { opd: 'SEMUA' }), muatSkrip('js/xlsx.js')]).then(function (a) {
+        var d = a[0], lbl = (d.tahap || []).map(function (t) { return t.k; }); if (lbl.length !== 9) lbl = LBL9;
+        var monev = []; d.opd.forEach(function (o) { o.k.forEach(function (k) { monev.push([Number(d.tahun), o.kode, o.singkatan || o.nama, k.t, k.jenis || ''].concat(k.s.map(function (v) { return v === 1 ? 1 : v === 2 ? 2 : ''; }))); }); });
+        var thU = Number(d.tahun) + 1;
+        var petunjuk = [['Sheet "Monev Romantik" berisi data monev ' + d.tahun + ' saat ini. Ubah angka tahapan atau tambah baris kegiatan baru di bawahnya.'], ['Isi tahapan: 1 = Sudah, 2 = Belum, kosong = belum diajukan. Status yang sudah Sudah di SIPANDU tidak akan diturunkan.'],
+          ['Sheet "Usulan Romantik" untuk menambah usulan kegiatan tahun ' + thU + '. Usulan yang sudah ada di SIPANDU dilewati.'], ['Kolom Kode OPD diisi kode dari sheet "Daftar Kode OPD". Nama OPD boleh diisi singkatan.'],
+          ['Jenis/Cara: Survei, Sensus, Kompilasi Produk Administrasi, atau Cara lain sesuai perkembangan TI. Tanggal rencana ditulis TTTT-BB-HH (mis. ' + thU + '-02-15), boleh dikosongkan.'],
+          ['Unggah kembali lewat Pengaturan → Migrasi Data → Pilih berkas Excel, periksa hasilnya, lalu Terapkan ke database.'], ['Jangan ubah nama kolom di baris pertama.']];
+        var blob = XlsxMini.buat([
+          { nama: 'Monev Romantik', kolom: ['Tahun', 'Kode OPD', 'Nama OPD', 'Nama Kegiatan', 'Jenis Kegiatan'].concat(lbl), baris: monev },
+          { nama: 'Usulan Romantik', kolom: ['Tahun Usulan', 'Kode OPD', 'Nama OPD', 'Nama Kegiatan', 'Cara Pengumpulan', 'Tanggal Rencana', 'Catatan'], baris: [] },
+          { nama: 'Petunjuk', kolom: ['Petunjuk pengisian'], baris: petunjuk },
+          { nama: 'Daftar Kode OPD', kolom: ['Kode OPD', 'Nama OPD', 'Singkatan'], baris: d.opd.map(function (o) { return [o.kode, o.nama, o.singkatan || '']; }) }
+        ]);
+        Ekspor.unduh(blob, 'Template Monev dan Usulan Romantik ' + d.tahun + '-' + thU + '.xlsx');
+        ov.selesai(); UI.toast('sukses', 'Template diunduh', monev.length + ' kegiatan monev ' + d.tahun + ' sudah terisi sebagai contoh dan untuk pembaruan massal.');
+      }).catch(function (er) { ov.selesai(); UI.galat(er && er.message ? er : { message: String(er) }); });
+    });
+    return '<div style="display:grid;gap:20px">' + kartuImpor + rapi + form + hasil + '</div>';
   },
 
   /* Kartu pengumuman lengket (pojok kiri bawah) + popup setelah masuk. Khusus Super Admin. */

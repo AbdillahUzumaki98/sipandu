@@ -1,4 +1,4 @@
-/* xlsx.js — Penulis .xlsx mini tanpa pustaka luar (ZIP metode STORE + CRC32). Header tebal navy, baris pertama dibekukan, lebar kolom otomatis.
+/* xlsx.js — Penulis & pembaca .xlsx mini tanpa pustaka luar (ZIP STORE + CRC32; baca DEFLATE lewat DecompressionStream). Header tebal navy, baris pertama dibekukan, lebar kolom otomatis.
    Pakai: XlsxMini.buat([{ nama, kolom: [...], baris: [[...], ...] }]) → Blob */
 var XlsxMini = (function () {
   'use strict';
@@ -72,5 +72,63 @@ var XlsxMini = (function () {
     sheets.forEach(function (s, i) { files.push({ nama: 'xl/worksheets/sheet' + (i + 1) + '.xml', isi: sheetXml(s) }); });
     return new Blob(zip(files), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
-  return { buat: buat, _zip: zip, _sheetXml: sheetXml };
+  /* ---------- Pembaca .xlsx: ZIP (STORE/DEFLATE via DecompressionStream) → [{ nama, sel: [[...]] }]. Sel teks/angka apa adanya,
+     sel gabungan (merge) dibiarkan kosong kecuali sel kiri-atasnya. Maks. 2000 baris × 60 kolom per sheet. */
+  function bukaZip(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(buf), i = u8.length - 22, isi = {};
+    while (i >= 0 && dv.getUint32(i, true) !== 0x06054b50) i--;
+    if (i < 0) throw new Error('Berkas bukan .xlsx yang valid.');
+    var n = dv.getUint16(i + 10, true), p = dv.getUint32(i + 16, true), dec = new TextDecoder();
+    for (var k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      var metode = dv.getUint16(p + 10, true), uk = dv.getUint32(p + 20, true), ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lk = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      var nama = dec.decode(u8.subarray(p + 46, p + 46 + ln)), mulai = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      isi[nama] = { metode: metode, data: u8.subarray(mulai, mulai + uk) };
+      p += 46 + ln + le + lk;
+    }
+    return isi;
+  }
+  function teksBerkas(f) {
+    if (!f) return Promise.resolve('');
+    if (f.metode === 0) return Promise.resolve(new TextDecoder().decode(f.data));
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('Browser ini belum bisa membaca .xlsx. Gunakan Chrome/Edge/Safari versi terbaru.'));
+    return new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  function xml(s) { return new DOMParser().parseFromString(s, 'application/xml'); }
+  function tag(el, n) { return Array.prototype.slice.call(el.getElementsByTagName(n)); }
+  function kolomKe(ref) { var m = /^([A-Z]+)/.exec(ref || ''), n = 0; if (!m) return -1; for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64; return n - 1; }
+  function baca(buf) {
+    var z;
+    try { z = bukaZip(buf); } catch (er) { return Promise.reject(er); }
+    if (!z['xl/workbook.xml']) return Promise.reject(new Error('Berkas bukan buku kerja Excel (.xlsx). Simpan ulang sebagai .xlsx lalu coba lagi.'));
+    return Promise.all([teksBerkas(z['xl/workbook.xml']), teksBerkas(z['xl/_rels/workbook.xml.rels']), teksBerkas(z['xl/sharedStrings.xml'])]).then(function (t) {
+      var wb = xml(t[0]), rel = {}, ss = [];
+      if (t[1]) tag(xml(t[1]), 'Relationship').forEach(function (r) { rel[r.getAttribute('Id')] = String(r.getAttribute('Target') || '').replace(/^\/?xl\//, '').replace(/^\//, ''); });
+      if (t[2]) tag(xml(t[2]), 'si').forEach(function (si) { ss.push(tag(si, 't').map(function (x) { return x.textContent; }).join('')); });
+      var daftar = tag(wb, 'sheet').map(function (s, i) { var rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'); return { nama: s.getAttribute('name') || 'Sheet' + (i + 1), jalur: 'xl/' + (rel[rid] || 'worksheets/sheet' + (i + 1) + '.xml') }; });
+      return Promise.all(daftar.map(function (d) { return teksBerkas(z[d.jalur]); })).then(function (isi) {
+        return daftar.map(function (d, i) {
+          var sel = [];
+          if (isi[i]) tag(xml(isi[i]), 'row').forEach(function (row) {
+            var r = Number(row.getAttribute('r')) - 1; if (!(r >= 0) || r >= 2000) return;
+            tag(row, 'c').forEach(function (c) {
+              var j = kolomKe(c.getAttribute('r')); if (j < 0 || j >= 60) return;
+              var t = c.getAttribute('t'), v = tag(c, 'v')[0], val = '';
+              if (t === 's') val = v ? ss[Number(v.textContent)] || '' : '';
+              else if (t === 'inlineStr') val = tag(c, 't').map(function (x) { return x.textContent; }).join('');
+              else if (t === 'b') val = v && v.textContent === '1' ? 'TRUE' : 'FALSE';
+              else if (v) { val = v.textContent; if (t !== 'str' && t !== 'e' && val !== '' && isFinite(Number(val))) val = Number(val); }
+              if (val === '' || val === null) return;
+              while (sel.length <= r) sel.push([]);
+              while (sel[r].length < j) sel[r].push('');
+              sel[r][j] = val;
+            });
+          });
+          while (sel.length && !sel[sel.length - 1].some(function (x) { return x !== ''; })) sel.pop();
+          return { nama: d.nama, sel: sel };
+        });
+      });
+    });
+  }
+  return { buat: buat, baca: baca, _zip: zip, _sheetXml: sheetXml };
 })();

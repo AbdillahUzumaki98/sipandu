@@ -1161,3 +1161,31 @@ button.rom-lbl { cursor: pointer; } button.rom-lbl:hover { transform: translateY
 @keyframes sorotKilau { 0% { box-shadow: 0 0 0 0 rgba(163, 201, 58, .0); } 15% { box-shadow: 0 0 0 4px rgba(163, 201, 58, .65); background-color: #F7FEE7; } 100% { box-shadow: 0 0 0 0 rgba(163, 201, 58, 0); } }
 .disorot { animation: sorotKilau 2.4s ease-out; scroll-margin: 90px; }
 tr.disorot td { animation: sorotKilau 2.4s ease-out; }
+
+/* v1.0.16 — Laporan WhatsApp ke PIC (Pengaturan → PIC Pengampu) */
+.lap-pic { display: grid; gap: 12px; }
+.lap-pic-kartu { border: 1px solid var(--garis); border-radius: 14px; padding: 14px 16px; display: grid; gap: 12px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; background: linear-gradient(135deg, color-mix(in srgb, var(--w, #888) 8%, white), #fff 60%); min-width: 0; }
+.lap-pic-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lap-pic-h .btn { flex: none; }
+.lap-angka { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+.lap-angka > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.lap-angka small { width: 100%; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+.lap-rinci { grid-column: 1 / -1; }
+.lap-bar { flex: 1; min-width: 50px; height: 7px; border-radius: 9px; background: #EEECE6; overflow: hidden; display: inline-block; }
+.lap-bar i { display: block; height: 100%; border-radius: 9px; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.lap-rinci summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--ink-2); padding: 2px 0; }
+.lap-rinci td .lap-bar { width: 60px; flex: none; vertical-align: middle; margin-right: 6px; }
+.lap-rinci td { vertical-align: middle; }
+@media (max-width: 900px) { .lap-pic-kartu { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .lap-angka { grid-template-columns: 1fr 1fr; } }
+
+/* v1.0.16 — Impor Monev Romantik dari Excel (Pengaturan → Migrasi Data) */
+.imp-hasil { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--garis); }
+.imp-hasil .baris { flex-wrap: wrap; gap: 6px; }
+.imp-sub { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13.5px; margin: 4px 0 8px; color: var(--ink-2); }
+.imp-blok { border: 1px solid var(--garis); border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: #fff; }
+.imp-blok summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.imp-blok table { margin-top: 10px; }
+.imp-9 { display: inline-flex; gap: 2px; vertical-align: middle; }
+.imp-9 i { width: 9px; height: 14px; border-radius: 3px; background: #E5E3DC; }
+.imp-9 i.v1 { background: #16A34A; } .imp-9 i.v2 { background: #F59E0B; }
