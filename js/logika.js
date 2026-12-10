@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.17', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.18', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -1473,7 +1473,7 @@ CC.A['rom.jawab'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd), ada = CC.str(p.ada).toUpperCase();
   if (ada !== 'YA' && ada !== 'TIDAK') throw CC.galat('VALIDATION', 'Pilih "Ya, ada kegiatan" atau "Tidak ada".');
   CC.env.db.update('OPD', kode, { romantik_ada: ada, romantik_oleh: ctx.user.nama, romantik_ts: CC.ts(), diperbarui: CC.ts() });
-  CC.log(ctx, 'rom.jawab', 'OPD', kode, kode, 'Pengumpulan data sendiri 2027: ' + ada);
+  CC.log(ctx, 'rom.jawab', 'OPD', kode, kode, 'Kegiatan Statistik Sektoral 2027: ' + ada);
   return { ada: ada };
 }};
 
@@ -2046,7 +2046,7 @@ CC.cekBA = function (isi) {
   if (isi.data.BELUM) pesan.push(isi.data.BELUM + ' data belum dikonfirmasi');
   if (isi.data.tanpaRilis) pesan.push(isi.data.tanpaRilis + ' data aktif belum memiliki jadwal rilis');
   if (isi.usulan.MENUNGGU) pesan.push(isi.usulan.MENUNGGU + ' usulan masih menunggu verifikasi');
-  if (!isi.romantikAda) pesan.push('pertanyaan awal Romantik (ada kegiatan pengumpulan data?) belum diisi');
+  if (!isi.romantikAda) pesan.push('pertanyaan awal Romantik (ada Kegiatan Statistik Sektoral?) belum diisi');
   return { siap: !pesan.length, pesan: pesan, belum: isi.data.BELUM, tanpaRilis: isi.data.tanpaRilis, menunggu: isi.usulan.MENUNGGU };
 };
 CC.templateBA = function () {
@@ -2206,8 +2206,8 @@ CC.htmlBA = function (ba, isi, t, opd, opsi) {
         '</span></td><td class="angka">' + (r.skor || 0) + '%</td><td>' + e(r.output) + '</td></tr>';
     }).join('') + '</table>');
   h.push('<h2>E. Pendampingan Romantik</h2>');
-  if (isi.romantikAda === 'TIDAK') h.push('<p>OPD menyatakan tidak memiliki kegiatan pengumpulan data sendiri pada tahun ' + CC.APP.tahunData + '.</p>');
-  else if (!(isi.romList || []).length) h.push('<p>OPD menyatakan memiliki kegiatan pengumpulan data sendiri; rincian kegiatan belum dicatat.</p>');
+  if (isi.romantikAda === 'TIDAK') h.push('<p>OPD menyatakan tidak memiliki Kegiatan Statistik Sektoral pada tahun ' + CC.APP.tahunData + '.</p>');
+  else if (!(isi.romList || []).length) h.push('<p>OPD menyatakan memiliki Kegiatan Statistik Sektoral; rincian kegiatan belum dicatat.</p>');
   else h.push('<table><tr><th>Kegiatan</th><th style="width:22%">Cara pengumpulan</th><th style="width:17%">Turun lapangan</th><th style="width:13%">Kesiapan</th></tr>' +
     isi.romList.map(function (r) { return '<tr><td>' + e(r.judul) + '</td><td>' + e(r.cara) + '</td><td>' + e(CC.tglIndo(r.tanggal_lapangan)) + '</td><td class="angka">' + r.siap + '/' + r.total + '</td></tr>'; }).join('') + '</table>');
   var tl = ba.tindak_lanjut || [];

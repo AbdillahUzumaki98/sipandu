@@ -247,7 +247,7 @@ var RomJadwal = {
 function formKegiatan(keg) {
   keg = keg || {};
   var lama = keg.tanggal_lapangan && !keg.tanggal_rencana;
-  return '<form class="form" id="f-rom">' + F.input('judul', 'Judul kegiatan pengumpulan data', keg.judul || '', { wajib: true, ph: 'mis. Survei Kepuasan Layanan Publik 2027' }) +
+  return '<form class="form" id="f-rom">' + F.input('judul', 'Judul Kegiatan Statistik Sektoral', keg.judul || '', { wajib: true, ph: 'mis. Survei Kepuasan Layanan Publik 2027' }) +
     '<div class="grid g2" style="gap:14px">' + F.select('cara', 'Cara pengumpulan', keg.cara || K().cara[0], K().cara) +
     F.input('tanggal_rencana', 'Tanggal perencanaan', keg.tanggal_rencana || '', { tipe: 'date', wajib: !lama, tip: 'Tanggal mulai tahap Perencanaan/Persiapan. Jadwal lengkap (sampai Penyajian) diisi di draf KAK dan otomatis tampil di sini.' }) + '</div>' +
     (keg.tanggal_lapangan ? '<p class="bantu" style="margin:-4px 0 0">' + I('info', 'kecil') + ' Tanggal turun lapangan yang sudah diisi sebelumnya (<b>' + e(tglPanjang(keg.tanggal_lapangan)) + '</b>) tetap tersimpan dan dipakai sebagai tanggal mulai Pelaksanaan Lapangan saat KAK dibuat.</p>' : '') +
@@ -256,13 +256,13 @@ function formKegiatan(keg) {
 function romRencana(ctx, d) {
   var st = ctx.st, tulis = Sesi.bisaTulis(), th = Sesi.boot.app.tahun, petugas = petugasKah(), items = RomLabel.items(d);
   var tanya = '<div class="kartu" style="text-align:center;padding:' + (d.ada ? '20px' : '34px 24px') + '"><span class="pill p-lavender">' + I('help') + 'Pertanyaan awal Romantik ' + th + '</span>' +
-    '<h2 style="font-size:' + (d.ada ? '20px' : 'clamp(22px,3vw,32px)') + ';font-weight:800;margin:14px auto 8px;max-width:760px;line-height:1.25">Apakah OPD memiliki kegiatan pengumpulan data sendiri pada ' + th + '?</h2>' +
-    (d.ada ? '' : '<p class="redup" style="max-width:640px;margin:0 auto 18px">Pilih <b>Ya, ada kegiatan</b> jika OPD merencanakan survei, kompilasi produk administrasi, atau pengumpulan data sendiri yang perlu rekomendasi BPS (Romantik). Pilih <b>Tidak ada</b> jika tidak ada rencana tersebut.</p>') +
+    '<h2 style="font-size:' + (d.ada ? '20px' : 'clamp(22px,3vw,32px)') + ';font-weight:800;margin:14px auto 8px;max-width:760px;line-height:1.25">Apakah OPD memiliki Kegiatan Statistik Sektoral pada ' + th + '?</h2>' +
+    (d.ada ? '' : '<p class="redup" style="max-width:640px;margin:0 auto 18px">Pilih <b>Ya, ada kegiatan</b> jika OPD merencanakan Kegiatan Statistik Sektoral (survei, sensus, atau kompilasi produk administrasi) yang perlu rekomendasi BPS (Romantik). Pilih <b>Tidak ada</b> jika tidak ada rencana tersebut.</p>') +
     '<div class="baris" style="justify-content:center;gap:12px"><button class="btn l ' + (d.ada === 'YA' ? 'utama' : '') + '" data-jawab="YA"' + (tulis ? '' : ' disabled') + ' style="min-width:130px">' + I('checkCircle') + 'Ya, ada kegiatan</button><button class="btn l ' + (d.ada === 'TIDAK' ? 'gelap' : '') + '" data-jawab="TIDAK"' + (tulis ? '' : ' disabled') + ' style="min-width:130px">' + I('xCircle') + 'Tidak ada</button></div>' +
     (d.ada ? '<p class="redup kecil" style="margin:10px 0 0">Diisi ' + e(d.dijawab_oleh || '') + (d.dijawab ? ' · ' + e(waktuLalu(d.dijawab)) : '') + '</p>' : '') + '</div>';
   var isi = '';
   if (d.ada === 'TIDAK') {
-    isi = '<div class="kartu">' + UI.kosong('ok', 'Romantik selesai untuk OPD ini', 'OPD tidak memiliki kegiatan pengumpulan data sendiri pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
+    isi = '<div class="kartu">' + UI.kosong('ok', 'Romantik selesai untuk OPD ini', 'OPD tidak memiliki Kegiatan Statistik Sektoral pada ' + th + '. Status ini dicatat di Berita Acara Desk.', '<a class="btn" href="#/ba">' + I('fileText') + 'Lihat Berita Acara</a>') + '</div>';
   } else if (d.ada === 'YA') {
     var kartu = d.kegiatan.slice().reverse().map(function (keg) {
       var sub = e(keg.cara) + (keg.tanggal_rencana ? ' · perencanaan ' + e(tglPanjang(keg.tanggal_rencana)) : '') + (!keg.jadwal.length && keg.tanggal_lapangan ? ' · turun lapangan ' + e(tglPanjang(keg.tanggal_lapangan)) + ' <span class="redup">(isian awal)</span>' : '');
@@ -270,7 +270,7 @@ function romRencana(ctx, d) {
         (tulis ? '<button class="btn hantu ikon k kak-trash" data-hapus-rom="' + keg.id + '" aria-label="' + (petugas ? 'Hapus kegiatan' : 'Usulkan hapus kegiatan') + '" data-tip="' + (petugas ? (keg.usul_hapus ? 'Tinjau usul hapus' : 'Hapus kegiatan') : 'Usulkan penghapusan ke admin') + '">' + I('trash') + '</button><button class="btn hantu ikon k" data-ubah-keg="' + keg.id + '" aria-label="Ubah kegiatan" data-tip="Ubah judul / tanggal perencanaan">' + I('pencil') + '</button>' : '') + '</div></div>' +
         HapusUsul.pita(keg, 'rom') + RomJadwal.html(keg, tulis) + RomLabel.html(keg, items, petugas) + '</div>';
     }).join('');
-    isi = (d.kegiatan.length ? RomStat.ringkasOpd(d) + '<div class="kartu baris" style="padding:14px 18px"><div class="chip-ikon lavender k">' + I('target') + '</div><div style="flex:1;min-width:180px"><b>' + d.kegiatan.length + ' kegiatan pengumpulan data</b><div class="redup kecil">Kegiatan terbaru tampil paling atas. Jadwal mengikuti draf KAK masing-masing.</div></div>' +
+    isi = (d.kegiatan.length ? RomStat.ringkasOpd(d) + '<div class="kartu baris" style="padding:14px 18px"><div class="chip-ikon lavender k">' + I('target') + '</div><div style="flex:1;min-width:180px"><b>' + d.kegiatan.length + ' Kegiatan Statistik Sektoral</b><div class="redup kecil">Kegiatan terbaru tampil paling atas. Jadwal mengikuti draf KAK masing-masing.</div></div>' +
       (tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>' + kartu
       : '<div class="kartu">' + UI.kosong('data', 'Belum ada kegiatan dicatat', 'Tambahkan judul kegiatan dan tanggal perencanaannya. Jadwal lengkap muncul setelah KAK-nya diisi di Desk KAK.', tulis ? '<button class="btn utama" data-aksi="tambah">' + I('plus') + 'Tambah Judul Kegiatan</button>' : '') + '</div>') +
       '<a class="kartu klik baris" href="https://romantik.web.bps.go.id" target="_blank" rel="noopener" style="text-decoration:none"><div class="chip-ikon mint">' + I('external') + '</div><div style="flex:1"><b>Ajukan rekomendasi di aplikasi Romantik BPS</b><div class="redup kecil">Unggah dokumen dan isi metadata di romantik.web.bps.go.id</div></div>' + I('arrowUR') + '</a>';
@@ -278,7 +278,7 @@ function romRencana(ctx, d) {
   var cariKeg = function (id) { return d.kegiatan.filter(function (k) { return k.id === id; })[0]; };
   ctx.on('click', '[data-jawab]', function (ev, b) {
     var v = b.dataset.jawab; if (v === d.ada) return;
-    var lanjut = function () { simpan('rom.jawab', { opd: d.opd, ada: v }, { popup: v === 'TIDAK', sukses: v === 'YA' ? 'Jawaban disimpan' : 'Romantik selesai', teks: v === 'YA' ? 'Tambahkan judul kegiatan pengumpulan data.' : 'OPD tidak memiliki pengumpulan data sendiri.' }); };
+    var lanjut = function () { simpan('rom.jawab', { opd: d.opd, ada: v }, { popup: v === 'TIDAK', sukses: v === 'YA' ? 'Jawaban disimpan' : 'Romantik selesai', teks: v === 'YA' ? 'Tambahkan judul Kegiatan Statistik Sektoral.' : 'OPD tidak memiliki Kegiatan Statistik Sektoral.' }); };
     if (d.ada === 'YA' && v === 'TIDAK' && d.kegiatan.length) UI.konfirmasi({ judul: 'Ubah jawaban menjadi Tidak?', teks: 'Ada ' + d.kegiatan.length + ' kegiatan tercatat. Data kegiatan tetap tersimpan, tetapi tidak ditampilkan.', ya: 'Ubah' }).then(function (y) { if (y) lanjut(); });
     else lanjut();
   });
@@ -411,7 +411,7 @@ var Monev = {
       if (k === 'tuntas') return Monev.laciDaftar('Kegiatan tuntas 9 tahap', 'Romantik, surat rekomendasi & komitmen, serta pengajuan dan input metadata K/V/I selesai', tuntas, d);
       if (k === 'keg') return Monev.laciDaftar('Seluruh kegiatan statistik sektoral', 'Diurutkan dari progres tertinggi', KEG.slice().sort(function (a, b2) { return Monev.selesai(b2) - Monev.selesai(a); }), d);
       KemajuanPop.buka({ judul: k === 'adaK' ? 'OPD memiliki kegiatan' : 'Seluruh OPD yang dimonitor', ikon: 'building', sub: 'Persentase = capaian 9 tahap Monev Romantik · klik OPD untuk memperbarui', urut: 'tinggi',
-        grup: [['ADA', 'Punya kegiatan', '#2A78D6'], ['TANPA', 'Belum punya kegiatan', '#B9B4C7']], grupAwal: k === 'adaK' ? 'ADA' : '',
+        grup: [['ADA', 'Memiliki kegiatan', '#2A78D6'], ['TANPA', 'Belum memiliki kegiatan', '#B9B4C7']], grupAwal: k === 'adaK' ? 'ADA' : '',
         rows: d.opd.map(function (o) { var n = o.k.length, tot = 0; o.k.forEach(function (x) { tot += Monev.selesai(x); }); return { kode: o.kode, singkatan: o.singkatan || o.kode, nama: o.nama, persen: n ? Math.round(tot / (n * 9) * 100) : 0, grup: n ? 'ADA' : 'TANPA', ket: n ? n + ' kegiatan · ' + o.k.filter(function (x) { return Monev.selesai(x) === 9; }).length + ' tuntas 9 tahap' : 'Belum memiliki kegiatan' }; }),
         klik: function (kode) { Monev.keOpd(kode); } });
     });
@@ -468,7 +468,7 @@ var RomStat = {
     var JAWAB = { YA: ['Ada kegiatan', 'p-hijau', '#16A34A'], TIDAK: ['Tidak ada kegiatan', '', '#9A97A3'], '': ['Belum mengisi', 'p-kuning', '#E9B949'] };
     var jw = function (r) { return JAWAB[r.jawab === 'YA' || r.jawab === 'TIDAK' ? r.jawab : '']; };
     var kpi = [['Usulan kegiatan ' + d.tahun, d.total, '', d.opdKegiatan + ' OPD mengusulkan', 'lavender', 'fileText', 'keg'],
-      ['OPD punya kegiatan pengumpulan data', d.jawabYa, '/' + d.opd, belum + ' OPD belum mengisi · ' + d.jawabTidak + ' menyatakan tidak ada', 'mint', 'checkCircle', 'jawab'],
+      ['OPD memiliki Kegiatan Statistik Sektoral', d.jawabYa, '/' + d.opd, belum + ' OPD belum mengisi · ' + d.jawabTidak + ' menyatakan tidak ada', 'mint', 'checkCircle', 'jawab'],
       ['Kesiapan dokumen', d.persenSiap + '%', '', 'rata-rata ' + items.length + ' dokumen persiapan · ' + (d.adaKak || 0) + ' kegiatan sudah punya KAK', 'sky', 'target', 'siap'],
       ['Kegiatan siap diajukan', d.siapPenuh, '/' + d.total, pct(d.siapPenuh, d.total) + '% kegiatan, semua dokumen siap', 'peach', 'badge', 'penuh']];
     var kpiHtml = '<div class="monev-kpi">' + kpi.map(function (x) { return '<button type="button" class="kartu monev-k" data-rkpi="' + x[6] + '" data-tip="Klik untuk melihat OPD-nya"><div class="chip-ikon ' + x[4] + '">' + I(x[5]) + '</div><div><b>' + x[1] + '<small>' + x[2] + '</small></b><span>' + e(x[0]) + '</span><em>' + e(x[3]) + '</em></div></button>'; }).join('') + '</div>';
@@ -486,8 +486,8 @@ var RomStat = {
     var nSiap = d.rows.filter(function (r) { return r.n > 0 && r.persen >= 100; }).length;
     var tabel = '<div class="kartu" style="padding:0;overflow:hidden"><div class="baris" style="padding:16px 18px;flex-wrap:wrap;gap:10px"><h3 style="margin:0;flex:1;min-width:160px">Usulan per OPD</h3><div class="chips">' + chip('SEMUA', 'Semua', d.rows.length) + chip('ADA', 'Mengusulkan', d.opdKegiatan) + chip('PROSES', 'Dokumen belum lengkap', d.opdKegiatan - nSiap) + chip('SIAP', 'Dokumen lengkap', nSiap) + chip('BELUM', 'Belum mengisi', belum) + chip('TIDAK', 'Tidak ada kegiatan', d.jawabTidak) + '</div>' +
       '<select class="select k" data-u-rom aria-label="Urutkan">' + Object.keys(URUT).map(function (k) { return '<option value="' + k + '"' + (u === k ? ' selected' : '') + '>' + URUT[k][0] + '</option>'; }).join('') + '</select></div>' +
-      '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr><th>OPD</th><th>Punya kegiatan?</th><th style="text-align:right">Kegiatan</th><th>Kesiapan dokumen</th><th>Diperbarui</th><th></th></tr></thead><tbody>' +
-      hl.rows.map(function (r) { var j = jw(r); return '<tr><td><b>' + e(r.singkatan || r.kode) + '</b><div class="redup kecil">' + e(r.nama) + '</div></td><td data-l="Punya kegiatan?"><span class="pill k ' + j[1] + '">' + j[0] + '</span></td>' +
+      '<div class="tabel-wrap"><table class="tabel kartu-hp"><thead><tr><th>OPD</th><th>Kegiatan Statistik Sektoral?</th><th style="text-align:right">Kegiatan</th><th>Kesiapan dokumen</th><th>Diperbarui</th><th></th></tr></thead><tbody>' +
+      hl.rows.map(function (r) { var j = jw(r); return '<tr><td><b>' + e(r.singkatan || r.kode) + '</b><div class="redup kecil">' + e(r.nama) + '</div></td><td data-l="Kegiatan Statistik Sektoral?"><span class="pill k ' + j[1] + '">' + j[0] + '</span></td>' +
         '<td data-l="Kegiatan" style="text-align:right" class="tnum"><b>' + r.n + '</b>' + (r.penuh ? ' <span class="redup kecil">(' + r.penuh + ' siap)</span>' : '') + '</td><td data-l="Kesiapan dokumen">' + (r.n ? '<div class="bar-tipis" style="min-width:90px"><i style="width:' + r.persen + '%;background:' + KartuOpd.warna(r.persen) + '"></i></div><span class="kecil">' + r.persen + '%</span>' : '<span class="redup">-</span>') + '</td>' +
         '<td data-l="Diperbarui" class="redup kecil">' + (r.terakhir ? e(waktuLalu(r.terakhir)) : '-') + '</td><td class="aksi-sel" style="text-align:right"><button class="btn k hantu" data-buka-opd="' + e(r.kode) + '">Buka' + I('arrowR', 'kecil') + '</button></td></tr>'; }).join('') +
       '</tbody></table></div><div style="padding:0 16px">' + Hal.kaki(hl, 'OPD') + '</div></div>';
@@ -500,7 +500,7 @@ var RomStat = {
     ctx.on('click', '[data-rkpi]', function (ev, b) {
       var k = b.dataset.rkpi;
       if (k === 'keg') return pop('Usulan kegiatan ' + d.tahun + ' per OPD', d.total + ' kegiatan dari ' + punya.length + ' OPD · klik OPD untuk membuka', punya, { urut: 'tinggi', labelTinggi: 'Terbanyak', labelRendah: 'Tersedikit', tanpaRata: true, lebarBar: function (x) { return Math.round(x.n0 / Math.max.apply(null, punya.map(function (r) { return r.n; })) * 100); }, baris: function (r) { return { persen: r.n, n0: r.n, nilai: r.n + ' keg', ket: r.kak + ' punya KAK · dokumen ' + r.persen + '% siap' }; } });
-      if (k === 'jawab') return pop('Apakah OPD punya kegiatan pengumpulan data?', d.jawabYa + ' ada · ' + d.jawabTidak + ' tidak ada · ' + belum + ' belum mengisi', d.rows, { tanpaBar: true, tanpaRata: true, grupAwal: 'YA', grup: [['YA', 'Ada kegiatan', '#16A34A'], ['TIDAK', 'Tidak ada', '#9A97A3'], ['BELUM', 'Belum mengisi', '#E9B949']], urut: 'nama', baris: function (r) { var j = jw(r); return { persen: r.jawab === 'YA' ? 100 : r.jawab === 'TIDAK' ? 50 : 0, nilai: j[0], warna: j[2] }; } });
+      if (k === 'jawab') return pop('Apakah OPD memiliki Kegiatan Statistik Sektoral?', d.jawabYa + ' ada · ' + d.jawabTidak + ' tidak ada · ' + belum + ' belum mengisi', d.rows, { tanpaBar: true, tanpaRata: true, grupAwal: 'YA', grup: [['YA', 'Ada kegiatan', '#16A34A'], ['TIDAK', 'Tidak ada', '#9A97A3'], ['BELUM', 'Belum mengisi', '#E9B949']], urut: 'nama', baris: function (r) { var j = jw(r); return { persen: r.jawab === 'YA' ? 100 : r.jawab === 'TIDAK' ? 50 : 0, nilai: j[0], warna: j[2] }; } });
       if (k === 'siap') return pop('Kesiapan dokumen per OPD', 'Rata-rata ' + items.length + ' dokumen persiapan tiap kegiatan', punya, { urut: 'rendah' });
       if (k === 'penuh') return pop('Kegiatan siap diajukan per OPD', d.siapPenuh + ' dari ' + d.total + ' kegiatan sudah lengkap semua dokumennya', punya, { urut: 'tinggi', baris: function (r) { return { persen: pct(r.penuh, r.n), nilai: r.penuh + '/' + r.n + ' siap' }; } });
     });
