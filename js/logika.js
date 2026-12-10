@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.18', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.19', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -1956,7 +1956,7 @@ CC.A['dash.data'] = { peran: R_SEMUA, fn: function (ctx, p) {
 CC.opdKemajuanBaris = function (a, pic) {
   var k = a.kemajuan;
   return { kode: a.kode, singkatan: a.singkatan, nama: a.nama, persen: a.data.persen, total: a.data.total, ba: a.baStatus, kak: a.kak.persen,
-    progres: k.persen, sel: k.sel, tot: k.tot, kurang: k.komp.filter(function (c) { return c.kurang; }).sort(function (x, y) { return y.kurang - x.kurang; }).map(function (c) { return { pendek: c.pendek, kurang: c.kurang }; }),
+    progres: k.persen, sel: k.sel, tot: k.tot, lengkap: k.lengkap, kurang: k.komp.filter(function (c) { return c.kurang; }).sort(function (x, y) { return y.kurang - x.kurang; }).map(function (c) { return { pendek: c.pendek, kurang: c.kurang }; }),
     pic: (pic[a.kode] || []).map(function (u) { return { nama: u.nama, inisial: u.inisial }; }) };
 };
 /* Kemajuan Pemutakhiran Data tiap OPD (kartu pemilih OPD): persentase 5 komponen + PIC pendamping */
@@ -2598,16 +2598,18 @@ CC.dataKemajuan = function (rows) {                    // sama dengan DataProgre
     var n = 0, ok = 0; rows.forEach(function (x) { if (c.berlaku(x)) { n++; if (c.ok(x)) ok++; } });
     tot += n; sel += ok; return { k: c.k, label: c.label, pendek: c.pendek, n: n, ok: ok, kurang: n - ok };
   }).filter(function (x) { return x.n; });
-  return { persen: tot ? Math.floor(sel / tot * 100) : 0, total: rows.length, sel: sel, tot: tot, komp: komp };
+  /* data yang sudah tercapai: semua komponen yang berlaku untuk baris itu sudah lengkap */
+  var lengkap = rows.filter(function (x) { return CC.DATA_KOMPONEN.every(function (c) { return !c.berlaku(x) || c.ok(x); }); }).length;
+  return { persen: tot ? Math.floor(sel / tot * 100) : 0, total: rows.length, lengkap: lengkap, sel: sel, tot: tot, komp: komp };
 };
 /* gabungan kemajuan beberapa OPD (bobot = jumlah butir yang dinilai) */
 CC.gabungKemajuan = function (daftar) {
-  var komp = {}, sel = 0, tot = 0, total = 0;
+  var komp = {}, sel = 0, tot = 0, total = 0, lengkap = 0;
   daftar.forEach(function (k) {
-    if (!k) return; sel += k.sel; tot += k.tot; total += k.total;
+    if (!k) return; sel += k.sel; tot += k.tot; total += k.total; lengkap += k.lengkap || 0;
     k.komp.forEach(function (c) { var x = komp[c.k] = komp[c.k] || { k: c.k, label: c.label, pendek: c.pendek, n: 0, ok: 0, kurang: 0 }; x.n += c.n; x.ok += c.ok; x.kurang += c.kurang; });
   });
-  return { persen: tot ? Math.floor(sel / tot * 100) : 0, sel: sel, tot: tot, total: total, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
+  return { persen: tot ? Math.floor(sel / tot * 100) : 0, sel: sel, tot: tot, total: total, lengkap: lengkap, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
 };
 /* PIC pendamping per OPD (hanya pembagian yang ditetapkan; PIC tanpa OPD = mendampingi semua, tidak ditampilkan per kartu) */
 CC.picPerOpd = function () {
