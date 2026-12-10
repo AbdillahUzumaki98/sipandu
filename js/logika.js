@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.19', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.20', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -2600,7 +2600,7 @@ CC.dataKemajuan = function (rows) {                    // sama dengan DataProgre
   }).filter(function (x) { return x.n; });
   /* data yang sudah tercapai: semua komponen yang berlaku untuk baris itu sudah lengkap */
   var lengkap = rows.filter(function (x) { return CC.DATA_KOMPONEN.every(function (c) { return !c.berlaku(x) || c.ok(x); }); }).length;
-  return { persen: tot ? Math.floor(sel / tot * 100) : 0, total: rows.length, lengkap: lengkap, sel: sel, tot: tot, komp: komp };
+  return { persen: rows.length ? Math.floor(lengkap / rows.length * 100) : 0, total: rows.length, lengkap: lengkap, sel: sel, tot: tot, komp: komp };
 };
 /* gabungan kemajuan beberapa OPD (bobot = jumlah butir yang dinilai) */
 CC.gabungKemajuan = function (daftar) {
@@ -2609,7 +2609,7 @@ CC.gabungKemajuan = function (daftar) {
     if (!k) return; sel += k.sel; tot += k.tot; total += k.total; lengkap += k.lengkap || 0;
     k.komp.forEach(function (c) { var x = komp[c.k] = komp[c.k] || { k: c.k, label: c.label, pendek: c.pendek, n: 0, ok: 0, kurang: 0 }; x.n += c.n; x.ok += c.ok; x.kurang += c.kurang; });
   });
-  return { persen: tot ? Math.floor(sel / tot * 100) : 0, sel: sel, tot: tot, total: total, lengkap: lengkap, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
+  return { persen: total ? Math.floor(lengkap / total * 100) : 0, sel: sel, tot: tot, total: total, lengkap: lengkap, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
 };
 /* PIC pendamping per OPD (hanya pembagian yang ditetapkan; PIC tanpa OPD = mendampingi semua, tidak ditampilkan per kartu) */
 CC.picPerOpd = function () {

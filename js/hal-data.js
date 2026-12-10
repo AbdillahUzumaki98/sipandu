@@ -200,7 +200,8 @@ var DataProgres = {
       var n = 0, ok = 0; rows.forEach(function (x) { if (c.berlaku(x)) { n++; if (c.ok(x)) ok++; } });
       tot += n; sel += ok; return { c: c, n: n, ok: ok, kurang: n - ok, persen: n ? Math.floor(ok / n * 100) : 100 };
     }).filter(function (x) { return x.n; });
-    return { persen: tot ? Math.floor(sel / tot * 100) : 0, komp: komp, selesai: sel, total: tot };
+    var lengkap = rows.filter(function (x) { return DataProgres.KOMPONEN.every(function (c) { return !c.berlaku(x) || c.ok(x); }); }).length;   // data tercapai = semua komponen yang berlaku sudah lengkap
+    return { persen: rows.length ? Math.floor(lengkap / rows.length * 100) : 0, komp: komp, selesai: sel, total: tot, lengkap: lengkap, jumlah: rows.length };
   },
   /* isi variabel template pengingat Pemutakhiran Data: capaian & kekurangan */
   ingat: function (p, d) {
@@ -214,7 +215,7 @@ var DataProgres = {
   modal: function (p, nama, keFilter, ingat) {
     var m = UI.modal({ judul: 'Rincian kemajuan pemutakhiran', ikon: 'activity', warna: 'lime', lebar: true,
       isi: '<div class="prog-rinci"><div class="prog-atas"><div class="cincin besar" style="--p:' + p.persen + '"><b>' + p.persen + '%</b></div><div><b style="font:800 18px var(--f-judul)">' + e(nama) + '</b>' +
-        '<p class="redup" style="margin:4px 0 0">Kemajuan dihitung dari semua kelengkapan: ' + p.komp.map(function (x) { return x.c.label.toLowerCase(); }).join(', ') + '. ' + angka(p.selesai) + ' dari ' + angka(p.total) + ' butir terpenuhi.</p></div></div>' +
+        '<p class="redup" style="margin:4px 0 0">Kemajuan = data tercapai dibagi seluruh data (' + angka(p.lengkap) + ' dari ' + angka(p.jumlah) + '). Data tercapai bila semua kelengkapan yang berlaku terisi: ' + p.komp.map(function (x) { return x.c.label.toLowerCase(); }).join(', ') + '. Rincian: ' + angka(p.selesai) + ' dari ' + angka(p.total) + ' butir terpenuhi.</p></div></div>' +
         '<div class="prog-daftar">' + p.komp.map(function (x, i) {
           return '<div class="prog-it" style="--w:' + x.c.warna + ';animation-delay:' + (i * 70) + 'ms"><div class="prog-it-h"><span class="prog-ik">' + I(x.c.ikon) + '</span><div style="flex:1;min-width:0"><b>' + e(x.c.label) + '</b><div class="redup kecil">' + e(x.c.ket) + '</div></div><span class="prog-n">' + x.persen + '%</span></div>' +
             '<div class="prog-bar"><i style="width:' + x.persen + '%"></i></div><div class="baris kecil" style="justify-content:space-between"><span class="redup">' + angka(x.ok) + ' dari ' + angka(x.n) + ' data</span>' +
