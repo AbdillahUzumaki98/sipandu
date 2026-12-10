@@ -100,7 +100,7 @@ Router.daftar('kak', {
   render: function (ctx, h) {
     var d = h[0], st = ctx.st, q = String(st.cari || '').toLowerCase(), r = d.ringkas, tulis = Sesi.bisaTulis(), petugas = petugasKah(), semua = Sesi.opd === 'SEMUA' && Sesi.me.peran !== 'OPD';
     st.draf = st.draf || {};
-    if (ctx.q && ctx.q.tab && st.tabQ !== ctx.q.tab) { st.tab = ctx.q.tab; st.tabQ = ctx.q.tab; }
+    if (ctx.q && ctx.q.tab && st.tabQ !== ctx.q.tab + (ctx.q.buka || '')) { st.tab = ctx.q.tab; st.tabQ = ctx.q.tab + (ctx.q.buka || ''); st.f = 'SEMUA'; if (ctx.q.buka) { st.buka = ctx.q.buka; st.halProses = st.halSelesai = 1; Router.sorot(ctx.q.buka); } }
     var cocok = function (t) { return !q || String(t).toLowerCase().indexOf(q) >= 0; };
     var usulan = (d.romantik || []).filter(function (x) { return cocok(x.judul + ' ' + x.opd); });
     var semuaRows = d.rows.filter(function (x) { return cocok(x.judul + ' ' + x.nama_sub + ' ' + x.opd + ' ' + x.kode_sub); });
@@ -138,11 +138,11 @@ Router.daftar('kak', {
           '<span class="kak-mini" data-tip="Kemajuan penyusunan KAK: ' + p + '%"><i><b style="width:' + p + '%' + (x.status === 'SUBMIT' ? ';background:#16A34A' : '') + '"></b></i>' + p + '%</span>' +
           (x.status === 'SUBMIT' ? '<span class="pill p-hijau k">' + I('check', 'kecil') + 'Terkirim</span>' : '<span class="pill k">Draf</span>') +
           (tulis ? '<button class="btn hantu ikon k kak-trash" data-hapus="' + x.id + '" aria-label="' + (petugas ? 'Hapus KAK' : 'Usulkan hapus KAK') + '" data-tip="' + (petugas ? (x.usul_hapus ? 'Tinjau usul hapus' : 'Hapus KAK') : 'Usulkan penghapusan ke admin') + '">' + I('trash') + '</button>' : '') + '<span class="chev">' + I('chevD') + '</span></div>';
-        if (!buka) return '<div class="kartu akordeon">' + kepala + '</div>';
-        return '<div class="kartu akordeon buka">' + kepala + '<div class="badan">' + HapusUsul.pita(x, 'kak') + DeskKAK.progresBlok(x) + DeskKAK.jadwalBlok(x) +
+        if (!buka) return '<div class="kartu akordeon" data-sorot="' + x.id + '">' + kepala + '</div>';
+        return '<div class="kartu akordeon buka" data-sorot="' + x.id + '">' + kepala + '<div class="badan">' + HapusUsul.pita(x, 'kak') + DeskKAK.progresBlok(x) + DeskKAK.jadwalBlok(x) +
           '<div class="field"><label>Catatan desk</label><textarea class="textarea" rows="2" data-catatan="' + x.id + '"' + (boleh ? '' : ' disabled') + ' placeholder="Catatan pendamping atau OPD (opsional)">' + e(dr.catatan !== undefined ? dr.catatan : x.catatan) + '</textarea></div>' +
           '<div class="aksi-bawah">' + (x.diperbarui ? '<span class="redup kecil" style="margin-right:auto">Diperbarui ' + e(waktuLalu(x.diperbarui)) + (x.oleh ? ' oleh ' + e(x.oleh) : '') + '</span>' : '') +
-          (petugas ? Ingatkan.tombol('data-ingat="' + x.id + '"', 'Ingatkan OPD') : '') +
+          (petugas ? (x.status === 'SUBMIT' ? Ingatkan.tombol('data-apresiasi="' + x.id + '" data-tip="Kirim ucapan terima kasih lewat WhatsApp"', 'Kirim apresiasi') : Ingatkan.tombol('data-ingat="' + x.id + '"', 'Ingatkan OPD')) : '') +
           (boleh ? '<button class="btn hantu" data-simpan="' + x.id + '" data-status="">Simpan catatan</button>' : '') +
           '<a class="btn" href="#/kakdok?id=' + x.id + '">' + I('fileText') + (boleh ? 'Isi dokumen KAK' : 'Lihat dokumen KAK') + '</a>' + (boleh && x.status !== 'SUBMIT' ? '<button class="btn utama" data-simpan="' + x.id + '" data-status="SUBMIT">' + I('send') + 'Kirim KAK</button>' : '') + '</div></div></div>';
       }).join('') + '<div class="kartu" style="padding:4px 16px">' + Hal.kaki(hk, 'KAK') + '</div>'
@@ -176,6 +176,7 @@ Router.daftar('kak', {
     });
     ctx.on('click', '[data-putus-hapus]', function (ev, b) { var x = cari(b.dataset.putusHapus); HapusUsul.putuskan({ pre: 'kak', id: x.id, judul: x.judul || x.nama_sub, label: 'KAK', usul: x.usul_hapus, oleh: x.usul_hapus_oleh, ts: x.usul_hapus_ts }); });
     ctx.on('click', '[data-ingat]', function (ev, b) { var x = cari(b.dataset.ingat); DeskKAK.ingatkan({ opd: x.kode_opd, id: x.id, judul: x.judul || x.nama_sub, progres: DeskKAK.progres(x), status: DeskKAK.statusTeks(x) }); });
+    ctx.on('click', '[data-apresiasi]', function (ev, b) { var x = cari(b.dataset.apresiasi); Ingatkan.buka({ jenis: 'KAK', opd: x.kode_opd, id: x.id, judul: x.judul || x.nama_sub, ringkas: 'KAK terkonfirmasi diterima · ' + DeskKAK.progres(x) + '%', tplAwal: /apresiasi/i, vars: { kegiatan: x.judul || x.nama_sub, progres: String(DeskKAK.progres(x)), status: 'sudah dikirim' } }); });
     ctx.on('click', '[data-ingat-rom]', function (ev, b) { var x = (d.romantik || []).filter(function (y) { return y.id === b.dataset.ingatRom; })[0]; if (x) DeskKAK.ingatkan({ opd: x.kode_opd, id: x.id, judul: x.judul, progres: 0, status: 'KAK belum dibuat', belumKak: true }); });
     var buatKAK = function (kode, data, fm) {
       return simpan('kak.simpan', Object.assign({ opd: kode, checklist: {}, status: 'DRAFT' }, data), { form: fm, sukses: 'Formulir KAK dibuat', teks: 'Lengkapi dokumen per tab, termasuk nomenklatur SIPD dan jadwal.', render: false })
@@ -261,7 +262,7 @@ function romRencana(ctx, d) {
   } else if (d.ada === 'YA') {
     var kartu = d.kegiatan.slice().reverse().map(function (keg) {
       var sub = e(keg.cara) + (keg.tanggal_rencana ? ' · perencanaan ' + e(tglPanjang(keg.tanggal_rencana)) : '') + (!keg.jadwal.length && keg.tanggal_lapangan ? ' · turun lapangan ' + e(tglPanjang(keg.tanggal_lapangan)) + ' <span class="redup">(isian awal)</span>' : '');
-      return '<div class="kartu rom-keg"><div class="kartu-h"><div class="chip-ikon lavender">' + I('target') + '</div><div style="flex:1;min-width:200px"><h3>' + e(keg.judul) + '</h3><div class="sub">' + sub + '</div></div><div class="kanan baris">' + RomJadwal.kakPill(keg) +
+      return '<div class="kartu rom-keg" data-sorot="' + keg.id + '"><div class="kartu-h"><div class="chip-ikon lavender">' + I('target') + '</div><div style="flex:1;min-width:200px"><h3>' + e(keg.judul) + '</h3><div class="sub">' + sub + '</div></div><div class="kanan baris">' + RomJadwal.kakPill(keg) +
         (tulis ? '<button class="btn hantu ikon k kak-trash" data-hapus-rom="' + keg.id + '" aria-label="' + (petugas ? 'Hapus kegiatan' : 'Usulkan hapus kegiatan') + '" data-tip="' + (petugas ? (keg.usul_hapus ? 'Tinjau usul hapus' : 'Hapus kegiatan') : 'Usulkan penghapusan ke admin') + '">' + I('trash') + '</button><button class="btn hantu ikon k" data-ubah-keg="' + keg.id + '" aria-label="Ubah kegiatan" data-tip="Ubah judul / tanggal perencanaan">' + I('pencil') + '</button>' : '') + '</div></div>' +
         HapusUsul.pita(keg, 'rom') + RomJadwal.html(keg, tulis) + RomLabel.html(keg, items, petugas) + '</div>';
     }).join('');
@@ -495,6 +496,7 @@ Router.daftar('romantik', {
       ctx.on('click', '[data-tab-roms]', function (ev, b) { st0.tabS = b.dataset.tabRoms; st0.hal = 1; Router.segarkanDiam(); });
       return '<div style="display:grid;gap:16px">' + tabs0 + (tab0 === 'monev' ? Monev.dasbor(ctx, h[0]) : RomStat.html(ctx, h[1])) + '</div>';
     }
+    if (ctx.q && ctx.q.sorot && ctx.st.sorotQ !== ctx.q.sorot) { ctx.st.tab = 'rencana'; ctx.st.sorotQ = ctx.q.sorot; }
     var st = ctx.st, tab = st.tab || 'usulan', th = Sesi.boot.app.tahun, m = h[0];
     var tabs = '<div class="segmen" role="tablist" style="justify-self:start">' + [['usulan', 'Usulan ' + m.tahun], ['rencana', 'Rencana ' + th]].map(function (x) { return '<button role="tab" aria-selected="' + (tab === x[0]) + '" class="' + (tab === x[0] ? 'aktif' : '') + '" data-tab-rom="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     ctx.on('click', '[data-tab-rom]', function (ev, b) { st.tab = b.dataset.tabRom; Router.segarkanDiam(); });

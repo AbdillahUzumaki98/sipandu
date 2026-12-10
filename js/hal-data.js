@@ -205,7 +205,7 @@ var DataProgres = {
   /* isi variabel template pengingat Pemutakhiran Data: capaian & kekurangan */
   ingat: function (p, d) {
     var kurang = p.komp.filter(function (x) { return x.kurang; });
-    return { jenis: 'DATA', opd: d.opd, judul: 'Pemutakhiran daftar data Tahun ' + Sesi.boot.app.tahun, ringkas: 'kemajuan ' + p.persen + '%' + (kurang.length ? ' · ' + kurang.length + ' komponen kurang' : ' · lengkap'),
+    return { jenis: 'DATA', tplAwal: p.persen >= 100 ? /apresiasi/i : null, opd: d.opd, judul: 'Pemutakhiran daftar data Tahun ' + Sesi.boot.app.tahun, ringkas: 'kemajuan ' + p.persen + '%' + (kurang.length ? ' · ' + kurang.length + ' komponen kurang' : ' · lengkap'),
       vars: { progres: String(p.persen), total: String(d.rows.length),
         capaian: p.komp.map(function (x) { return (x.kurang ? '⏳ ' : '✅ ') + x.c.label + ': ' + x.persen + '% (' + x.ok + '/' + x.n + ')'; }).join('\n'),
         kurang: kurang.length ? kurang.map(function (x) { return '• ' + x.kurang + ' data ' + x.c.pendek; }).join('\n') : '• Tidak ada — semua sudah lengkap, tinggal dipastikan.',
@@ -485,7 +485,7 @@ Router.daftar('usulan', {
       var kanan = u.status === 'DISETUJUI' ? '<span class="kecil" style="color:#16A34A;margin-left:auto">Terverifikasi PIC</span>' : u.status === 'DITOLAK' ? '<span class="kecil" style="color:#991B1B;margin-left:auto" title="' + e(u.catatan_verifikator) + '">Ditolak: lihat alasan</span>' :
         u.status === 'MENUNGGU' && u.milikSaya && !pic ? '<button class="btn hantu k" style="margin-left:auto" data-batal="' + u.id + '">Batalkan</button>' : '';
       var cek = bisaPilih(u) ? '<label class="cek cek-usul" style="padding:0" title="Pilih untuk verifikasi massal"><input type="checkbox" data-pilih-u="' + u.id + '"' + (st.pilihU[u.id] ? ' checked' : '') + ' aria-label="Pilih usulan ' + e(u.nama_usulan || u.nama_lama) + '"></label>' : '';
-      return '<div class="kartu kartu-usul klik' + (cek ? ' ada-cek' : '') + (st.pilihU[u.id] ? ' dipilih' : '') + '" data-buka="' + u.id + '">' + cek + '<div class="baris">' + Label.usulan(u.status) + '<span class="pill k">' + e(JENIS_USUL[u.jenis]) + '</span><span class="spasi"></span><span class="redup kecil" style="text-align:right">' + e(u.opd) + '</span></div>' +
+      return '<div class="kartu kartu-usul klik' + (cek ? ' ada-cek' : '') + (st.pilihU[u.id] ? ' dipilih' : '') + '" data-buka="' + u.id + '" data-sorot="' + u.id + '">' + cek + '<div class="baris">' + Label.usulan(u.status) + '<span class="pill k">' + e(JENIS_USUL[u.jenis]) + '</span><span class="spasi"></span><span class="redup kecil" style="text-align:right">' + e(u.opd) + '</span></div>' +
         '<h4>' + e(u.nama_usulan || u.nama_lama) + '</h4><p>' + e(deskripsi.slice(0, 180)) + '</p>' +
         '<div class="kaki"><div class="avatar kecil" style="background:var(--' + PASTEL[(u.pengaju_nama || '').length % 4] + ')">' + e(String(u.pengaju_nama || '?').split(/\s+/).map(function (s) { return s.charAt(0); }).join('').slice(0, 2).toUpperCase()) + '</div><div><b class="kecil">' + e(u.pengaju_nama) + '</b><div class="redup kecil">' + e(tglPendek(u.dibuat)) + '</div></div>' + kanan + aksi + '</div></div>';
     }).join('') + '</div>' + '<div class="kartu" style="margin-top:14px;padding:10px 16px">' + Hal.kaki(hl, 'usulan') + '</div>' : '<div class="kartu">' + UI.kosong('data', 'Belum ada usulan', status === 'MENUNGGU' ? 'Tidak ada usulan yang menunggu verifikasi.' : 'Usulan data baru, perubahan, dan penghapusan dari OPD tampil di sini.') + '</div>';

@@ -1152,3 +1152,12 @@ button.rom-lbl { cursor: pointer; } button.rom-lbl:hover { transform: translateY
 .ingat-tulis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .ingat-tulis .tpl-pratinjau { max-height: 260px; overflow: auto; }
 @media (max-width: 767px) { .ingat-tulis { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- v1.0.15 notifikasi: tautan langsung & sorot item yang dituju */
+.notif-it[role=link] { cursor: pointer; }
+.notif-waktu { display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
+.notif-waktu em { font-style: normal; font-size: 12.5px; font-weight: 700; color: #4D7C0F; display: inline-flex; align-items: center; gap: 2px; opacity: .55; transition: opacity .15s, transform .15s; }
+.notif-it[role=link]:hover .notif-waktu em, .notif-it[role=link]:focus-visible .notif-waktu em { opacity: 1; transform: translateX(2px); }
+@keyframes sorotKilau { 0% { box-shadow: 0 0 0 0 rgba(163, 201, 58, .0); } 15% { box-shadow: 0 0 0 4px rgba(163, 201, 58, .65); background-color: #F7FEE7; } 100% { box-shadow: 0 0 0 0 rgba(163, 201, 58, 0); } }
+.disorot { animation: sorotKilau 2.4s ease-out; scroll-margin: 90px; }
+tr.disorot td { animation: sorotKilau 2.4s ease-out; }

@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.14';
+var VERSI = '1.0.15';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -447,6 +447,16 @@ var Router = {
     return { id: jalur[0] || 'dashboard', args: jalur.slice(1), q: q };
   },
   ke: function (hash) { if (location.hash === hash) Router.tampilkan(); else location.hash = hash; },
+  /* sorot item yang dituju tautan notifikasi: gulir ke sana dan beri kilau sebentar */
+  sorot: function (id) {
+    var coba = 0, cari = function () {
+      var el = document.querySelector('[data-sorot="' + String(id).replace(/"/g, '') + '"]');
+      if (!el) { if (++coba < 8) setTimeout(cari, 150); return; }
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('disorot'); void el.offsetWidth; el.classList.add('disorot');
+      setTimeout(function () { el.classList.remove('disorot'); }, 2600);
+    };
+    setTimeout(cari, 60);
+  },
   tampilkan: function (o) {
     o = o || {};
     var r = Router.parse(), def = Halaman[r.id];
@@ -459,9 +469,11 @@ var Router = {
       var bt = $('[data-segarkan-aplikasi]'); if (bt) bt.onclick = Router.segarkanAplikasi; return;
     }
     if (!def || !Shell.bolehMenu(r.id)) { location.replace('#/dashboard'); return; }
+    if (r.q.opd && Sesi.me && Sesi.me.peran !== 'OPD' && r.q.opd !== Sesi.opd && (r.q.opd === 'SEMUA' || Sesi.opdObj(r.q.opd))) { Sesi.setOpd(r.q.opd); Shell.terpasang = false; Data.hapusSemua && Data.hapusSemua(); }   // tautan notifikasi membawa OPD-nya
     Shell.pasang(); Shell.aktifkan(r.id, def);
     Router.r = r; HST[r.id] = HST[r.id] || {};
     if (r.q.cari !== undefined) HST[r.id].cari = r.q.cari;
+    var tuju = r.q.sorot || r.q.buka; if (tuju && HST[r.id]._tuju !== tuju) { HST[r.id]._tuju = tuju; HST[r.id]._sorot = tuju; HST[r.id].cari = ''; }
     Router._render(def, r, o, document.getElementById('isi'));
   },
   _render: function (def, r, o, wadah) {
@@ -495,6 +507,7 @@ var Router = {
     wadah.innerHTML = ''; wadah.appendChild(el);
     if (o.diam) window.scrollTo(0, y); else if (!o.tetapGulir) window.scrollTo(0, 0);
     ctx._nanti.forEach(function (f) { try { f(el); } catch (x) { console.error(x); } });
+    if (ctx.q && ctx.q.sorot && !o.diam) Router.sorot(ctx.q.sorot);
   },
   segarkanDiam: debounce(function () { if (Sesi.token && !$('.tirai')) Router.tampilkan({ diam: true }); }, 120),
   /* penyegaran di latar (data berubah di server): ditunda selama pengguna mengetik atau punya perubahan belum disimpan */
@@ -751,7 +764,9 @@ var Hal = {
   per: function (o) { o = o || {}; var uk = o.ukuran || Hal.UKURAN, n = +bacaLokal(o.simpan || 'sipandu_per'); return uk.indexOf(n) >= 0 ? n : (o.bawaan || (o.ukuran ? uk[0] : 25)); },
   /* o (opsional): { ukuran: [5, 10, …], simpan: kunci localStorage, bawaan: n } */
   potong: function (rows, st, kunci, o) {
-    o = o || {}; kunci = kunci || 'hal'; var per = Hal.per(o), n = Math.max(1, Math.ceil(rows.length / per)), hal = Math.min(Math.max(1, st[kunci] || 1), n); st[kunci] = hal;
+    o = o || {}; kunci = kunci || 'hal'; var per = Hal.per(o);
+    if (st._sorot) { var ix = -1; rows.some(function (r, i) { if (r && r.id === st._sorot) { ix = i; return true; } }); if (ix >= 0) { st[kunci] = Math.floor(ix / per) + 1; delete st._sorot; } }   // halaman yang memuat item tautan notifikasi
+    var n = Math.max(1, Math.ceil(rows.length / per)), hal = Math.min(Math.max(1, st[kunci] || 1), n); st[kunci] = hal;
     return { rows: rows.slice((hal - 1) * per, hal * per), hal: hal, n: n, per: per, total: rows.length, dari: rows.length ? (hal - 1) * per + 1 : 0, sampai: Math.min(hal * per, rows.length), kunci: kunci,
       ukuran: o.ukuran || Hal.UKURAN, simpan: o.simpan || 'sipandu_per' };
   },
