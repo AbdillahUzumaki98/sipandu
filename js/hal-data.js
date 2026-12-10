@@ -309,7 +309,7 @@ var KolomF = {
 
 Router.daftar('data', {
   judul: 'Pemutakhiran Data', sub: function () { var o = Sesi.opdObj(); return 'Daftar Data Sektoral Tahun ' + Sesi.boot.app.tahun + (o && Sesi.me.peran !== 'OPD' ? ' · <b>' + e(o.nama) + '</b>' : ''); },
-  label: 'Pemutakhiran daftar data', opdWajib: true, cari: 'Cari nama data sektoral…', kerangka: 'tabel',
+  label: 'Pemutakhiran daftar data', opdWajib: true, opdKemajuan: true, cari: 'Cari nama data sektoral…', kerangka: 'tabel',
   muat: function () { return [['data.list', { opd: Sesi.p() }]]; },
   render: function (ctx, h) {
     var d = h[0], st = ctx.st, r = d.ringkas, tulis = Sesi.bisaTulis(), q = String(st.cari || '').toLowerCase(), f = st.f || 'SEMUA', fr = st.fr || '';

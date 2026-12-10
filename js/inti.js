@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.16';
+var VERSI = '1.0.17';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -484,7 +484,13 @@ var Router = {
       on: function (ev, sel, fn) { this._on.push([ev, sel, fn]); },
       aksi: function (nama, fn) { this._on.push(['click', '[data-aksi="' + nama + '"]', fn]); }
     };
-    if (def.opdWajib && Sesi.opd === 'SEMUA' && Sesi.me && Sesi.me.peran !== 'OPD') { Router._tukar(wadah, Shell.pilihOpdInline(def), ctx, o); return; }
+    if (def.opdWajib && Sesi.opd === 'SEMUA' && Sesi.me && Sesi.me.peran !== 'OPD') {
+      if (!def.opdKemajuan) { Router._tukar(wadah, Shell.pilihOpdInline(def), ctx, o); return; }
+      var skel0 = o.diam ? null : setTimeout(function () { if (seq === Router.seq) wadah.innerHTML = UI.kerangka('dash'); }, 90);
+      Q('opd.kemajuan', {}).then(function (km) { clearTimeout(skel0); if (!ctx.basi()) Router._tukar(wadah, KartuOpd.html(ctx, km, def), ctx, o); },
+        function () { clearTimeout(skel0); if (!ctx.basi()) Router._tukar(wadah, Shell.pilihOpdInline(def), ctx, o); });
+      return;
+    }
     var muat = def.muat ? def.muat(r.q, r) : [];
     var skel = o.diam ? null : setTimeout(function () { if (seq === Router.seq) wadah.innerHTML = UI.kerangka(def.kerangka); }, 90);
     if (o.ulang) { var lama = wadah.querySelector('.isi'); if (lama) lama.classList.add('memuat-ulang'); }
@@ -562,6 +568,100 @@ function monogramOpd(o, kelas) {
   var w = WARNA_OPD[h % WARNA_OPD.length];
   return '<span class="monogram' + (kelas ? ' ' + kelas : '') + ' n' + k.length + '" style="background:' + w[0] + ';color:' + w[1] + '" aria-hidden="true">' + e(k) + '</span>';
 }
+
+/* Kartu OPD dengan persentase Pemutakhiran Data (5 komponen) + PIC pendamping, lengkap dengan cari, saring, dan urut.
+   Dipakai halaman ber-OPD (mis. Pemutakhiran Data) saat "Semua OPD" dipilih. */
+var KartuOpd = {
+  KAT: [['SEMUA', 'Semua'], ['BELUM', 'Belum mulai'], ['JALAN', 'Berjalan'], ['SELESAI', 'Selesai 100%']],
+  URUT: [['bawaan', 'Urutan bawaan'], ['rendah', 'Capaian terendah'], ['tinggi', 'Capaian tertinggi'], ['kurang', 'Kekurangan terbanyak'], ['nama', 'Nama A–Z']],
+  kat: function (p) { return p >= 100 ? 'SELESAI' : p > 0 ? 'JALAN' : 'BELUM'; },
+  warna: function (p) { return p >= 100 ? '#16A34A' : p >= 70 ? '#2A78D6' : p >= 40 ? '#D99A1B' : p > 0 ? '#E8743B' : '#B9B4C7'; },
+  cincin: function (p, kls) { p = Math.max(0, Math.min(100, Math.round(p || 0))); return '<span class="cincin-p' + (kls ? ' ' + kls : '') + '" style="--p:' + p + ';--w:' + KartuOpd.warna(p) + '" role="img" aria-label="Capaian ' + p + ' persen"><b>' + p + '<small>%</small></b></span>'; },
+  saring: function (rows, st) {
+    var q = String(st.kq || '').toLowerCase(), f = st.kf || 'SEMUA', pic = st.kpic || '', u = st.kurut || 'bawaan', me = Sesi.me;
+    var urutBoot = {}; Sesi.boot.opd.forEach(function (o, i) { urutBoot[o.kode] = (o.diampu ? 0 : 1000) + i; });
+    var kurang = function (r) { return r.tot - r.sel; };
+    return rows.filter(function (r) {
+      if (q && (r.nama + ' ' + r.singkatan + ' ' + r.kode + ' ' + r.pic.map(function (x) { return x.nama; }).join(' ')).toLowerCase().indexOf(q) < 0) return false;
+      if (f !== 'SEMUA' && KartuOpd.kat(r.progres) !== f) return false;
+      if (pic === '__TANPA') return !r.pic.length;
+      if (pic === '__SAYA') return r.pic.some(function (x) { return x.nama === me.nama; });
+      if (pic) return r.pic.some(function (x) { return x.nama === pic; });
+      return true;
+    }).sort(function (a, b) {
+      if (u === 'rendah') return a.progres - b.progres || kurang(b) - kurang(a);
+      if (u === 'tinggi') return b.progres - a.progres || kurang(a) - kurang(b);
+      if (u === 'kurang') return kurang(b) - kurang(a);
+      if (u === 'nama') return String(a.singkatan).localeCompare(String(b.singkatan));
+      return (urutBoot[a.kode] || 0) - (urutBoot[b.kode] || 0);
+    });
+  },
+  kartu: function (r, i) {
+    var tip = r.tot ? r.sel + ' dari ' + r.tot + ' butir lengkap · ' + r.total + ' data' + (r.kurang.length ? ' · kurang: ' + r.kurang.slice(0, 2).map(function (x) { return x.kurang + ' ' + x.pendek; }).join(', ') : '') : 'Belum ada daftar data';
+    return '<button data-pilih-opd="' + e(r.kode) + '" class="opd-p' + (Sesi.opd === r.kode ? ' aktif' : '') + '" style="--i:' + Math.min(i, 30) + '" data-tip="' + e(tip) + '">' +
+      '<span class="opd-p-atas">' + monogramOpd(r) + '<span class="opd-p-nm"><b>' + e(r.singkatan) + '</b><small>' + e(r.nama) + '</small></span></span>' +
+      '<span class="opd-p-bawah"><span class="opd-p-pic">' + (r.pic.length ? r.pic.map(function (x) { return '<span class="pic-chip"><i>' + e(x.inisial) + '</i>' + e(String(x.nama).split(/[\s,]+/)[0]) + '</span>'; }).join('') : '<span class="pic-chip kosong">Belum ada PIC</span>') +
+      (r.total ? '<em>' + angka(r.total) + ' data</em>' : '') + '</span>' + KartuOpd.cincin(r.progres) + '</span></button>';
+  },
+  grid: function (rows) { return rows.length ? rows.map(KartuOpd.kartu).join('') : '<div class="opd-p-kosong">' + UI.kosong('search', 'Tidak ada OPD yang cocok', 'Ubah kata pencarian atau saringan.') + '</div>'; },
+  html: function (ctx, km, def) {
+    var st = ctx.st, rows = km.rows || [], tot = km.total || { persen: 0, sel: 0, tot: 0, komp: [] };
+    var namaPic = {}; rows.forEach(function (r) { r.pic.forEach(function (x) { namaPic[x.nama] = 1; }); });
+    var hitung = function () { var c = { SEMUA: rows.length, BELUM: 0, JALAN: 0, SELESAI: 0 }; rows.forEach(function (r) { c[KartuOpd.kat(r.progres)]++; }); return c; }, c = hitung();
+    var pilihPic = '<select class="select k" data-kpic aria-label="Saring PIC"><option value="">Semua PIC</option>' + (Sesi.me.peran === 'PIC' ? '<option value="__SAYA"' + (st.kpic === '__SAYA' ? ' selected' : '') + '>OPD dampingan saya</option>' : '') +
+      Object.keys(namaPic).sort().map(function (n) { return '<option' + (st.kpic === n ? ' selected' : '') + '>' + e(n) + '</option>'; }).join('') + '<option value="__TANPA"' + (st.kpic === '__TANPA' ? ' selected' : '') + '>Belum ada PIC</option></select>';
+    var alat = '<div class="opd-p-alat"><div class="input-ikon">' + I('search') + '<input class="input" data-kq placeholder="Cari OPD atau nama PIC…" value="' + e(st.kq || '') + '" autocomplete="off"></div>' +
+      '<div class="chips" data-kf-wrap>' + KartuOpd.KAT.map(function (x) { return '<button type="button" class="chip' + ((st.kf || 'SEMUA') === x[0] ? ' aktif' : '') + '" data-kf="' + x[0] + '">' + (x[0] !== 'SEMUA' ? '<i class="titik-k" style="background:' + KartuOpd.warna(x[0] === 'SELESAI' ? 100 : x[0] === 'JALAN' ? 50 : 0) + '"></i>' : '') + x[1] + ' <span class="n">' + c[x[0]] + '</span></button>'; }).join('') + '</div>' +
+      '<div class="opd-p-pilih">' + pilihPic + '<select class="select k" data-kurut aria-label="Urutkan">' + KartuOpd.URUT.map(function (x) { return '<option value="' + x[0] + '"' + ((st.kurut || 'bawaan') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div></div>';
+    var semua = '<button data-pilih-opd="SEMUA" class="opd-p semua">' + '<span class="opd-p-atas"><span class="monogram semua">' + I('layers') + '</span><span class="opd-p-nm"><b>Semua OPD</b><small>Ringkasan seluruh perangkat daerah · ' + angka(tot.total || 0) + ' data</small></span></span>' +
+      '<span class="opd-p-bawah"><span class="opd-p-pic"><span class="pic-chip kosong">' + tot.sel + ' / ' + tot.tot + ' butir lengkap</span></span>' + KartuOpd.cincin(tot.persen, 'terang') + '</span></button>';
+    var gambar = function () {
+      var g = $('#grid-opd', ctx.el), hasil = KartuOpd.saring(rows, st); if (!g) return;
+      g.innerHTML = KartuOpd.grid(hasil); $('[data-kjml]', ctx.el).textContent = hasil.length + ' dari ' + rows.length + ' OPD';
+      $$('[data-kf]', ctx.el).forEach(function (b) { b.classList.toggle('aktif', b.dataset.kf === (st.kf || 'SEMUA')); });
+    };
+    ctx.on('input', '[data-kq]', debounce(function (ev, x) { st.kq = x.value; gambar(); }, 120));
+    ctx.on('click', '[data-kf]', function (ev, b) { st.kf = b.dataset.kf; gambar(); });
+    ctx.on('change', '[data-kurut]', function (ev, x) { st.kurut = x.value; gambar(); });
+    ctx.on('change', '[data-kpic]', function (ev, x) { st.kpic = x.value; gambar(); });
+    ctx.on('click', '[data-pilih-opd]', function (ev, b) { Shell.gantiOpd(b.dataset.pilihOpd); });
+    var awal = KartuOpd.saring(rows, st);
+    return '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('building') + '</div><div style="flex:1"><h3>Pilih OPD' + Tip((def.label || 'Halaman ini') + ' bekerja per perangkat daerah. Persentase di pojok kanan bawah setiap kartu adalah kemajuan pemutakhiran data OPD tersebut: status dikonfirmasi, jadwal rilis, klasifikasi, prioritas, dan verifikasi usulan.') + '</h3><div class="sub">Persentase = kemajuan pemutakhiran data · <span data-kjml>' + awal.length + ' dari ' + rows.length + ' OPD</span></div></div></div>' +
+      alat + '<div class="opd-p-grid">' + semua + '</div><div class="opd-p-grid" id="grid-opd">' + KartuOpd.grid(awal) + '</div></div>';
+  }
+};
+
+/* Jendela daftar OPD + capaian (dipakai saat irisan grafik atau kartu ringkasan diklik). rows: [{ kode, singkatan, nama, persen, ket, nilai }] */
+var KemajuanPop = {
+  buka: function (o) {
+    var st = { q: '', u: o.urut || 'rendah', g: o.grupAwal || '' }, rows = o.rows || [], satuan = o.satuan === undefined ? '%' : o.satuan;
+    var rata = rows.length ? Math.round(rows.reduce(function (a, r) { return a + (Number(r.persen) || 0); }, 0) / rows.length) : 0;
+    var URUT = [['rendah', o.labelRendah || 'Terendah'], ['tinggi', o.labelTinggi || 'Tertinggi'], ['nama', 'Nama A–Z']];
+    var daftar = function () {
+      var q = st.q.toLowerCase(), r = rows.filter(function (x) { return (!st.g || x.grup === st.g) && (!q || (x.nama + ' ' + x.singkatan + ' ' + (x.ket || '')).toLowerCase().indexOf(q) >= 0); }).sort(function (a, b) {
+        return st.u === 'tinggi' ? b.persen - a.persen || String(a.singkatan).localeCompare(b.singkatan) : st.u === 'nama' ? String(a.singkatan).localeCompare(b.singkatan) : a.persen - b.persen || String(a.singkatan).localeCompare(b.singkatan);
+      });
+      return r.length ? r.map(function (x, i) {
+        var p = Math.max(0, Math.min(100, Math.round(x.persen || 0))), w = x.warna || KartuOpd.warna(p);
+        return '<button type="button" class="kp-it" data-kp="' + e(x.kode) + '" style="--i:' + Math.min(i, 25) + ';--w:' + w + '">' + monogramOpd(x, 'kecil') + '<span class="kp-nm"><b>' + e(x.singkatan || x.kode) + '</b><small>' + e(x.ket || x.nama || '') + '</small></span>' +
+          (o.tanpaBar ? '' : '<span class="kp-bar"><i style="--p:' + (o.lebarBar ? o.lebarBar(x) : p) + '%"></i></span>') + '<span class="kp-v">' + (x.nilai !== undefined ? e(String(x.nilai)) : p + satuan) + '</span>' + (o.klik ? I('chevR', 'kecil') : '') + '</button>';
+      }).join('') : '<p class="redup" style="padding:18px;text-align:center">Tidak ada OPD' + (st.q ? ' yang cocok' : '') + '.</p>';
+    };
+    var isi = '<div class="kp-kepala">' + (o.warna ? '<span class="kp-titik" style="background:' + o.warna + '"></span>' : '') + '<div style="flex:1;min-width:0"><b class="kp-n">' + rows.length + ' OPD</b>' + (o.sub ? '<div class="redup kecil">' + o.sub + '</div>' : '') + '</div>' +
+      (o.tanpaRata ? '' : '<div class="kp-rata"><small>rata-rata</small><b>' + rata + satuan + '</b></div>') + '</div>' +
+      '<div class="kp-alat"><div class="input-ikon">' + I('search') + '<input class="input k" data-kpq placeholder="Cari OPD…" autocomplete="off"></div><div class="segmen k">' + URUT.map(function (x) { return '<button type="button" data-kpu="' + x[0] + '" class="' + (st.u === x[0] ? 'aktif' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+      (o.grup ? '<div class="chips kp-grup">' + [['', 'Semua', '']].concat(o.grup).map(function (g) { var n = g[0] ? rows.filter(function (x) { return x.grup === g[0]; }).length : rows.length; return '<button type="button" class="chip' + (st.g === g[0] ? ' aktif' : '') + '" data-kpg="' + g[0] + '">' + (g[2] ? '<i class="titik-k" style="background:' + g[2] + '"></i>' : '') + e(g[1]) + ' <span class="n">' + n + '</span></button>'; }).join('') + '</div>' : '') +
+      '<div class="kp-daftar" data-kpd>' + daftar() + '</div>';
+    var m = UI.modal({ judul: o.judul, ikon: o.ikon || 'chart', warna: o.warnaIkon || 'lavender', isi: isi });
+    m.el.querySelector('.modal').classList.add('kp-modal');
+    var gambar = function () { $('[data-kpd]', m.el).innerHTML = daftar(); $$('[data-kpu]', m.el).forEach(function (b) { b.classList.toggle('aktif', b.dataset.kpu === st.u); }); $$('[data-kpg]', m.el).forEach(function (b) { b.classList.toggle('aktif', b.dataset.kpg === st.g); }); };
+    $$('[data-kpg]', m.el).forEach(function (b) { b.onclick = function () { st.g = b.dataset.kpg; gambar(); }; });
+    $('[data-kpq]', m.el).oninput = function () { st.q = this.value; gambar(); };
+    $$('[data-kpu]', m.el).forEach(function (b) { b.onclick = function () { st.u = b.dataset.kpu; gambar(); }; });
+    $('[data-kpd]', m.el).addEventListener('click', function (ev) { var b = ev.target.closest('[data-kp]'); if (!b || !o.klik) return; m.tutup(); o.klik(b.dataset.kp); });
+    return m;
+  }
+};
 
 var Shell = {
   terpasang: false, pasangPrompt: null,
@@ -1039,12 +1139,29 @@ document.addEventListener('scroll', function (ev) { if (SelectCari.panel && !Sel
 var Ingatkan = {
   tombol: function (attr, label, kecil) { return '<button type="button" class="btn btn-wa' + (kecil ? ' k' : '') + '" ' + attr + '>' + I('wa') + e(label || 'Ingatkan OPD') + '</button>'; },
   isiPesan: function (t, v) { return String(t || '').replace(/\{(\w+)\}/g, function (m, k) { return v[k] !== undefined && v[k] !== '' ? v[k] : m; }); },
+  /* variabel bersama yang dapat diatur Admin (Pengaturan → Desk & Romantik → Isian variabel pesan) */
+  VAR: [['tanggal', 'tanggal hari ini'], ['batas', 'batas waktu'], ['sisa', 'sisa hari'], ['link', 'tautan'], ['instansi', 'nama instansi']],
+  FORMAT_TGL: { hari: 'Kamis, 10 Desember 2026', panjang: '10 Desember 2026', pendek: '10 Des 2026', angka: '10/12/2026' },
+  tgl: function (iso, f) {
+    var d = keTgl(iso); if (!d) return '-';
+    if (f === 'hari') return HARI[d.getDay()] + ', ' + tglPanjang(iso);
+    if (f === 'pendek') return tglPendek(iso);
+    if (f === 'angka') return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
+    return tglPanjang(iso);
+  },
+  varBersama: function (k) {
+    k = k || {}; var tv = k.vars || {}, f = tv.formatTanggal || 'panjang', batas = tv.batas || k.batas || '', sisa = tv.sisa !== undefined ? tv.sisa : k.sisa;
+    var v = { tanggal: Ingatkan.tgl(isoHari(), f), batas: batas ? Ingatkan.tgl(batas, f) : '-', sisa: String(sisa) === '0' && tv.sisaLewat ? tv.sisaLewat : (sisa === '' || sisa === undefined || sisa === null ? '-' : String(sisa)),
+      link: tv.link || k.link || (location.origin + location.pathname), instansi: tv.instansi || k.instansi || '' };
+    (tv.tambahan || []).forEach(function (x) { if (x.kode) v[x.kode] = x.nilai; });
+    return v;
+  },
   buka: function (o) {
     var ov = UI.memuat('Memuat kontak pengelola data…');
     T('kak.kontak', { opd: o.opd, jenis: o.jenis || 'KAK' }).then(function (k) { ov.selesai(); Ingatkan.modal(o, k); }, function (er) { ov.selesai(); UI.galat(er); });
   },
   modal: function (o, k) {
-    var v = Object.assign({ opd: k.opd_nama, batas: k.batas ? tglPanjang(k.batas) : '-', sisa: k.sisa || '-', link: k.link || (location.origin + location.pathname), instansi: k.instansi || '' }, o.vars || {});
+    var v = Object.assign({ opd: k.opd_nama }, Ingatkan.varBersama(k), o.vars || {}), tambahan = ((k.vars || {}).tambahan || []).filter(function (x) { return x.kode; });
     var tplAwal = Math.max(0, k.tpl.map(function (t) { return o.tplAwal ? o.tplAwal.test(t.judul) : false; }).indexOf(true));
     var orang = function (c, i) { return '<label class="ingat-org"><input type="checkbox" data-org="' + i + '" checked><span class="ingat-av">' + e((c.nama || '?').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase()) + '</span><span class="ingat-nm"><b>' + e(c.nama) + '</b><small>' + e((c.jabatan ? c.jabatan + ' · ' : '') + c.hp) + '</small></span>' + I('wa', 'kecil') + '</label>'; };
     var kontak = k.kontak.length ? '<div class="ingat-daftar">' + (k.kontak.length > 1 ? '<label class="cek kecil" style="margin:0 0 4px"><input type="checkbox" data-semua checked><span><b>Pilih semua</b> (' + k.kontak.length + ' nomor)</span></label>' : '') + k.kontak.map(orang).join('') + '</div>'
@@ -1053,13 +1170,23 @@ var Ingatkan = {
       '<div class="field"><label>' + e(o.labelKirim || 'Kirim ke pengelola data') + '</label>' + kontak + '</div>' +
       '<div class="field"><label>Template pesan</label><div class="chips">' + k.tpl.map(function (t, i) { return '<button type="button" class="chip" data-tpl="' + i + '">' + e(t.judul) + '</button>'; }).join('') + '</div></div>' +
       '<div class="field"><label for="ingat-teks">Isi pesan (boleh diubah)</label><div class="ingat-tulis"><textarea class="textarea" id="ingat-teks" rows="' + (o.baris || 9) + '"></textarea><div class="tpl-pratinjau"><small>Pratinjau WhatsApp</small><div data-pra></div></div></div>' +
-      '<div class="bantu"><code>{nama}</code> diganti nama tiap penerima saat WhatsApp dibuka. Template diatur di Pengaturan → Desk &amp; Romantik.</div></div></div>';
+      '<div class="bantu"><code>{nama}</code> diganti nama tiap penerima saat WhatsApp dibuka. Template diatur di Pengaturan → Desk &amp; Romantik.</div></div>' +
+      '<details class="ingat-var"><summary>' + I('pencil', 'kecil') + '<b>Sesuaikan isian</b><span class="redup kecil">' + Ingatkan.VAR.concat(tambahan.map(function (x) { return [x.kode]; })).map(function (x) { return '{' + x[0] + '}'; }).join(' ') + '</span></summary>' +
+      '<div class="ingat-var-grid">' + Ingatkan.VAR.map(function (x) { return [x[0], x[1]]; }).concat(tambahan.map(function (x) { return [x.kode, x.ket || 'variabel buatan sendiri']; })).map(function (x) {
+        return '<label class="ingat-var-it"><span><code>{' + e(x[0]) + '}</code><small>' + e(x[1]) + '</small></span><input class="input k" data-var="' + e(x[0]) + '" value="' + e(v[x[0]] !== undefined ? v[x[0]] : '') + '"></label>';
+      }).join('') + '</div><div class="bantu">Berlaku untuk pesan ini saja. Nilai bawaan diatur di <a href="#/pengaturan?tab=desk">Pengaturan → Desk &amp; Romantik → Isian variabel pesan</a>.</div></details></div>';
     var m = UI.modal({ judul: o.judulModal || 'Ingatkan OPD lewat WhatsApp', ikon: 'wa', warna: 'mint', lebar: true, isi: isi, tanpaFokus: true,
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn btn-wa" data-kirim' + (k.kontak.length ? '' : ' disabled') + '>' + I('wa') + 'Buka WhatsApp</button>' });
     var ta = $('#ingat-teks', m.el), pra = $('[data-pra]', m.el);
     var gambarPra = function () { pra.innerHTML = e(ta.value.replace(/\{nama\}/g, k.kontak[0] ? k.kontak[0].nama : 'Bapak/Ibu')).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
-    var pilihTpl = function (i) { ta.value = Ingatkan.isiPesan(k.tpl[i].isi, v); gambarPra(); $$('[data-tpl]', m.el).forEach(function (b) { b.classList.toggle('aktif', +b.dataset.tpl === i); }); };
-    pilihTpl(tplAwal); ta.addEventListener('input', gambarPra);
+    var cur = tplAwal, diubah = false;
+    var pilihTpl = function (i) { cur = i; diubah = false; ta.value = Ingatkan.isiPesan(k.tpl[i].isi, v); gambarPra(); $$('[data-tpl]', m.el).forEach(function (b) { b.classList.toggle('aktif', +b.dataset.tpl === i); }); };
+    pilihTpl(tplAwal); ta.addEventListener('input', function () { diubah = true; gambarPra(); });
+    $$('[data-var]', m.el).forEach(function (x) { x.addEventListener('input', function () {
+      var kd = x.dataset.var, lama = String(v[kd] === undefined ? '' : v[kd]); v[kd] = x.value;
+      if (!diubah) { var simpanD = diubah; pilihTpl(cur); diubah = simpanD; return; }
+      if (lama.length >= 1 && ta.value.indexOf(lama) >= 0) { ta.value = ta.value.split(lama).join(x.value); gambarPra(); }
+    }); });
     $$('[data-tpl]', m.el).forEach(function (b) { b.onclick = function () { pilihTpl(+b.dataset.tpl); }; });
     var semua = $('[data-semua]', m.el);
     if (semua) semua.onchange = function () { $$('[data-org]', m.el).forEach(function (c) { c.checked = semua.checked; }); };
@@ -1125,13 +1252,13 @@ var Grafik = {
     var total = seg.reduce(function (a, x) { return a + x.nilai; }, 0), R = 80, cx = 90, cy = 90, sudut = -Math.PI / 2;
     var isi = seg.filter(function (x) { return x.nilai > 0; });
     var irisan = !total ? '<circle cx="90" cy="90" r="80" fill="#F1F1EE"/>' : isi.length === 1
-      ? '<circle cx="90" cy="90" r="80" fill="' + isi[0].warna + '" data-tip="' + e(isi[0].label + ': ' + isi[0].nilai + ' (100%)') + '"/>'
+      ? '<circle cx="90" cy="90" r="80" class="iris' + (o.klik ? ' klik' : '') + '" fill="' + isi[0].warna + '"' + (o.klik ? ' data-pai="' + e(isi[0].kunci || isi[0].label) + '" tabindex="0" role="button"' : '') + ' data-tip="' + e(isi[0].label + ': ' + isi[0].nilai + ' (100%)') + '"/>'
       : isi.map(function (x) {
         var a0 = sudut, a1 = sudut + x.nilai / total * 2 * Math.PI; sudut = a1;
         var p0 = [cx + R * Math.cos(a0), cy + R * Math.sin(a0)], p1 = [cx + R * Math.cos(a1), cy + R * Math.sin(a1)], besar = a1 - a0 > Math.PI ? 1 : 0;
-        return '<path class="iris" d="M90 90 L' + p0[0].toFixed(2) + ' ' + p0[1].toFixed(2) + ' A80 80 0 ' + besar + ' 1 ' + p1[0].toFixed(2) + ' ' + p1[1].toFixed(2) + 'Z" fill="' + x.warna + '" data-tip="' + e(x.label + ': ' + angka(x.nilai) + ' (' + persen(x.nilai, total) + '%)') + '"/>';
+        return '<path class="iris' + (o.klik ? ' klik' : '') + '" d="M90 90 L' + p0[0].toFixed(2) + ' ' + p0[1].toFixed(2) + ' A80 80 0 ' + besar + ' 1 ' + p1[0].toFixed(2) + ' ' + p1[1].toFixed(2) + 'Z" fill="' + x.warna + '"' + (o.klik ? ' data-pai="' + e(x.kunci || x.label) + '" tabindex="0" role="button"' : '') + ' data-tip="' + e(x.label + ': ' + angka(x.nilai) + ' (' + persen(x.nilai, total) + '%)' + (o.klik ? ' · klik untuk daftar OPD' : '')) + '"/>';
       }).join('');
-    var leg = '<div class="pai-leg">' + seg.map(function (x) { return '<div><i style="background:' + x.warna + '"></i><span>' + e(x.label) + '</span><b>' + angka(x.nilai) + '</b><em>' + persen(x.nilai, total) + '%</em></div>'; }).join('') + '</div>';
+    var leg = '<div class="pai-leg' + (o.klik ? ' klik' : '') + '">' + seg.map(function (x) { var t = o.klik && x.nilai ? 'button type="button" class="klik" data-pai="' + e(x.kunci || x.label) + '"' : 'div'; return '<' + t + '><i style="background:' + x.warna + '"></i><span>' + e(x.label) + '</span><b>' + angka(x.nilai) + '</b><em>' + persen(x.nilai, total) + '%</em>' + (o.klik ? (x.nilai ? I('chevR', 'kecil') : '<s></s>') : '') + '</' + t.split(' ')[0] + '>'; }).join('') + '</div>';
     return '<div class="pai-wrap"><svg class="grafik pai" viewBox="0 0 180 180" style="max-width:' + (o.ukuran || 180) + 'px" role="img" aria-label="' + e(o.label || 'Diagram pai') + '">' + irisan + '</svg>' + leg + '</div>';
   },
   batang: function (items, o) {

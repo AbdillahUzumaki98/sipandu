@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.16', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.17', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -290,6 +290,44 @@ CC.DATA_INGAT_BAWAAN = [
 /* Template laporan WhatsApp Super Admin → masing-masing PIC: kemajuan Pemutakhiran Data & penyusunan KAK OPD dampingannya.
    Variabel: {nama} PIC, {tanggal}, {jumlah_opd}, {data_persen}, {kak_persen}, {rincian} per OPD (data + KAK), {rincian_data}, {rincian_kak},
    {prioritas} OPD yang perlu segera ditindaklanjuti, {batas}, {sisa}, {link}, {instansi}. */
+/* Isian variabel bersama pesan WhatsApp ({tanggal} {batas} {sisa} {link} {instansi} + variabel buatan sendiri).
+   Diatur Admin/Super Admin di Pengaturan → Desk & Romantik → "Isian variabel pesan"; kosong = ikut pengaturan umum. */
+CC.TPL_VAR_OTOMATIS = ['nama', 'opd', 'kegiatan', 'judul', 'progres', 'status', 'total', 'capaian', 'kurang', 'kurang_singkat', 'tanggal', 'batas', 'sisa', 'link', 'instansi',
+  'jumlah_opd', 'data_persen', 'kak_persen', 'rincian', 'rincian_data', 'rincian_kak', 'prioritas'];
+CC.TPL_FORMAT_TGL = ['hari', 'panjang', 'pendek', 'angka'];
+CC.tplVarAtur = function () { var s = CC.json(CC.setting('TPL_VAR'), {}); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; };
+CC.tplVar = function () {
+  var s = CC.tplVarAtur(), batas = CC.validTanggal(s.batas) ? s.batas : CC.setting('BATAS_DESK'), sisa = '';
+  if (CC.validTanggal(batas)) sisa = String(Math.max(0, Math.round((new Date(batas + 'T00:00:00Z') - new Date(CC.ts().slice(0, 10) + 'T00:00:00Z')) / 864e5)));
+  return {
+    instansi: CC.str(s.instansi, 200).trim() || CC.setting('NAMA_INSTANSI'), link: CC.str(s.link, 300).trim() || CC.setting('APP_URL'),
+    batas: batas, sisa: sisa, formatTanggal: CC.TPL_FORMAT_TGL.indexOf(s.formatTanggal) >= 0 ? s.formatTanggal : 'panjang',
+    sisaLewat: CC.str(s.sisaLewat, 60), tambahan: (Array.isArray(s.tambahan) ? s.tambahan : []).filter(function (x) { return x && x.kode; }).slice(0, 20),
+    atur: { instansi: s.instansi || '', link: s.link || '', batas: s.batas || '', formatTanggal: s.formatTanggal || 'panjang', sisaLewat: s.sisaLewat || '' },
+    umum: { instansi: CC.setting('NAMA_INSTANSI'), link: CC.setting('APP_URL'), batas: CC.setting('BATAS_DESK') }
+  };
+};
+CC.tplVarBersihkan = function (p) {
+  p = p || {};
+  var lama = CC.tplVarAtur(), out = {
+    instansi: CC.str(p.instansi, 200).trim(), link: CC.str(p.link, 300).trim().replace(/\/+$/, ''), batas: CC.str(p.batas, 10).trim(),
+    formatTanggal: CC.TPL_FORMAT_TGL.indexOf(p.formatTanggal) >= 0 ? p.formatTanggal : 'panjang', sisaLewat: CC.str(p.sisaLewat, 60).trim()
+  };
+  if (out.batas && !CC.validTanggal(out.batas)) throw CC.galat('VALIDATION', 'Periksa isian.', { batas: 'Format tanggal tidak valid.' });
+  if (out.link && !/^https?:\/\//i.test(out.link)) throw CC.galat('VALIDATION', 'Periksa isian.', { link: 'Tautan harus diawali https://' });
+  var lihat = {};
+  out.tambahan = (Array.isArray(p.tambahan) ? p.tambahan : lama.tambahan || []).slice(0, 20).map(function (x) {
+    var kode = CC.str(x && x.kode, 30).trim().toLowerCase().replace(/^\{|\}$/g, '').replace(/\s+/g, '_');
+    return { kode: kode, nilai: CC.str(x && x.nilai, 500), ket: CC.str(x && x.ket, 80).trim() };
+  }).filter(function (x) {
+    if (!x.kode && !x.nilai) return false;
+    if (!/^[a-z][a-z0-9_]{1,29}$/.test(x.kode)) throw CC.galat('VALIDATION', 'Nama variabel {' + x.kode + '} tidak valid. Pakai huruf kecil, angka, atau garis bawah (mis. narahubung).');
+    if (CC.TPL_VAR_OTOMATIS.indexOf(x.kode) >= 0) throw CC.galat('VALIDATION', 'Variabel {' + x.kode + '} sudah dipakai sistem. Pilih nama lain.');
+    if (lihat[x.kode]) throw CC.galat('VALIDATION', 'Variabel {' + x.kode + '} tertulis dua kali.');
+    lihat[x.kode] = 1; return true;
+  });
+  return out;
+};
 CC.LAPORAN_PIC_BAWAAN = [
   { judul: 'Laporan lengkap', isi: 'Yth. {nama},\nBerikut rekap kemajuan *{jumlah_opd} OPD dampingan* Anda di SIPANDU per {tanggal}:\n\n📊 Pemutakhiran data rata-rata *{data_persen}%*\n📝 Penyusunan KAK rata-rata *{kak_persen}%*\n\n{rincian}\n\n*Perlu segera ditindaklanjuti:*\n{prioritas}\n\nMohon dibantu pendampingannya sebelum *{batas}* (sisa {sisa} hari). Terima kasih.\n{link}\n— {instansi}' },
   { judul: 'Fokus tindak lanjut', isi: 'Yth. {nama},\nRekap singkat OPD dampingan per {tanggal}: data *{data_persen}%*, KAK *{kak_persen}%*.\n\n*Mohon segera ditindaklanjuti:*\n{prioritas}\n\nBatas desk {batas} (sisa {sisa} hari). Terima kasih.\n— {instansi}' },
@@ -1350,11 +1388,10 @@ CC.pasangHapus('kak', 'KAK', 'KAK', function (r) { return r.aksi || r.nama_sub; 
 
 /* Kontak pengelola data OPD + template pengingat (tombol Ingatkan OPD; pesan dibuka di WhatsApp perangkat admin) */
 CC.A['kak.kontak'] = { peran: R_PETUGAS, fn: function (ctx, p) {
-  var kode = CC.wajibOpd(ctx, p.opd), batas = CC.setting('BATAS_DESK'), sisa = '';
-  if (CC.validTanggal(batas)) sisa = String(Math.max(0, Math.round((new Date(batas + 'T00:00:00Z') - new Date(CC.ts().slice(0, 10) + 'T00:00:00Z')) / 864e5)));
+  var kode = CC.wajibOpd(ctx, p.opd), tv = CC.tplVar(), batas = tv.batas, sisa = tv.sisa;
   var kontak = CC.penggunaOpd(kode).filter(function (u) { return CC.hpValid(u.no_hp); })
     .map(function (u) { return { id: u.id, nama: u.nama, jabatan: u.jabatan || '', hp: CC.hp08(u.no_hp), intl: CC.hp62(u.no_hp) }; });
-  return { opd: kode, opd_nama: CC.namaOpd(kode), kontak: kontak, tpl: p.jenis === 'DATA' ? CC.dataIngatTpl() : CC.kakIngatTpl(), jenis: p.jenis === 'DATA' ? 'DATA' : 'KAK', batas: batas, sisa: sisa, link: CC.setting('APP_URL'), instansi: CC.setting('NAMA_INSTANSI') };
+  return { opd: kode, opd_nama: CC.namaOpd(kode), kontak: kontak, tpl: p.jenis === 'DATA' ? CC.dataIngatTpl() : CC.kakIngatTpl(), jenis: p.jenis === 'DATA' ? 'DATA' : 'KAK', batas: batas, sisa: sisa, link: tv.link, instansi: tv.instansi, vars: tv };
 }};
 CC.A['kak.ingatCatat'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd);
@@ -1413,15 +1450,17 @@ CC.A['rom.ringkas'] = { peran: ['SUPER_ADMIN', 'PIC', 'PIMPINAN'], fn: function 
   keg.forEach(function (r) {
     var c = CC.json(r.checklist, {}), n = CC.romSiap(r), j = CC.romJadwal(r, cariKak);
     perCara[r.cara] = (perCara[r.cara] || 0) + 1; if (j.kak) adaKak++;
-    var b = Number(String(j.lapangan || '').slice(5, 7)); if (b >= 1 && b <= 12) perBulan[b - 1]++;
-    items.forEach(function (it) { var v = CC.ROM_STATUS[c[it.kode]] ? c[it.kode] : 'BELUM'; perItem[it.kode][v]++; });
+    var o = perOpd[r.kode_opd] = perOpd[r.kode_opd] || { n: 0, siap: 0, penuh: 0, terakhir: '', kak: 0, cara: {}, bulan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], item: {} };
+    var b = Number(String(j.lapangan || '').slice(5, 7)); if (b >= 1 && b <= 12) { perBulan[b - 1]++; o.bulan[b - 1]++; }
+    items.forEach(function (it) { var v = CC.ROM_STATUS[c[it.kode]] ? c[it.kode] : 'BELUM'; perItem[it.kode][v]++; var oi = o.item[it.kode] = o.item[it.kode] || { SIAP: 0, PROSES: 0, BELUM: 0 }; oi[v]++; });
     totSiap += n; if (n === nItem) siapPenuh++;
-    var o = perOpd[r.kode_opd] = perOpd[r.kode_opd] || { n: 0, siap: 0, penuh: 0, terakhir: '' };
-    o.n++; o.siap += n; if (n === nItem) o.penuh++; if (String(r.diperbarui || r.dibuat) > o.terakhir) o.terakhir = String(r.diperbarui || r.dibuat);
+    o.n++; o.siap += n; if (n === nItem) o.penuh++; if (j.kak) o.kak++; o.cara[r.cara] = (o.cara[r.cara] || 0) + 1;
+    if (String(r.diperbarui || r.dibuat) > o.terakhir) o.terakhir = String(r.diperbarui || r.dibuat);
   });
   var rows = opd.map(function (o) {
     var x = perOpd[o.kode] || { n: 0, siap: 0, penuh: 0, terakhir: '' };
-    return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, jawab: o.romantik_ada || '', n: x.n, penuh: x.penuh, persen: x.n ? Math.round(x.siap / (x.n * nItem) * 100) : 0, terakhir: x.terakhir || o.romantik_ts || '' };
+    return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, jawab: o.romantik_ada || '', n: x.n, penuh: x.penuh, persen: x.n ? Math.round(x.siap / (x.n * nItem) * 100) : 0, terakhir: x.terakhir || o.romantik_ts || '',
+      kak: x.kak || 0, cara: x.cara || {}, bulan: x.bulan || [], item: x.item || {} };
   });
   return {
     tahun: CC.APP.tahunData, total: keg.length, opd: opd.length, siapPenuh: siapPenuh, persenSiap: keg.length ? Math.round(totSiap / (keg.length * nItem) * 100) : 0, adaKak: adaKak, items: items,
@@ -1432,7 +1471,7 @@ CC.A['rom.ringkas'] = { peran: ['SUPER_ADMIN', 'PIC', 'PIMPINAN'], fn: function 
 
 CC.A['rom.jawab'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
   var kode = CC.wajibOpd(ctx, p.opd), ada = CC.str(p.ada).toUpperCase();
-  if (ada !== 'YA' && ada !== 'TIDAK') throw CC.galat('VALIDATION', 'Pilih Ya atau Tidak.');
+  if (ada !== 'YA' && ada !== 'TIDAK') throw CC.galat('VALIDATION', 'Pilih "Ya, ada kegiatan" atau "Tidak ada".');
   CC.env.db.update('OPD', kode, { romantik_ada: ada, romantik_oleh: ctx.user.nama, romantik_ts: CC.ts(), diperbarui: CC.ts() });
   CC.log(ctx, 'rom.jawab', 'OPD', kode, kode, 'Pengumpulan data sendiri 2027: ' + ada);
   return { ada: ada };
@@ -1471,7 +1510,7 @@ CC.A['rom.ceklis'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   var r = CC.env.db.get('ROMANTIK', p.id);
   if (!r || r.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Kegiatan tidak ditemukan.');
   var it = CC.romItems().filter(function (x) { return x.kode === p.kode; })[0];
-  if (!it) throw CC.galat('VALIDATION', 'Label proses tidak dikenal.');
+  if (!it) throw CC.galat('VALIDATION', 'Dokumen persiapan tidak dikenal.');
   if (!CC.ROM_STATUS[p.v]) throw CC.galat('VALIDATION', 'Status tidak dikenal.');
   var c = CC.json(r.checklist, {}) || {}; c[it.kode] = p.v;
   CC.env.db.update('ROMANTIK', r.id, { checklist: JSON.stringify(c), diperbarui: CC.ts(), oleh: ctx.user.nama });
@@ -1483,7 +1522,7 @@ CC.pasangHapus('rom', 'ROMANTIK', 'kegiatan Romantik', function (r) { return r.j
 
 /* Pengaturan Desk KAK & Romantik: template pengingat (Admin & Super Admin), jeda jadwal dan daftar label proses Romantik (Super Admin) */
 CC.A['admin.deskSetelan'] = { peran: R_PETUGAS, fn: function () {
-  return { tpl: CC.kakIngatTpl(), tplBawaan: CC.KAK_INGAT_BAWAAN, tplData: CC.dataIngatTpl(), tplDataBawaan: CC.DATA_INGAT_BAWAAN, tplPic: CC.laporanPicTpl(), tplPicBawaan: CC.LAPORAN_PIC_BAWAAN, jeda: CC.kakJeda(), items: CC.romItems(), itemsBawaan: CC.ROM_ITEMS, status: CC.ROM_STATUS };
+  return { tpl: CC.kakIngatTpl(), tplBawaan: CC.KAK_INGAT_BAWAAN, tplData: CC.dataIngatTpl(), tplDataBawaan: CC.DATA_INGAT_BAWAAN, tplPic: CC.laporanPicTpl(), tplPicBawaan: CC.LAPORAN_PIC_BAWAAN, tplVar: CC.tplVar(), jeda: CC.kakJeda(), items: CC.romItems(), itemsBawaan: CC.ROM_ITEMS, status: CC.ROM_STATUS };
 }};
 CC.A['admin.deskSimpan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   var super_ = ctx.user.peran === 'SUPER_ADMIN', n = 0;
@@ -1499,6 +1538,7 @@ CC.A['admin.deskSimpan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p
     td.forEach(function (x, i) { if (!x.judul) x.judul = 'Template ' + (i + 1); });
     CC.setSetting('DATA_INGAT_TPL', JSON.stringify(td)); n++;
   }
+  if (p.tplVar !== undefined) { CC.setSetting('TPL_VAR', JSON.stringify(CC.tplVarBersihkan(p.tplVar))); n++; }
   if (p.tplPic !== undefined) {
     if (!super_) throw CC.galat('FORBIDDEN', 'Template laporan PIC hanya dapat diubah Super Admin.');
     var tp = (Array.isArray(p.tplPic) ? p.tplPic : []).slice(0, 8).map(function (x) { return { judul: CC.str(x && x.judul, 60).trim(), isi: CC.str(x && x.isi, 1500).trim() }; }).filter(function (x) { return x.isi; });
@@ -1507,7 +1547,7 @@ CC.A['admin.deskSimpan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p
     CC.setSetting('LAPORAN_PIC_TPL', JSON.stringify(tp)); n++;
   }
   if (p.jeda !== undefined || p.items !== undefined) {
-    if (!super_) throw CC.galat('FORBIDDEN', 'Jeda jadwal dan label proses Romantik hanya dapat diubah Super Admin.');
+    if (!super_) throw CC.galat('FORBIDDEN', 'Jeda jadwal dan daftar dokumen persiapan Romantik hanya dapat diubah Super Admin.');
     if (p.jeda !== undefined) {
       var j = Math.round(Number(p.jeda));
       if (!(j >= 0 && j <= 90) || String(p.jeda).trim() === '') throw CC.galat('VALIDATION', 'Periksa isian.', { jeda: 'Isi 0 sampai 90 hari.' });
@@ -1519,7 +1559,7 @@ CC.A['admin.deskSimpan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p
         while (dipakai[kd]) kd = kd + 'x'; dipakai[kd] = 1;
         return { kode: kd, teks: CC.str(x && x.teks, 80).trim(), ket: CC.str(x && x.ket, 200).trim() };
       }).filter(function (x) { return x.teks; });
-      if (!it.length) throw CC.galat('VALIDATION', 'Sisakan minimal satu label proses.');
+      if (!it.length) throw CC.galat('VALIDATION', 'Sisakan minimal satu dokumen persiapan.');
       CC.setSetting('ROM_CEKLIS', JSON.stringify(it)); n++;
     }
   }
@@ -1846,6 +1886,7 @@ CC.agregat = function () {
   Object.keys(m).forEach(function (k) {
     var a = m[k];
     a.data = CC.hitungStatus(grup[k]);
+    a.kemajuan = CC.dataKemajuan(grup[k]);                 // 5 komponen, sama dengan progress bar Pemutakhiran Data
     a.kak = CC.hitungLampu(a.kakRows); delete a.kakRows;
     a.baStatus = a.ba ? a.ba.status : 'BELUM';
   });
@@ -1905,8 +1946,25 @@ CC.A['dash.data'] = { peran: R_SEMUA, fn: function (ctx, p) {
     opd: kode, nama_opd: kode === 'SEMUA' ? 'Semua OPD' : agr[kode].nama, total: total, tren: CC.tren(rows, 14), rilis: rilis, aktivitas: aktivitas,
     semua: kode === 'SEMUA' ? { data: total.data.total, opd: daftar.length } : (function () { var t2 = CC.jumlahkan(Object.keys(agr).map(function (k) { return agr[k]; })); return { data: t2.data.total, opd: Object.keys(agr).length }; })(),
     batas: { tanggal: batas, sisaHari: sisa },
-    perOpd: kode === 'SEMUA' ? daftar.map(function (a) { return { kode: a.kode, singkatan: a.singkatan, persen: a.data.persen, total: a.data.total, ba: a.baStatus, kak: a.kak.persen }; }) : null
+    kemajuan: CC.gabungKemajuan(daftar.map(function (a) { return a.kemajuan; })),
+    perOpd: kode === 'SEMUA' ? (function () {
+      var pic = CC.picPerOpd();
+      return daftar.map(function (a) { return CC.opdKemajuanBaris(a, pic); });
+    })() : null
   };
+}};
+CC.opdKemajuanBaris = function (a, pic) {
+  var k = a.kemajuan;
+  return { kode: a.kode, singkatan: a.singkatan, nama: a.nama, persen: a.data.persen, total: a.data.total, ba: a.baStatus, kak: a.kak.persen,
+    progres: k.persen, sel: k.sel, tot: k.tot, kurang: k.komp.filter(function (c) { return c.kurang; }).sort(function (x, y) { return y.kurang - x.kurang; }).map(function (c) { return { pendek: c.pendek, kurang: c.kurang }; }),
+    pic: (pic[a.kode] || []).map(function (u) { return { nama: u.nama, inisial: u.inisial }; }) };
+};
+/* Kemajuan Pemutakhiran Data tiap OPD (kartu pemilih OPD): persentase 5 komponen + PIC pendamping */
+CC.A['opd.kemajuan'] = { peran: R_SEMUA, fn: function (ctx) {
+  var agr = CC.agregat(), pic = CC.picPerOpd(), kode = ctx.user.peran === 'OPD' ? [ctx.user.kode_opd] : Object.keys(agr);
+  var daftar = kode.map(function (k) { return agr[k]; }).filter(Boolean);
+  return { total: CC.gabungKemajuan(daftar.map(function (a) { return a.kemajuan; })), rows: daftar.map(function (a) { return CC.opdKemajuanBaris(a, pic); }),
+    pic: Object.keys(pic).reduce(function (m, k) { pic[k].forEach(function (u) { m[u.id] = u.nama; }); return m; }, {}) };
 }};
 
 CC.A['lap.data'] = { peran: R_PANTAU, fn: function (ctx, p) {
@@ -1988,7 +2046,7 @@ CC.cekBA = function (isi) {
   if (isi.data.BELUM) pesan.push(isi.data.BELUM + ' data belum dikonfirmasi');
   if (isi.data.tanpaRilis) pesan.push(isi.data.tanpaRilis + ' data aktif belum memiliki jadwal rilis');
   if (isi.usulan.MENUNGGU) pesan.push(isi.usulan.MENUNGGU + ' usulan masih menunggu verifikasi');
-  if (!isi.romantikAda) pesan.push('pertanyaan penyaring Romantik belum dijawab');
+  if (!isi.romantikAda) pesan.push('pertanyaan awal Romantik (ada kegiatan pengumpulan data?) belum diisi');
   return { siap: !pesan.length, pesan: pesan, belum: isi.data.BELUM, tanpaRilis: isi.data.tanpaRilis, menunggu: isi.usulan.MENUNGGU };
 };
 CC.templateBA = function () {
@@ -2542,6 +2600,24 @@ CC.dataKemajuan = function (rows) {                    // sama dengan DataProgre
   }).filter(function (x) { return x.n; });
   return { persen: tot ? Math.floor(sel / tot * 100) : 0, total: rows.length, sel: sel, tot: tot, komp: komp };
 };
+/* gabungan kemajuan beberapa OPD (bobot = jumlah butir yang dinilai) */
+CC.gabungKemajuan = function (daftar) {
+  var komp = {}, sel = 0, tot = 0, total = 0;
+  daftar.forEach(function (k) {
+    if (!k) return; sel += k.sel; tot += k.tot; total += k.total;
+    k.komp.forEach(function (c) { var x = komp[c.k] = komp[c.k] || { k: c.k, label: c.label, pendek: c.pendek, n: 0, ok: 0, kurang: 0 }; x.n += c.n; x.ok += c.ok; x.kurang += c.kurang; });
+  });
+  return { persen: tot ? Math.floor(sel / tot * 100) : 0, sel: sel, tot: tot, total: total, komp: CC.DATA_KOMPONEN.map(function (c) { return komp[c.k]; }).filter(Boolean) };
+};
+/* PIC pendamping per OPD (hanya pembagian yang ditetapkan; PIC tanpa OPD = mendampingi semua, tidak ditampilkan per kartu) */
+CC.picPerOpd = function () {
+  var m = {};
+  CC.env.db.all('PENGGUNA').forEach(function (u) {
+    if (u.peran !== 'PIC' || !CC.aktif(u)) return;
+    CC.diampu(u).forEach(function (k) { (m[k] = m[k] || []).push({ id: u.id, nama: u.nama, inisial: CC.inisial(u.nama) }); });
+  });
+  return m;
+};
 CC.A['admin.laporanPic'] = { peran: R_ADMIN, fn: function () {
   var opdAll = CC.opdSemua(), dataPer = {}, kakPer = {}, romPer = {};
   CC.env.db.all('DATA_MASTER').forEach(function (r) { if (r.dihapus !== 'YA') (dataPer[r.kode_opd] = dataPer[r.kode_opd] || []).push(r); });
@@ -2571,8 +2647,7 @@ CC.A['admin.laporanPic'] = { peran: R_ADMIN, fn: function () {
       lDat: lDat, lKak: lKak
     };
   });
-  var batas = CC.setting('BATAS_DESK'), sisa = '';
-  if (CC.validTanggal(batas)) sisa = String(Math.max(0, Math.round((new Date(batas + 'T00:00:00Z') - new Date(CC.ts().slice(0, 10) + 'T00:00:00Z')) / 864e5)));
+  var tv = CC.tplVar();
   var pic = CC.env.db.all('PENGGUNA').filter(function (u) { return u.peran === 'PIC' && CC.aktif(u); }).sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); }).map(function (u) {
     var kode = CC.diampu(u), semua = !kode.length, daftar = (semua ? opdAll.map(function (o) { return o.kode; }) : kode).map(function (k) { return perOpd[k]; }).filter(Boolean);
     daftar.sort(function (a, b) { return a.skor - b.skor || String(a.singkatan).localeCompare(String(b.singkatan)); });
@@ -2592,7 +2667,7 @@ CC.A['admin.laporanPic'] = { peran: R_ADMIN, fn: function () {
       data_persen: dp, kak_persen: kp, perlu: perlu.length, opd: daftar.map(function (o) { return { kode: o.kode, singkatan: o.singkatan, data: o.data.persen, kak: o.kak.persen, skor: o.skor, tindak: o.tindak }; }), vars: vars
     };
   });
-  return { pic: pic, tpl: CC.laporanPicTpl(), batas: batas, sisa: sisa, link: CC.setting('APP_URL'), instansi: CC.setting('NAMA_INSTANSI') };
+  return { pic: pic, tpl: CC.laporanPicTpl(), batas: tv.batas, sisa: tv.sisa, link: tv.link, instansi: tv.instansi, vars: tv };
 }};
 CC.A['admin.laporanCatat'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
   var u = CC.env.db.get('PENGGUNA', CC.str(p.id, 60));

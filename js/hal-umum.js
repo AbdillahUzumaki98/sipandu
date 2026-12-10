@@ -172,11 +172,27 @@ Router.daftar('dashboard', {
     var dt0 = t.data, paiData = '<div class="kartu"><div class="kartu-h"><div><h3>Persentase Pemutakhiran Data' + Tip('Komposisi status seluruh daftar data ' + (semua ? 'semua OPD' : e(d.nama_opd)) + '. Arahkan kursor ke irisan untuk melihat jumlahnya.') + '</h3></div><span class="kanan pill ' + (dt0.persen >= 100 ? 'p-hijau' : 'p-lavender') + '">' + dt0.persen + '% dikonfirmasi</span></div>' +
       (dt0.total ? Grafik.pai([{ label: 'Tetap', nilai: dt0.TETAP, warna: WARNA.TETAP }, { label: 'Baru', nilai: dt0.BARU, warna: WARNA.BARU }, { label: 'Diubah', nilai: dt0.DIUBAH, warna: WARNA.DIUBAH }, { label: 'Dihapus', nilai: dt0.DIHAPUS, warna: WARNA.DIHAPUS }, { label: 'Belum', nilai: dt0.BELUM, warna: '#D9D7DE' }], { label: 'Persentase pemutakhiran data' })
         : UI.kosong('data', 'Daftar data belum ada', '', '')) + '</div>';
-    var paiOpd = '';
+    /* progres pemutakhiran daftar data (5 komponen, sama dengan progress bar di Pemutakhiran Data) */
+    var km = d.kemajuan || { persen: 0, sel: 0, tot: 0, komp: [] }, kp = km.persen;
+    var progresData = '<div class="kartu muat-data" style="--p:' + kp + '"><div class="kartu-h"><div class="chip-ikon sky">' + I('database') + '</div><div style="flex:1;min-width:0"><h3>Progres Pemutakhiran Daftar Data' + Tip('Gabungan lima komponen: status dikonfirmasi, jadwal rilis, klasifikasi, prioritas, dan verifikasi usulan. Sama dengan progress bar di halaman Pemutakhiran Data.') + '</h3><div class="sub">' + angka(km.sel) + ' dari ' + angka(km.tot) + ' butir lengkap · ' + e(semua ? 'semua OPD' : d.nama_opd) + '</div></div>' +
+      '<a class="kanan btn k" href="#/data">Buka' + I('arrowR', 'kecil') + '</a></div>' +
+      '<div class="muat-baris"><b class="muat-angka" data-hitung="' + kp + '">' + kp + '<small>%</small></b><div class="muat-bar' + (kp >= 100 ? ' penuh' : '') + '"><i></i><span class="muat-tanda">' + (kp >= 100 ? I('check', 'kecil') + 'Lengkap' : 'Berjalan…') + '</span></div></div>' +
+      '<div class="muat-komp">' + km.komp.map(function (c, i) { var p = c.n ? Math.floor(c.ok / c.n * 100) : 0; return '<div style="--d:' + (i * 90) + 'ms" data-tip="' + e(c.label + ': ' + c.ok + ' dari ' + c.n + (c.kurang ? ' · ' + c.kurang + ' ' + c.pendek : '')) + '"><span>' + e(c.label) + '</span><i><b style="--p:' + p + '%"></b></i><em>' + p + '%</em></div>'; }).join('') + '</div></div>';
+    ctx.nanti(function (el) { var a = $('[data-hitung]', el); if (!a || matchMedia('(prefers-reduced-motion: reduce)').matches) return; var t0 = performance.now(), tuju = +a.dataset.hitung; (function langkah(t) { var r = Math.min(1, (t - t0) / 900), v = Math.round(tuju * (1 - Math.pow(1 - r, 3))); a.innerHTML = v + '<small>%</small>'; if (r < 1) requestAnimationFrame(langkah); })(t0); });
+    var paiOpd = '', KAT_OPD = [['SELESAI', 'Selesai 100%', '#16A34A'], ['JALAN', 'Berjalan', '#E9B949'], ['BELUM', 'Belum mulai', '#C9C5D6']];
+    var opdPop = function (kat) {
+      var x = KAT_OPD.filter(function (k) { return k[0] === kat; })[0] || ['SEMUA', 'Semua OPD', '#2A78D6'];
+      KemajuanPop.buka({ judul: 'Pemutakhiran data · ' + x[1], warna: x[2], ikon: 'database', sub: 'Klik OPD untuk membuka halaman Pemutakhiran Data-nya',
+        rows: d.perOpd.filter(function (o) { return kat === 'SEMUA' || KartuOpd.kat(o.progres) === kat; }).map(function (o) { return { kode: o.kode, singkatan: o.singkatan, nama: o.nama, persen: o.progres, ket: (o.pic.length ? 'PIC ' + o.pic.map(function (u) { return u.nama.split(/[\s,]+/)[0]; }).join(', ') + ' · ' : '') + (o.total ? o.total + ' data' + (o.kurang.length ? ' · ' + o.kurang[0].kurang + ' ' + o.kurang[0].pendek : '') : 'belum ada data') }; }),
+        klik: function (kode) { Shell.gantiOpd(kode); Router.ke('#/data'); } });
+    };
     if (semua && d.perOpd) {
-      var sb = { selesai: 0, jalan: 0, belum: 0 }; d.perOpd.forEach(function (o) { if (o.total && o.persen >= 100) sb.selesai++; else if (o.persen > 0) sb.jalan++; else sb.belum++; });
-      paiOpd = '<div class="kartu"><div class="kartu-h"><div><h3>Progres Pemutakhiran per OPD' + Tip('**Selesai**: semua data OPD sudah dikonfirmasi. **Berjalan**: sebagian sudah. **Belum mulai**: belum ada data yang dikonfirmasi.') + '</h3></div><span class="kanan pill">' + d.perOpd.length + ' OPD</span></div>' +
-        Grafik.pai([{ label: 'Selesai', nilai: sb.selesai, warna: '#16A34A' }, { label: 'Berjalan', nilai: sb.jalan, warna: '#E9B949' }, { label: 'Belum mulai', nilai: sb.belum, warna: '#C9C5D6' }], { label: 'Sebaran progres OPD' }) + '</div>';
+      var sb = { SELESAI: 0, JALAN: 0, BELUM: 0 }; d.perOpd.forEach(function (o) { sb[KartuOpd.kat(o.progres)]++; });
+      paiOpd = '<div class="kartu"><div class="kartu-h"><div><h3>Progres Pemutakhiran per OPD' + Tip('**Selesai**: kelima komponen pemutakhiran data OPD sudah lengkap (100%). **Berjalan**: sebagian. **Belum mulai**: 0%. Klik irisan atau keterangan untuk melihat OPD-nya.') + '</h3></div><button class="kanan pill klik" data-aksi="opd-semua">' + d.perOpd.length + ' OPD ' + I('chevR', 'kecil') + '</button></div>' +
+        Grafik.pai(KAT_OPD.map(function (k) { return { kunci: k[0], label: k[1], nilai: sb[k[0]], warna: k[2] }; }), { label: 'Sebaran progres OPD', klik: true }) + '</div>';
+      ctx.on('click', '[data-pai]', function (ev, b) { opdPop(b.dataset.pai); });
+      ctx.on('keydown', '[data-pai]', function (ev, b) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); opdPop(b.dataset.pai); } });
+      ctx.aksi('opd-semua', function () { opdPop('SEMUA'); });
     }
     var tr = d.tren, lab = tr.map(function (x) { var dd = keTgl(x.tgl); return dd.getDate() + ' ' + BLN[dd.getMonth()]; });
     var garis = '<div class="kartu"><div class="kartu-h"><div><h3>Progres Konfirmasi Data' + Tip('Jumlah kumulatif data yang dikonfirmasi selama 14 hari terakhir · ' + d.nama_opd) + '</h3></div><span class="kanan pill">' + t.data.persen + '% terkonfirmasi</span></div>' +
@@ -185,10 +201,10 @@ Router.daftar('dashboard', {
       '<div style="border-top:1px solid var(--garis);padding-top:12px;margin-top:6px">' + Grafik.legenda([['Tetap', WARNA.TETAP], ['Baru', WARNA.BARU], ['Diubah', WARNA.DIUBAH], ['Dihapus', WARNA.DIHAPUS]]) + '</div></div>';
     var bawah;
     if (semua && d.perOpd) {
-      var urut = d.perOpd.slice().sort(function (a, b) { return a.persen - b.persen || b.total - a.total; });
-      bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Progres per OPD' + Tip('Diurutkan dari OPD yang paling perlu didampingi. Klik baris untuk membuka OPD tersebut.') + '</h3></div><div class="kanan">' + Label.ba('FINAL') + ' ' + t.ba.FINAL + ' / ' + t.opd + ' BA final <a class="btn k" href="#/laporan">Laporan ' + I('arrowR', 'kecil') + '</a></div></div>' +
+      var urut = d.perOpd.slice().sort(function (a, b) { return a.progres - b.progres || b.total - a.total; });
+      bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Progres per OPD' + Tip('Kemajuan pemutakhiran data (5 komponen). Diurutkan dari OPD yang paling perlu didampingi. Klik baris untuk membuka OPD tersebut.') + '</h3></div><div class="kanan">' + Label.ba('FINAL') + ' ' + t.ba.FINAL + ' / ' + t.opd + ' BA final <button class="btn k" data-aksi="opd-semua">Semua OPD ' + I('arrowR', 'kecil') + '</button><a class="btn k" href="#/laporan">Laporan ' + I('arrowR', 'kecil') + '</a></div></div>' +
         '<div style="display:grid;gap:4px">' + urut.slice(0, 8).map(function (o) {
-          return '<div class="baris" style="padding:8px 4px;border-bottom:1px solid var(--garis-2);cursor:pointer" data-opd-klik="' + o.kode + '"><b style="width:150px;flex:none">' + e(o.singkatan) + '</b><div class="bilah tebal" style="flex:1"><i style="width:' + o.persen + '%"></i></div><span class="tnum tebal" style="width:44px;text-align:right">' + o.persen + '%</span><span class="redup kecil" style="width:70px;text-align:right">' + o.total + ' data</span>' + Label.ba(o.ba) + '</div>';
+          return '<div class="baris" style="padding:8px 4px;border-bottom:1px solid var(--garis-2);cursor:pointer" data-opd-klik="' + o.kode + '"><b style="width:150px;flex:none">' + e(o.singkatan) + '</b><div class="bilah tebal" style="flex:1"><i style="width:' + o.progres + '%;background:' + KartuOpd.warna(o.progres) + '"></i></div><span class="tnum tebal" style="width:44px;text-align:right">' + o.progres + '%</span><span class="redup kecil" style="width:70px;text-align:right">' + o.total + ' data</span>' + Label.ba(o.ba) + '</div>';
         }).join('') + '</div></div>';
     } else {
       var dd = t.data, langkah = [
@@ -196,7 +212,7 @@ Router.daftar('dashboard', {
         [dd.tanpaRilis === 0 && dd.aktif > 0, 'Jadwal rilis untuk setiap data aktif', dd.tanpaRilis ? dd.tanpaRilis + ' data belum berjadwal' : 'lengkap', '#/kalender'],
         [t.usulan.MENUNGGU === 0, 'Verifikasi usulan perubahan', t.usulan.MENUNGGU ? t.usulan.MENUNGGU + ' menunggu' : 'tuntas', '#/usulan'],
         [kak.total > 0, 'Uji kesiapan KAK sub kegiatan', kak.total + ' sub kegiatan diuji', '#/kak'],
-        [t.romantik.YA + t.romantik.TIDAK > 0, 'Jawab penyaring Romantik', t.romantik.YA ? 'Ada pengumpulan data' : t.romantik.TIDAK ? 'Tidak ada pengumpulan data' : 'belum dijawab', '#/romantik'],
+        [t.romantik.YA + t.romantik.TIDAK > 0, 'Isi pertanyaan awal Romantik (ada kegiatan pengumpulan data?)', t.romantik.YA ? 'Ada kegiatan pengumpulan data' : t.romantik.TIDAK ? 'Tidak ada kegiatan pengumpulan data' : 'belum diisi', '#/romantik'],
         [t.ba.FINAL > 0, 'Berita Acara Desk final', t.ba.FINAL ? 'sudah final' : t.ba.DRAF ? 'masih draf' : 'belum dibuat', '#/ba']];
       var selesai = langkah.filter(function (x) { return x[0]; }).length;
       bawah = '<div class="kartu"><div class="kartu-h"><div><h3>Langkah Desk OPD' + Tip('Enam langkah sampai Berita Acara Desk final. PDF Berita Acara dikirim ke WhatsApp pengelola data.') + '</h3></div><span class="kanan pill ' + (selesai === 6 ? 'p-hijau' : 'p-lavender') + '">' + selesai + ' / 6 selesai</span></div>' +
@@ -225,7 +241,7 @@ Router.daftar('dashboard', {
     var baris1 = '<div class="grid g2">' + paiData + (paiOpd || donat) + '</div>', baris2 = paiOpd ? '<div class="grid g2">' + donat + garis + '</div>' : garis;
     var kw = Sesi.boot.k.kontakWA, ajak = kw && kw.ada && !KontakWA.sudah(kw) && !st.tutupKontak && Sesi.me.id !== 'darurat' ? '<div data-kontak-dash>' + KontakWA.kartu(kw) + '</div>' : '';
     ctx.nanti(function (el) { var w = $('[data-kontak-dash]', el); if (w) KontakWA.pasang(w, kw); });
-    return '<div class="dash"><div class="kolom">' + ajak + stat + baris1 + baris2 + bawah + '</div><div class="kolom kolom-kanan">' + kal + akt + '</div></div>';
+    return '<div class="dash"><div class="kolom">' + ajak + stat + progresData + baris1 + baris2 + bawah + '</div><div class="kolom kolom-kanan">' + kal + akt + '</div></div>';
   }
 });
 

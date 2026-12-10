@@ -29,7 +29,7 @@ Router.daftar('ba', {
       [c.belum === 0, 'Semua data dikonfirmasi', c.belum ? c.belum + ' data belum dikonfirmasi' : 'Lengkap', '#/data', 'BELUM'],
       [c.tanpaRilis === 0, 'Setiap data aktif punya jadwal rilis', c.tanpaRilis ? c.tanpaRilis + ' data belum berjadwal' : 'Lengkap', '#/data', 'TANPA_RILIS'],
       [c.menunggu === 0, 'Usulan perubahan sudah diverifikasi', c.menunggu ? c.menunggu + ' menunggu verifikasi' : 'Tuntas', '#/usulan', ''],
-      [!!isi.romantikAda, 'Pertanyaan penyaring Romantik dijawab', isi.romantikAda ? (isi.romantikAda === 'YA' ? 'Ada pengumpulan data' : 'Tidak ada pengumpulan data') : 'Belum dijawab', '#/romantik', '']];
+      [!!isi.romantikAda, 'Pertanyaan awal Romantik sudah diisi', isi.romantikAda ? (isi.romantikAda === 'YA' ? 'Ada kegiatan pengumpulan data' : 'Tidak ada kegiatan pengumpulan data') : 'Belum diisi', '#/romantik', '']];
     var kartuSyarat = final ? '' : '<div class="kartu"><div class="kartu-h"><h3>Syarat Finalisasi</h3><span class="kanan pill ' + (c.siap ? 'p-hijau' : 'p-kuning') + '">' + syarat.filter(function (s) { return s[0]; }).length + ' / 4 terpenuhi</span></div><div style="display:grid;gap:4px">' +
       syarat.map(function (s) { return '<a href="' + s[3] + '" data-f-data="' + s[4] + '" class="baris" style="text-decoration:none;padding:9px 6px;border-radius:10px;flex-wrap:nowrap"><span class="chip-ikon k ' + (s[0] ? 'mint' : 'rose') + '">' + I(s[0] ? 'check' : 'x') + '</span><span style="flex:1"><b>' + s[1] + '</b><br><span class="redup kecil">' + s[2] + '</span></span>' + (s[0] ? '' : I('chevR', 'kecil')) + '</a>'; }).join('') + '</div></div>';
     var b = ba || {}, hp = d.pengelola.filter(function (p) { return p.adaHp; });
