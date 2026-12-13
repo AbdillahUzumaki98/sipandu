@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.21', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.22', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -33,6 +33,8 @@ CC.SKEMA = {
   PENGATURAN: ['kunci', 'nilai', 'keterangan'],
   NOTIF_INAPP: ['id', 'untuk', 'jenis', 'modul', 'judul', 'isi', 'tautan', 'dibuat'],
   LOG_PERUBAHAN: ['id', 'waktu', 'user_id', 'user_nama', 'aksi', 'tabel', 'ref_id', 'kode_opd', 'ringkasan'],
+  ASPIRASI_FORM: ['id', 'judul', 'deskripsi', 'tanggal', 'bagian', 'token', 'status', 'dibuat', 'oleh', 'diperbarui', 'tutup_ts', 'dihapus'],
+  ASPIRASI_JAWAB: ['id', 'id_form', 'nama', 'kode_opd', 'instansi_lain', 'jabatan', 'jawaban', 'perangkat', 'waktu', 'diperbarui', 'dihapus'],
   ANTRIAN_NOTIF: ['id', 'kanal', 'tujuan', 'nama', 'pesan', 'event', 'ref_id', 'blast_id', 'status', 'percobaan', 'respon', 'dibuat',
     'dikirim', 'berkas']
 };
@@ -57,6 +59,7 @@ CC.MENU = [
   { id: 'kak', label: 'Desk KAK', ikon: 'clipboard', peran: R_SEMUA, bawah: 1 },
   { id: 'geo', label: 'Data Geospasial', pendek: 'Geospasial', ikon: 'map', peran: R_SEMUA },
   { id: 'hadir', label: 'Daftar Hadir', ikon: 'clipCheck', peran: R_PETUGAS },
+  { id: 'aspirasi', label: 'Penjaringan Aspirasi', pendek: 'Aspirasi', ikon: 'megaphone', peran: R_ADMIN },
   { id: 'usulan', label: 'Usulan Perubahan', ikon: 'filePen', peran: R_SEMUA },
   { id: 'ba', label: 'Berita Acara', ikon: 'fileText', peran: R_SEMUA },
   { id: 'laporan', label: 'Laporan', ikon: 'chart', peran: R_PANTAU },
@@ -64,7 +67,7 @@ CC.MENU = [
   { id: 'pengaturan', label: 'Pengaturan', ikon: 'settings', peran: R_PETUGAS }
 ];
 
-/* 41 OPD Pemkab Kediri. sheet = tab sumber di spreadsheet daftar data; alias = untuk mencocokkan tab "Pengelola Data". */
+/* 41 OPD Pemkab Kediri (+ 26 kecamatan di bawah). sheet = tab sumber di spreadsheet daftar data; alias = untuk mencocokkan tab "Pengelola Data". */
 CC.OPD_MASTER = [
   ['DPRD', 'Sekretariat DPRD', 'Setwan', '26. Sekretariat DPRD', 'sekretariat dprd|setwan'],
   ['INSPEKTORAT', 'Inspektorat', 'Inspektorat', '27. Inspektorat', 'inspektorat'],
@@ -108,6 +111,26 @@ CC.OPD_MASTER = [
   ['RSUDSLG', 'RSUD Simpang Lima Gumul', 'RSUD SLG', '22. RSUD SLG', 'rsud slg|simpang lima gumul'],
   ['RSKK', 'RSKK (RSUD Pare)', 'RSKK', '44. RSKK', 'rskk|rsud pare|rsud kabupaten']
 ];
+
+/* 26 kecamatan (v1.0.22): ikut dikelola sebagai unit pengelola data. [nama, tab sumber di spreadsheet daftar data].
+   Kode unit = KEC_ + nama tanpa spasi; akun = namakecamatan.kedirikab, sandi awal = namakecamatan@2026. */
+CC.KECAMATAN = [
+  ['Badas', '45. KEC. BADAS'], ['Banyakan', '46. KEC. BANYAKAN'], ['Gampengrejo', '47. KEC. GAMPENGREJO'], ['Grogol', '48. KEC. GROGOL'],
+  ['Gurah', '49. KEC. GURAH'], ['Kandangan', '50. Kec. Kandangan'], ['Kandat', '52. KEC. KANDAT'], ['Kayen Kidul', '53. KEC. KAYEN KIDUL'],
+  ['Kepung', '54. KEC. KEPUNG'], ['Kras', '51. KEC. KRAS'], ['Kunjang', '53. KEC. KUNJANG'], ['Mojo', '54. KEC. MOJO'],
+  ['Ngadiluwih', '55. KEC.NGADILUWIH'], ['Ngancar', '56. KEC. NGANCAR'], ['Ngasem', '57. KEC. NGASEM'], ['Pagu', '58. KEC. PAGU'],
+  ['Papar', '59. KEC. PAPAR'], ['Pare', '60. KEC. PARE'], ['Plemahan', '61. KEC. PLEMAHAN'], ['Plosoklaten', '62. KEC. PLOSOKLATEN'],
+  ['Puncu', '63. KEC.PUNCU'], ['Purwoasri', '64. KEC.PURWOASRI'], ['Ringinrejo', '65. KEC.RINGINREJO'], ['Semen', '66. KEC. SEMEN'],
+  ['Tarokan', '67. KEC.TAROKAN'], ['Wates', '68. KEC. WATES']
+];
+CC.AKUN_KEC = { akhiran: '.kedirikab', tahunSandi: '2026' };
+CC.slugKec = function (nama) { return String(nama || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+CC.kodeKec = function (nama) { return 'KEC_' + CC.slugKec(nama).toUpperCase(); };
+CC.isKec = function (kode) { return /^KEC_/.test(String(kode || '')); };
+CC.KECAMATAN.forEach(function (k) {
+  var n = k[0].toLowerCase();
+  CC.OPD_MASTER.push([CC.kodeKec(k[0]), 'Kecamatan ' + k[0], 'Kec. ' + k[0], k[1], 'kecamatan ' + n + '|kec. ' + n + '|kec ' + n]);
+});
 
 CC.STATUS_DATA = { BELUM: 'Belum dikonfirmasi', TETAP: 'Tetap', BARU: 'Baru', DIUBAH: 'Diubah', DIHAPUS: 'Dihapus' };
 CC.PRIORITAS = ['Prioritas', 'Non Prioritas'];   // nilai lama 'Nonprioritas' / 'Reguler' tetap dibaca sebagai Non Prioritas
@@ -2453,6 +2476,40 @@ CC.A['admin.userSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) 
   CC.log(ctx, 'admin.userSimpan', 'PENGGUNA', id, patch.kode_opd, (lama ? 'Memperbarui' : 'Menambah') + ' akun ' + uname + ' (' + p.peran + ')');
   return { row: CC.akunPublik(CC.penggunaById(id)) };
 }};
+/* ---------- 26 kecamatan: unit pengelola data + akun (idempoten; sandi akun yang sudah ada tidak ditimpa kecuali reset) */
+CC.siapkanKecamatan = function (opsi) {
+  opsi = opsi || {};
+  var ts = CC.ts(), adaOpd = {}, hasil = { unitBaru: 0, akunBaru: 0, akunAda: 0, direset: 0, daftar: [] };
+  CC.env.db.all('OPD').forEach(function (o) { adaOpd[o.kode] = o; });
+  var unit = CC.OPD_MASTER.filter(function (o) { return CC.isKec(o[0]) && !adaOpd[o[0]]; }).map(function (o) {
+    return { kode: o[0], nama: o[1], singkatan: o[2], sheet_sumber: o[3], urutan: String(CC.OPD_MASTER.indexOf(o) + 1), aktif: 'YA', romantik_ada: '', romantik_oleh: '', romantik_ts: '', diperbarui: ts };
+  });
+  if (unit.length) { CC.env.db.insert('OPD', unit); hasil.unitBaru = unit.length; CC._memo.opd = null; }
+  var baru = [];
+  CC.KECAMATAN.forEach(function (k) {
+    var slug = CC.slugKec(k[0]), uname = slug + CC.AKUN_KEC.akhiran, sandi = slug + '@' + CC.AKUN_KEC.tahunSandi, kode = CC.kodeKec(k[0]);
+    var u = CC.penggunaByUsername(uname), status;
+    if (!u) {
+      var salt = CC.env.uuid();
+      var row = { id: CC.id('USR'), username: uname, nama: 'Kecamatan ' + k[0], jabatan: 'Pengelola Data Kecamatan', email: '', no_hp: '', peran: 'OPD', kode_opd: kode, opd_diampu: '',
+        pass_hash: CC.env.hashPass(sandi, salt), pass_salt: salt, aktif: 'YA', status_wa: '', cek_wa: '', optout_wa: '', pref_pengingat: '', notif_baca_ts: '', notif_dibaca: '',
+        sumber: 'KECAMATAN', dibuat: ts, diperbarui: ts, jenis: '', berlaku_sampai: '', id_hadir: '' };
+      baru.push(row); hasil.akunBaru++; status = 'BARU';
+    } else if (opsi.reset) {
+      var s2 = CC.env.uuid();
+      CC.env.db.update('PENGGUNA', u.id, { pass_salt: s2, pass_hash: CC.env.hashPass(sandi, s2), aktif: 'YA', diperbarui: ts });
+      CC.env.setRev(u.id); hasil.direset++; status = 'RESET';
+    } else { hasil.akunAda++; status = 'ADA'; }
+    hasil.daftar.push({ kecamatan: 'Kecamatan ' + k[0], kode: kode, username: uname, sandi: sandi, status: status });
+  });
+  if (baru.length) CC.env.db.insert('PENGGUNA', baru);
+  return hasil;
+};
+CC.A['admin.akunKecamatan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var r = CC.siapkanKecamatan({ reset: !!p.reset });
+  CC.log(ctx, 'admin.akunKecamatan', 'PENGGUNA', '', '', 'Akun kecamatan: ' + r.akunBaru + ' baru, ' + r.akunAda + ' sudah ada' + (r.direset ? ', ' + r.direset + ' sandi direset' : '') + ', ' + r.unitBaru + ' unit baru');
+  return r;
+}};
 CC.A['admin.userAktif'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
   var u = CC.penggunaById(p.id);
   if (!u) throw CC.galat('NOT_FOUND', 'Akun tidak ditemukan.');
@@ -3025,4 +3082,424 @@ CC.A['geo.tolakHapus'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) 
   CC.notif('OPD:' + r.kode_opd, 'INFO', 'geo', 'Usul hapus ditolak', 'Data geospasial "' + r.nama + '" tetap dipertahankan.' + (cat ? ' Catatan: ' + cat : ''), '#/geo?opd=' + r.kode_opd + '&sorot=' + r.id);
   CC.log(ctx, 'geo.tolakHapus', 'GEOSPASIAL', r.id, r.kode_opd, 'Menolak usul hapus data geospasial "' + r.nama + '"');
   return { id: r.id };
+}};
+
+/* ===== Logika_Aspirasi.gs ===== */
+/* Logika_Aspirasi.gs — Penjaringan aspirasi pengelola data (khusus Super Admin) — logika bersama: server, mode demo, simulator.
+   Alur: Super Admin menyusun formulir (bagian → kriteria → soal disusun otomatis, bisa diedit) → QR bertoken →
+   peserta mengisi dari HP tanpa login → Super Admin memantau statistik langsung → kesimpulan dibuat otomatis dari jawaban.
+   Skor pilihan ganda: n = 0–3 (makin tinggi makin matang), null = soal deskriptif (tidak dinilai). */
+var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
+
+CC.ASP_BATAS = { bagian: 10, soal: 40, opsi: 8, esai: 2000, teks: 400 };
+CC.ASP_PIHAK = ['Instansi', 'Walidata', 'Bappeda', 'BPS'];
+CC.ASP_PIHAK_LABEL = { Instansi: 'Perangkat Daerah & Kecamatan', Walidata: 'Walidata (Diskominfo)', Bappeda: 'Bappeda', BPS: 'BPS Kabupaten Kediri' };
+
+/* Bank soal: kriteria dikenali dari kata kuncinya → soal siap pakai. Kriteria lain memakai pola umum. */
+CC.ASP_BANK = [
+  { re: /penugasan|surat tugas|\bsk\b|penunjukan/i, pendek: 'Status penugasan', teks: 'Bagaimana status penugasan Anda sebagai pengelola data di instansi?', pihak: 'Instansi',
+    opsi: [['Ditetapkan dengan SK/surat tugas dan menjadi tugas utama', 3], ['Ditetapkan dengan SK/surat tugas, tetapi sebagai tugas tambahan', 2], ['Ditunjuk secara lisan, belum ada SK/surat tugas', 1], ['Belum ada penunjukan resmi', 0]],
+    rek: 'Tetapkan pengelola data dengan SK Kepala Perangkat Daerah/Camat dan cantumkan tugasnya dalam uraian jabatan.' },
+  { re: /\bsop\b|prosedur/i, pendek: 'SOP internal', teks: 'Apakah instansi Anda memiliki SOP internal untuk pengumpulan, pengolahan, dan penyampaian data?', pihak: 'Walidata',
+    opsi: [['Ada, tertulis dan dijalankan rutin', 3], ['Ada, tetapi belum dijalankan konsisten', 2], ['Sedang disusun', 1], ['Belum ada', 0]],
+    rek: 'Walidata menyediakan contoh SOP pengelolaan data sektoral yang bisa langsung diadopsi perangkat daerah dan kecamatan.' },
+  { re: /pelatihan|bimtek|kompetensi|kapasitas/i, pendek: 'Kebutuhan pelatihan', teks: 'Pelatihan apa yang paling Anda butuhkan saat ini?', pihak: 'Walidata',
+    opsi: [['Penyusunan metadata dan standar data', null], ['Pengolahan dan analisis data (Excel/statistik dasar)', null], ['Visualisasi dan penyajian data', null], ['Penggunaan SIPANDU dan portal Satu Data', null]],
+    rek: 'Susun kalender bimbingan teknis berdasarkan kebutuhan pelatihan yang paling banyak dipilih.' },
+  { re: /\bkak\b|kerangka acuan/i, pendek: 'Penyusunan KAK', teks: 'Bagaimana penyusunan KAK kegiatan statistik sektoral di instansi Anda?', pihak: 'BPS',
+    opsi: [['Setiap kegiatan statistik sudah punya KAK yang lengkap', 3], ['Sebagian kegiatan sudah punya KAK', 2], ['Baru mengenal format KAK', 1], ['Belum pernah menyusun KAK', 0]],
+    rek: 'Lanjutkan Desk KAK bersama BPS agar setiap kegiatan statistik sektoral memiliki KAK dan rekomendasi kegiatan statistik.' },
+  { re: /metode|pengumpulan/i, pendek: 'Metode pengumpulan', teks: 'Metode apa yang paling banyak Anda pakai untuk mengumpulkan data?', pihak: 'BPS',
+    opsi: [['Kompilasi data administrasi/laporan rutin', null], ['Survei atau pendataan lapangan', null], ['Rekap dari aplikasi/sistem informasi', null], ['Meminta data ke instansi lain', null]],
+    rek: 'Petakan metode pengumpulan tiap data dan dampingi instansi yang masih bergantung pada permintaan data ke pihak lain.' },
+  { re: /verifikasi|validasi|pemeriksaan/i, pendek: 'Verifikasi internal', teks: 'Sebelum data dirilis, apakah ada pemeriksaan (verifikasi) internal?', pihak: 'Instansi',
+    opsi: [['Ada pemeriksaan berjenjang dan tercatat', 3], ['Diperiksa atasan, tetapi tidak tercatat', 2], ['Kadang-kadang saja', 1], ['Tidak ada pemeriksaan', 0]],
+    rek: 'Wajibkan pemeriksaan berjenjang (pengelola data → kepala bidang → sekretaris/kepala) sebelum data dikirim ke Walidata.' },
+  { re: /jadwal|tenggat|waktu rilis|keterlambatan/i, pendek: 'Ketepatan jadwal', teks: 'Seberapa sering pemutakhiran data di instansi Anda terlambat dari jadwal?', pihak: 'Bappeda',
+    opsi: [['Hampir selalu tepat waktu', 3], ['Sesekali terlambat', 2], ['Sering terlambat', 1], ['Belum ada jadwal pemutakhiran', 0]],
+    rek: 'Selaraskan jadwal rilis data dengan siklus perencanaan (RKPD/Renja) supaya data tersedia saat dibutuhkan.' },
+  { re: /sipandu|aplikasi|sistem informasi/i, pendek: 'Pemanfaatan SIPANDU', teks: 'Seberapa membantu SIPANDU dalam pemutakhiran daftar data instansi Anda?', pihak: 'Walidata',
+    opsi: [['Sangat membantu dan mudah dipakai', 3], ['Membantu, tetapi masih perlu pendampingan', 2], ['Masih membingungkan', 1], ['Belum pernah memakai', 0]],
+    rek: 'Perbanyak pendampingan dan panduan singkat penggunaan SIPANDU, terutama untuk instansi yang belum pernah memakai.' },
+  { re: /konsistensi|konsisten/i, pendek: 'Uji konsistensi', teks: 'Apakah data diuji konsistensinya (antartahun, antartabel, dan dengan sumber lain) sebelum dirilis?', pihak: 'BPS',
+    opsi: [['Selalu, dengan cara yang baku', 3], ['Sering, tetapi caranya belum baku', 2], ['Jarang', 1], ['Tidak pernah', 0]],
+    rek: 'BPS mendampingi uji konsistensi dan pemeriksaan kualitas data sesuai prinsip Satu Data Indonesia.' },
+  { re: /metadata/i, pendek: 'Kelengkapan metadata', teks: 'Bagaimana kelengkapan metadata (definisi, satuan, cara menghitung, sumber) data instansi Anda?', pihak: 'BPS',
+    opsi: [['Lengkap untuk semua data', 3], ['Lengkap untuk sebagian data', 2], ['Hanya sebagian kecil', 1], ['Belum ada metadata', 0]],
+    rek: 'Lengkapi metadata statistik untuk setiap data prioritas dengan pendampingan BPS dan Walidata.' },
+  { re: /duplikasi|ganda|tumpang/i, pendek: 'Duplikasi data', teks: 'Apakah masih ada data yang sama dihasilkan oleh lebih dari satu instansi?', pihak: 'Walidata',
+    opsi: [['Tidak ada, produsen datanya sudah jelas', 3], ['Ada beberapa, sedang dikoordinasikan', 2], ['Banyak dan belum dikoordinasikan', 1], ['Tidak tahu', 0]],
+    rek: 'Tetapkan produsen data tunggal untuk data yang beririsan melalui forum Satu Data Kabupaten Kediri.' },
+  { re: /klasifikasi|akses|kerahasiaan/i, pendek: 'Klasifikasi akses', teks: 'Apakah setiap data sudah diberi klasifikasi akses (terbuka, terbatas, tertutup)?', pihak: 'Walidata',
+    opsi: [['Sudah semua', 3], ['Sebagian besar', 2], ['Sebagian kecil', 1], ['Belum', 0]],
+    rek: 'Tuntaskan klasifikasi akses seluruh daftar data 2027 bersama PPID sebelum data dibagipakaikan.' },
+  { re: /bagi ?pakai|berbagi|interoperabilitas|portal/i, pendek: 'Bagi pakai data', teks: 'Bagaimana data instansi Anda dibagipakaikan ke instansi lain atau publik?', pihak: 'Walidata',
+    opsi: [['Lewat portal Satu Data/API dan rutin diperbarui', 3], ['Lewat portal, tetapi jarang diperbarui', 2], ['Hanya bila diminta (surat/WhatsApp)', 1], ['Belum dibagipakaikan', 0]],
+    rek: 'Dorong unggah rutin ke portal Satu Data dan siapkan mekanisme bagi pakai antarinstansi.' }
+];
+CC.ASP_BANK_ESAI = [
+  { re: /hambatan|kendala|masalah|tantangan/i, pendek: 'Hambatan terberat', teks: 'Apa hambatan terberat yang Anda hadapi dalam mengelola data sektoral?', bantu: 'Ceritakan singkat: apa masalahnya, di tahap mana, dan dampaknya.', peran: 'HAMBATAN' },
+  { re: /rekomendasi|saran|usul|harapan/i, pendek: 'Rekomendasi', teks: 'Apa rekomendasi Anda untuk Walidata, Bappeda, dan BPS agar Satu Data Kabupaten Kediri 2027 berjalan lebih baik?', bantu: 'Sebutkan pihak yang dituju bila ada (Walidata/Diskominfo, Bappeda, atau BPS).', peran: 'REKOMENDASI' }
+];
+
+/* Tema jawaban esai (dihitung per responden) */
+CC.ASP_TEMA = [
+  ['SDM & beban kerja', /\bsdm\b|personil|personel|pegawai|tenaga|beban|rangkap|tugas tambahan|kekurangan orang|kurang orang|mutasi|pindah tugas|operator/i],
+  ['Kompetensi & pelatihan', /pelatihan|bimtek|kemampuan|kompetensi|pemahaman|kurang paham|belum paham|pengetahuan|keahlian/i],
+  ['Koordinasi antarinstansi', /koordinasi|komunikasi|antar ?(opd|instansi|bidang)|lintas|sinergi|kolaborasi/i],
+  ['Data dari sumber/unit', /desa|kelurahan|sekolah|puskesmas|unit kerja|lapangan|sumber data|laporan masuk|pengiriman data|setoran/i],
+  ['Aplikasi & jaringan', /aplikasi|sistem|sipandu|portal|server|internet|jaringan|login|error|perangkat|komputer|laptop/i],
+  ['Waktu & jadwal', /waktu|jadwal|deadline|tenggat|terlambat|mendadak|tergesa/i],
+  ['Standar & metadata', /standar|metadata|definisi|format|satuan|kode|template|formulir/i],
+  ['Anggaran', /anggaran|dana|biaya|honor|insentif/i],
+  ['Regulasi & pedoman', /regulasi|perbup|peraturan|aturan|kebijakan|pedoman|juknis|petunjuk teknis|\bsk\b/i],
+  ['Dukungan pimpinan', /pimpinan|atasan|komitmen|dukungan/i]
+];
+CC.ASP_PIHAK_RE = { Walidata: /walidata|diskominfo|kominfo/i, Bappeda: /bappeda|perencana/i, BPS: /\bbps\b|badan pusat statistik|pembina statistik/i };
+CC.ASP_HENTI = ('yang dan di ke dari untuk dengan atau ini itu pada dalam juga karena agar akan ada tidak belum sudah masih lebih sangat bisa dapat harus perlu saat oleh '
+  + 'kami kita saya anda mereka setiap semua para adanya yaitu seperti serta tetapi namun jadi maka bila jika kalau sehingga tersebut hal sering kurang banyak '
+  + 'data instansi opd kecamatan dinas bagian kabupaten kediri pihak terkait sebagai secara terhadap antara lagi sendiri hanya bagi tentu baik mohon tolong '
+  + 'lain awal dibuat membuat melalui dengan setiap masing beberapa dalam untuk bersamaan berulang kali').split(' ');
+
+/* huruf pertama kecil kecuali singkatan (KAK, SOP, SIPANDU tetap) */
+CC.aspKecil = function (t) { t = String(t || ''); return /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; };
+CC.aspKode = function (p) { return p + CC.env.uuid().replace(/-/g, '').slice(0, 6).toUpperCase(); };
+CC.aspSoalDariKriteria = function (kriteria, jenis) {
+  var k = CC.str(kriteria, 120);
+  if (jenis === 'ESAI') {
+    var b = CC.ASP_BANK_ESAI.filter(function (x) { return x.re.test(k); })[0];
+    return { id: CC.aspKode('Q'), kriteria: k, jenis: 'ESAI', teks: b ? b.teks : 'Bagaimana pendapat dan pengalaman Anda tentang ' + CC.aspKecil(k) + '?',
+      bantu: b ? b.bantu : 'Tulis jawaban singkat dan jelas.', wajib: true, opsi: [], pihak: '', rek: '', peran: b ? b.peran : '' };
+  }
+  var x = CC.ASP_BANK.filter(function (y) { return y.re.test(k); })[0];
+  if (x) return { id: CC.aspKode('Q'), kriteria: k, jenis: 'PILIHAN', teks: x.teks, bantu: '', wajib: true, pihak: x.pihak, rek: x.rek,
+    opsi: x.opsi.map(function (o) { return { t: o[0], n: o[1] }; }) };
+  return { id: CC.aspKode('Q'), kriteria: k, jenis: 'PILIHAN', teks: 'Bagaimana kondisi ' + CC.aspKecil(k) + ' di instansi Anda saat ini?', bantu: '', wajib: true, pihak: 'Instansi',
+    rek: 'Perkuat ' + CC.aspKecil(k) + ' melalui pedoman teknis dan pendampingan Walidata.',
+    opsi: [{ t: 'Sudah berjalan baik dan terdokumentasi', n: 3 }, { t: 'Sudah berjalan, tetapi belum terdokumentasi', n: 2 }, { t: 'Baru sebagian atau belum rutin', n: 1 }, { t: 'Belum ada', n: 0 }] };
+};
+/* mode 'lengkapi': soal untuk kriteria baru ditambahkan, soal kriteria yang dihapus dibuang, soal yang sudah diedit tetap.
+   mode 'ulang'  : semua soal bagian ini disusun ulang dari kriteria. Soal tambahan manual (tanpa kriteria) selalu dipertahankan. */
+CC.aspSusunBagian = function (b, mode) {
+  var kriteria = (b.kriteria || []).map(function (k) { return CC.str(k, 120); }).filter(String), jenis = b.jenis === 'ESAI' ? 'ESAI' : 'PILIHAN';
+  var lama = (b.soal || []).slice(), manual = lama.filter(function (q) { return !q.kriteria; }), hasil = [];
+  kriteria.forEach(function (k) {
+    var ada = mode === 'ulang' ? null : lama.filter(function (q) { return q.kriteria && CC.norm(q.kriteria) === CC.norm(k); })[0];
+    hasil.push(ada || CC.aspSoalDariKriteria(k, jenis));
+  });
+  return Object.assign({}, b, { jenis: jenis, kriteria: kriteria, soal: hasil.concat(manual) });
+};
+CC.aspTemplat = function () {
+  var bagian = [
+    { judul: 'Tata kelola dan SDM', jenis: 'PILIHAN', kriteria: ['Status penugasan', 'SOP internal', 'Kebutuhan pelatihan'] },
+    { judul: 'Proses bisnis dan SIPANDU', jenis: 'PILIHAN', kriteria: ['KAK', 'Metode pengumpulan', 'Verifikasi internal', 'Kendala jadwal', 'Pemanfaatan SIPANDU'] },
+    { judul: 'Kualitas data dan prinsip SDI', jenis: 'PILIHAN', kriteria: ['Uji konsistensi', 'Metadata', 'Duplikasi', 'Klasifikasi akses', 'Bagi pakai'] },
+    { judul: 'Esai aspirasi', jenis: 'ESAI', kriteria: ['Hambatan terberat', 'Rekomendasi untuk Walidata, Bappeda, dan BPS'] }
+  ].map(function (b) { return CC.aspSusunBagian(Object.assign({ id: CC.aspKode('B'), soal: [] }, b), 'ulang'); });
+  return { judul: 'Penjaringan Aspirasi Pengelola Data ' + ((CC.APP && CC.APP.tahunData) || 2027), deskripsi: 'Suara pengelola data menentukan arah Satu Data Kabupaten Kediri. Jawaban Anda dipakai untuk menyusun prioritas pembinaan Walidata, Bappeda, dan BPS.', bagian: bagian };
+};
+
+/* bersihkan & validasi struktur bagian dari klien */
+CC.aspRapikan = function (bagian) {
+  if (!Array.isArray(bagian) || !bagian.length) throw CC.galat('VALIDATION', 'Formulir harus punya minimal satu bagian.');
+  if (bagian.length > CC.ASP_BATAS.bagian) throw CC.galat('VALIDATION', 'Maksimal ' + CC.ASP_BATAS.bagian + ' bagian.');
+  var idQ = {}, idB = {}, total = 0;
+  var out = bagian.map(function (b, i) {
+    var bid = /^B[A-Z0-9]{3,10}$/.test(b.id) && !idB[b.id] ? b.id : CC.aspKode('B'); idB[bid] = 1;
+    var judul = CC.str(b.judul, 120); if (!judul) throw CC.galat('VALIDATION', 'Judul bagian ' + (i + 1) + ' belum diisi.');
+    var soal = (Array.isArray(b.soal) ? b.soal : []).map(function (q, j) {
+      var jenis = q.jenis === 'ESAI' ? 'ESAI' : 'PILIHAN', teks = CC.str(q.teks, CC.ASP_BATAS.teks);
+      if (!teks) throw CC.galat('VALIDATION', 'Teks soal ' + (j + 1) + ' pada bagian "' + judul + '" belum diisi.');
+      var qid = /^Q[A-Z0-9]{3,10}$/.test(q.id) && !idQ[q.id] ? q.id : CC.aspKode('Q'); idQ[qid] = 1;
+      var o = { id: qid, kriteria: CC.str(q.kriteria, 120), jenis: jenis, teks: teks, bantu: CC.str(q.bantu, 240), wajib: q.wajib !== false, pihak: CC.ASP_PIHAK.indexOf(q.pihak) >= 0 ? q.pihak : '', rek: CC.str(q.rek, 300), opsi: [], peran: '' };
+      if (jenis === 'PILIHAN') {
+        o.opsi = (Array.isArray(q.opsi) ? q.opsi : []).map(function (x) {
+          var n = x.n === null || x.n === '' || x.n === undefined ? null : Math.round(Number(x.n));
+          return { t: CC.str(x.t, 160), n: n === null || isNaN(n) ? null : Math.max(0, Math.min(3, n)) };
+        }).filter(function (x) { return x.t; });
+        if (o.opsi.length < 2) throw CC.galat('VALIDATION', 'Soal "' + teks.slice(0, 50) + '" perlu minimal 2 pilihan jawaban.');
+        if (o.opsi.length > CC.ASP_BATAS.opsi) throw CC.galat('VALIDATION', 'Maksimal ' + CC.ASP_BATAS.opsi + ' pilihan per soal.');
+      } else o.peran = q.peran === 'HAMBATAN' || q.peran === 'REKOMENDASI' ? q.peran : ((CC.ASP_BANK_ESAI.filter(function (x) { return x.re.test(o.kriteria + ' ' + teks); })[0] || {}).peran || '');
+      return o;
+    });
+    total += soal.length;
+    return { id: bid, judul: judul, jenis: b.jenis === 'ESAI' ? 'ESAI' : 'PILIHAN', kriteria: (Array.isArray(b.kriteria) ? b.kriteria : []).map(function (k) { return CC.str(k, 120); }).filter(String).slice(0, 15), soal: soal };
+  });
+  if (!total) throw CC.galat('VALIDATION', 'Formulir belum punya soal. Isi kriteria lalu tekan Susun soal otomatis.');
+  if (total > CC.ASP_BATAS.soal) throw CC.galat('VALIDATION', 'Maksimal ' + CC.ASP_BATAS.soal + ' soal per formulir.');
+  return out;
+};
+
+/* ---------- baca tabel */
+CC.aspForm = function (id) { var f = CC.env.db.get('ASPIRASI_FORM', id); return f && f.status !== 'ARSIP' ? f : null; };
+CC.aspBagian = function (f) { try { var b = JSON.parse(f.bagian || '[]'); return Array.isArray(b) ? b : []; } catch (e) { return []; } };
+CC.aspSoal = function (bagian) {
+  var out = [], no = 0;
+  bagian.forEach(function (b, i) { b.soal.forEach(function (q) { no++; out.push(Object.assign({ no: no, bagian: i, id_bagian: b.id }, q)); }); });
+  return out;
+};
+CC.aspJawaban = function (idForm) {
+  return CC.env.db.all('ASPIRASI_JAWAB').filter(function (r) { return r.id_form === idForm && r.dihapus !== 'YA'; }).map(function (r) {
+    var j = {}; try { j = JSON.parse(r.jawaban || '{}') || {}; } catch (e) { j = {}; }
+    return { id: r.id, nama: r.nama, kode: r.kode_opd, lain: r.instansi_lain, jabatan: r.jabatan, j: j, waktu: r.diperbarui || r.waktu, masuk: r.waktu };
+  });
+};
+CC.aspMenit = function (bagian) { var s = CC.aspSoal(bagian), pg = s.filter(function (q) { return q.jenis === 'PILIHAN'; }).length; return Math.max(2, Math.round(pg * 0.4 + (s.length - pg) * 1.5 + 1)); };
+CC.aspRingkas = function (f, n) {
+  var b = CC.aspBagian(f), s = CC.aspSoal(b);
+  return { id: f.id, judul: f.judul, deskripsi: f.deskripsi, tanggal: f.tanggal, status: f.status, token: f.token, dibuat: f.dibuat, oleh: f.oleh, diperbarui: f.diperbarui,
+    jumlah: n === undefined ? CC.aspJawaban(f.id).length : n, bagianN: b.length, pg: s.filter(function (q) { return q.jenis === 'PILIHAN'; }).length, esai: s.filter(function (q) { return q.jenis === 'ESAI'; }).length, menit: CC.aspMenit(b) };
+};
+CC.aspByToken = function (t) {
+  t = CC.str(t, 64);
+  if (!/^[A-Za-z0-9]{16,64}$/.test(t)) return null;
+  return CC.env.db.all('ASPIRASI_FORM').filter(function (f) { return f.status !== 'ARSIP' && CC.samaAman(f.token, t); })[0] || null;
+};
+CC.aspInstansi = function (kode, lain) {
+  if (kode === 'LAINNYA') return { nama: lain || 'Instansi lain', singkatan: lain || 'Lainnya', grup: 'LAIN' };
+  var o = CC.env.db.get('OPD', kode) || {};
+  return { nama: o.nama || kode, singkatan: o.singkatan || kode, grup: CC.isKec(kode) ? 'KEC' : 'OPD' };
+};
+CC.aspKategori = function (v) { return v === null ? '' : v >= 80 ? 'Baik' : v >= 60 ? 'Cukup' : v >= 40 ? 'Perlu penguatan' : 'Kritis'; };
+
+/* ---------- hitung statistik (dipakai pantau langsung & kesimpulan) */
+CC.aspHitung = function (f, rows) {
+  var bagian = CC.aspBagian(f), soal = CC.aspSoal(bagian), now = CC.env.now().getTime();
+  var hs = soal.map(function (q) {
+    var o = { id: q.id, no: q.no, bagian: q.bagian, jenis: q.jenis, teks: q.teks, kriteria: q.kriteria, pendek: q.kriteria || q.teks.slice(0, 60), pihak: q.pihak, rek: q.rek, peran: q.peran, n: 0, indeks: null };
+    if (q.jenis === 'PILIHAN') {
+      o.opsi = q.opsi.map(function (x) { return { t: x.t, n: x.n, jml: 0 }; }); o.dinilai = q.opsi.some(function (x) { return x.n !== null; });
+      var jml = 0, skor = 0, nskor = 0;
+      rows.forEach(function (r) { var v = r.j[q.id]; if (v === undefined || v === null || v === '') return; v = Number(v); var op = o.opsi[v]; if (!op) return; op.jml++; jml++; if (op.n !== null) { skor += op.n; nskor++; } });
+      o.n = jml; o.indeks = nskor ? Math.round(skor / nskor / 3 * 100) : null;
+      o.opsi.forEach(function (x) { x.persen = jml ? Math.round(x.jml / jml * 100) : 0; });
+      var dom = o.opsi.slice().sort(function (a, b) { return b.jml - a.jml; })[0]; o.dominan = dom && dom.jml ? dom : null;
+    } else {
+      o.isian = rows.map(function (r) { return { t: CC.str(r.j[q.id], CC.ASP_BATAS.esai), w: r.waktu, k: r.kode, l: r.lain }; }).filter(function (x) { return x.t.length >= 3; });
+      o.n = o.isian.length;
+    }
+    return o;
+  });
+  var hb = bagian.map(function (b, i) {
+    var qs = hs.filter(function (q) { return q.bagian === i; }), nilai = qs.filter(function (q) { return q.indeks !== null; });
+    var no = qs.length ? (qs[0].no === qs[qs.length - 1].no ? String(qs[0].no) : qs[0].no + '–' + qs[qs.length - 1].no) : '';
+    var idx = nilai.length ? Math.round(nilai.reduce(function (a, q) { return a + q.indeks; }, 0) / nilai.length) : null;
+    return { id: b.id, judul: b.judul, jenis: b.jenis, kriteria: b.kriteria, no: no, soal: qs.length, indeks: idx, kategori: CC.aspKategori(idx) };
+  });
+  var dinilai = hs.filter(function (q) { return q.indeks !== null; });
+  var indeks = dinilai.length ? Math.round(dinilai.reduce(function (a, q) { return a + q.indeks; }, 0) / dinilai.length) : null;
+  var unit = {}, grup = { OPD: 0, KEC: 0, LAIN: 0 };
+  rows.forEach(function (r) { var k = r.kode === 'LAINNYA' ? 'L:' + CC.norm(r.lain) : r.kode; if (!unit[k]) { unit[k] = 1; grup[CC.aspInstansi(r.kode).grup]++; } });
+  var semua = CC.opdSemua(), totOpd = semua.filter(function (o) { return !CC.isKec(o.kode); }).length, totKec = semua.length - totOpd;
+  /* aliran per menit (60 menit terakhir) untuk grafik denyut */
+  var denyut = []; for (var m = 0; m < 30; m++) denyut.push(0);
+  rows.forEach(function (r) { var t = Date.parse(String(r.masuk).replace(' ', 'T') + '+07:00'); if (isNaN(t)) return; var idx2 = 29 - Math.floor((now - t) / 120000); if (idx2 >= 0 && idx2 < 30) denyut[idx2]++; });
+  return { bagian: hb, soal: hs, indeks: indeks, kategori: CC.aspKategori(indeks), total: rows.length, unit: Object.keys(unit).length, grup: grup, totOpd: totOpd, totKec: totKec, denyut: denyut };
+};
+
+/* ---------- analisis teks esai */
+CC.aspTema = function (isian) {
+  var n = isian.length;
+  return CC.ASP_TEMA.map(function (t) {
+    var cocok = isian.filter(function (x) { return t[1].test(x.t); });
+    return { label: t[0], n: cocok.length, persen: n ? Math.round(cocok.length / n * 100) : 0, contoh: CC.aspKutip(cocok, 2) };
+  }).filter(function (t) { return t.n; }).sort(function (a, b) { return b.n - a.n; });
+};
+CC.aspKata = function (isian, maks) {
+  var hit = {};
+  isian.forEach(function (x) {
+    var ada = {};
+    CC.norm(x.t).replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).forEach(function (w) {
+      if (w.length < 4 || /^\d+$/.test(w) || CC.ASP_HENTI.indexOf(w) >= 0 || ada[w]) return;
+      ada[w] = 1; hit[w] = (hit[w] || 0) + 1;
+    });
+  });
+  return Object.keys(hit).map(function (w) { return [w, hit[w]]; }).filter(function (x) { return x[1] > 1 || isian.length < 6; })
+    .sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); }).slice(0, maks || 24);
+};
+/* kutipan representatif: panjang wajar, tanpa duplikat, tanpa identitas pengisi */
+CC.aspKutip = function (isian, maks) {
+  var seen = {}, out = [];
+  isian.slice().sort(function (a, b) { var pa = Math.abs(a.t.length - 140), pb = Math.abs(b.t.length - 140); return pa - pb; }).forEach(function (x) {
+    if (out.length >= maks) return;
+    var k = CC.norm(x.t).replace(/[^a-z]/g, '').slice(0, 40); if (!k || seen[k]) return; seen[k] = 1;
+    out.push(x.t.length > 280 ? x.t.slice(0, 277).replace(/\s+\S*$/, '') + '…' : x.t);
+  });
+  return out;
+};
+
+CC.aspKesimpulan = function (f, rows) {
+  var h = CC.aspHitung(f, rows), pg = h.soal.filter(function (q) { return q.jenis === 'PILIHAN'; }), esai = h.soal.filter(function (q) { return q.jenis === 'ESAI'; });
+  var dinilai = pg.filter(function (q) { return q.indeks !== null && q.n; }).sort(function (a, b) { return a.indeks - b.indeks; });
+  var bagNilai = h.bagian.filter(function (b) { return b.indeks !== null; }).slice().sort(function (a, b) { return b.indeks - a.indeks; });
+  var hamb = esai.filter(function (q) { return q.peran === 'HAMBATAN'; }), reks = esai.filter(function (q) { return q.peran === 'REKOMENDASI'; }), lain = esai.filter(function (q) { return !q.peran; });
+  var isianH = [].concat.apply([], hamb.map(function (q) { return q.isian; })), isianR = [].concat.apply([], reks.map(function (q) { return q.isian; }));
+  var isianSemua = [].concat.apply([], esai.map(function (q) { return q.isian; }));
+  var tema = CC.aspTema(isianH.length ? isianH : isianSemua);
+  /* rekomendasi per pihak: aturan dari soal berskor rendah + suara peserta */
+  var rek = {}; CC.ASP_PIHAK.forEach(function (p) { rek[p] = { aturan: [], suara: [], n: 0 }; });
+  dinilai.filter(function (q) { return q.indeks < 70; }).forEach(function (q) { var p = rek[q.pihak] ? q.pihak : 'Instansi'; if (q.rek) rek[p].aturan.push({ teks: q.rek, dasar: q.pendek, indeks: q.indeks }); });
+  var utama = function (t) { var best = '', pos = 1e9; Object.keys(CC.ASP_PIHAK_RE).forEach(function (p) { var m = t.search(CC.ASP_PIHAK_RE[p]); if (m >= 0 && m < pos) { pos = m; best = p; } }); return best; };
+  Object.keys(CC.ASP_PIHAK_RE).forEach(function (p) {
+    rek[p].n = isianR.filter(function (x) { return CC.ASP_PIHAK_RE[p].test(x.t); }).length;              // semua yang menyebut pihak ini
+    rek[p].suara = CC.aspKutip(isianR.filter(function (x) { return utama(x.t) === p; }), 3);              // kutipan: pihak yang disebut paling awal
+  });
+  CC.ASP_PIHAK.forEach(function (p) { rek[p].aturan = rek[p].aturan.sort(function (a, b) { return a.indeks - b.indeks; }).slice(0, 3); });
+  var umum = isianR.filter(function (x) { return !Object.keys(CC.ASP_PIHAK_RE).some(function (p) { return CC.ASP_PIHAK_RE[p].test(x.t); }); });
+  rek.Instansi.suara = CC.aspKutip(umum, 3); rek.Instansi.n = umum.length;
+  var prioritas = dinilai.filter(function (q) { return q.indeks < 70 && q.rek; }).slice(0, 5).map(function (q) {
+    var lemah = q.opsi.filter(function (x) { return x.n !== null && x.n <= 1; }).reduce(function (a, x) { return a + x.jml; }, 0);
+    return { teks: q.rek, pihak: q.pihak || 'Instansi', dasar: q.pendek, indeks: q.indeks, persenLemah: q.n ? Math.round(lemah / q.n * 100) : 0 };
+  });
+  /* narasi otomatis */
+  var narasi = [], pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+  if (!h.total) narasi.push('Belum ada jawaban yang masuk. Kesimpulan akan tersusun otomatis begitu peserta mulai mengisi.');
+  else {
+    narasi.push('Sebanyak ' + h.total + ' pengelola data dari ' + h.unit + ' instansi mengisi penjaringan aspirasi (' + h.grup.OPD + ' perangkat daerah' + (h.grup.KEC ? ', ' + h.grup.KEC + ' kecamatan' : '') + (h.grup.LAIN ? ', ' + h.grup.LAIN + ' instansi lain' : '') + ').' +
+      (h.indeks !== null ? ' Indeks kesiapan pengelolaan data secara umum ' + h.indeks + ' dari 100, kategori ' + h.kategori.toLowerCase() + '.' : ''));
+    if (bagNilai.length > 1) {
+      var kuat = bagNilai[0], lemahB = bagNilai[bagNilai.length - 1];
+      var qk = pg.filter(function (q) { return q.bagian === h.bagian.indexOf(kuat) && q.indeks !== null && q.n; }).sort(function (a, b) { return b.indeks - a.indeks; })[0];
+      var ql = pg.filter(function (q) { return q.bagian === h.bagian.indexOf(lemahB) && q.indeks !== null && q.n; }).sort(function (a, b) { return a.indeks - b.indeks; })[0];
+      var kal = 'Aspek terkuat adalah ' + CC.aspKecil(kuat.judul) + ' (indeks ' + kuat.indeks + ')';
+      if (qk && qk.dominan) kal += ', terutama ' + CC.aspKecil(qk.pendek) + ': ' + qk.dominan.persen + '% menjawab "' + qk.dominan.t + '"';
+      kal += '. Aspek yang paling perlu diperkuat adalah ' + CC.aspKecil(lemahB.judul) + ' (indeks ' + lemahB.indeks + ')';
+      if (ql) { var buruk = ql.opsi.filter(function (x) { return x.n !== null && x.n <= 1; }), jb = buruk.reduce(function (a, x) { return a + x.jml; }, 0); kal += jb ? '; ' + pct(jb, ql.n) + '% responden masih berada pada kondisi "' + buruk.map(function (x) { return x.t; }).join('" atau "') + '" untuk ' + CC.aspKecil(ql.pendek) : ''; }
+      narasi.push(kal + '.');
+    } else if (bagNilai.length === 1) narasi.push('Indeks bagian ' + CC.aspKecil(bagNilai[0].judul) + ' adalah ' + bagNilai[0].indeks + ' (' + bagNilai[0].kategori.toLowerCase() + ').');
+    var desk = pg.filter(function (q) { return q.indeks === null && q.dominan; });
+    desk.forEach(function (q) { narasi.push(q.pendek + ': pilihan terbanyak "' + q.dominan.t + '" (' + q.dominan.persen + '% dari ' + q.n + ' jawaban).'); });
+    if (tema.length) narasi.push('Hambatan yang paling sering disebut: ' + tema.slice(0, 3).map(function (t) { return CC.aspKecil(t.label) + ' (' + t.persen + '%)'; }).join(', ') + '.');
+    var sasaran = Object.keys(CC.ASP_PIHAK_RE).filter(function (p) { return rek[p].n; }).sort(function (a, b) { return rek[b].n - rek[a].n; });
+    if (sasaran.length) narasi.push('Rekomendasi peserta paling banyak ditujukan kepada ' + sasaran.map(function (p) { return CC.ASP_PIHAK_LABEL[p] + ' (' + rek[p].n + ')'; }).join(', ') + '.');
+    if (prioritas.length) narasi.push('Tindak lanjut prioritas: ' + prioritas.slice(0, 3).map(function (p) { return CC.aspKecil(p.teks.replace(/\.$/, '')); }).join('; ') + '.');
+  }
+  var ikut = {}; rows.forEach(function (r) { ikut[r.kode] = 1; });
+  var belum = CC.opdSemua().filter(function (o) { return !ikut[o.kode]; }).map(function (o) { return { kode: o.kode, singkatan: o.singkatan || o.kode, kec: CC.isKec(o.kode) }; });
+  return {
+    form: CC.aspRingkas(f, rows.length), dibuat: CC.ts(), total: h.total, unit: h.unit, grup: h.grup, totOpd: h.totOpd, totKec: h.totKec, indeks: h.indeks, kategori: h.kategori,
+    bagian: h.bagian, soal: pg.map(function (q) { return { id: q.id, no: q.no, bagian: q.bagian, teks: q.teks, pendek: q.pendek, n: q.n, indeks: q.indeks, kategori: CC.aspKategori(q.indeks), opsi: q.opsi, dominan: q.dominan }; }),
+    esai: esai.map(function (q) { return { id: q.id, no: q.no, teks: q.teks, pendek: q.pendek, peran: q.peran, n: q.n, kutipan: CC.aspKutip(q.isian, 6), kata: CC.aspKata(q.isian, 18) }; }),
+    tema: tema, kata: CC.aspKata(isianSemua, 30), narasi: narasi, prioritas: prioritas, rekomendasi: rek, pihakLabel: CC.ASP_PIHAK_LABEL,
+    kuat: dinilai.slice().reverse().slice(0, 3).map(function (q) { return { no: q.no, pendek: q.pendek, indeks: q.indeks }; }), lemah: dinilai.slice(0, 3).map(function (q) { return { no: q.no, pendek: q.pendek, indeks: q.indeks }; }),
+    belum: belum, lainUmum: lain.length
+  };
+};
+
+/* ---------- Super Admin: kelola formulir */
+CC.A['asp.list'] = { peran: R_ADMIN, fn: function () {
+  var hit = {};
+  CC.env.db.all('ASPIRASI_JAWAB').forEach(function (r) { if (r.dihapus !== 'YA') hit[r.id_form] = (hit[r.id_form] || 0) + 1; });
+  return CC.env.db.all('ASPIRASI_FORM').filter(function (f) { return f.status !== 'ARSIP'; }).map(function (f) { return CC.aspRingkas(f, hit[f.id] || 0); })
+    .sort(function (a, b) { return String(b.dibuat).localeCompare(String(a.dibuat)); });
+}};
+CC.A['asp.get'] = { peran: R_ADMIN, fn: function (ctx, p) {
+  var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
+  var o = CC.aspRingkas(f); o.bagian = CC.aspBagian(f); return o;
+}};
+CC.A['asp.templat'] = { peran: R_ADMIN, fn: function () { return CC.aspTemplat(); } };
+CC.A['asp.susun'] = { peran: R_ADMIN, fn: function (ctx, p) {
+  var b = Array.isArray(p.bagian) ? p.bagian : [];
+  if (b.length > CC.ASP_BATAS.bagian) throw CC.galat('VALIDATION', 'Maksimal ' + CC.ASP_BATAS.bagian + ' bagian.');
+  return { bagian: b.map(function (x) { return CC.aspSusunBagian({ id: x.id || CC.aspKode('B'), judul: CC.str(x.judul, 120), jenis: x.jenis, kriteria: x.kriteria, soal: Array.isArray(x.soal) ? x.soal : [] }, p.mode === 'ulang' ? 'ulang' : 'lengkapi'); }) };
+}};
+CC.A['asp.simpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var judul = CC.str(p.judul, 160), f = {};
+  if (judul.length < 3) f.judul = 'Tulis judul formulir.';
+  var tgl = CC.str(p.tanggal || CC.tgl(), 10); if (!CC.validTanggal(tgl)) f.tanggal = 'Format tanggal tidak valid.';
+  if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa isian.', f);
+  var lama = p.id ? CC.aspForm(p.id) : null;
+  if (p.id && !lama) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
+  var bagian = p.bagian ? CC.aspRapikan(p.bagian) : lama ? CC.aspBagian(lama) : CC.aspTemplat().bagian;
+  var ts = CC.ts(), patch = { judul: judul, deskripsi: CC.str(p.deskripsi, 600), tanggal: tgl, bagian: JSON.stringify(bagian), diperbarui: ts }, id;
+  if (lama) { id = lama.id; CC.env.db.update('ASPIRASI_FORM', id, patch); }
+  else {
+    id = CC.id('ASP');
+    CC.env.db.insert('ASPIRASI_FORM', [Object.assign({ id: id, token: CC.env.sandiAcak(24), status: 'BUKA', dibuat: ts, oleh: ctx.user.nama, tutup_ts: '', dihapus: '' }, patch)]);
+  }
+  CC.log(ctx, 'asp.simpan', 'ASPIRASI_FORM', id, '', (lama ? 'Mengubah' : 'Membuat') + ' formulir aspirasi "' + judul + '"');
+  var o = CC.aspRingkas(CC.env.db.get('ASPIRASI_FORM', id)); o.bagian = bagian; return { form: o };
+}};
+CC.A['asp.status'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
+  var patch = { diperbarui: CC.ts() }, ket;
+  if (p.aksi === 'BUKA') { patch.status = 'BUKA'; patch.tutup_ts = ''; ket = 'Membuka'; }
+  else if (p.aksi === 'TUTUP') { patch.status = 'TUTUP'; patch.tutup_ts = CC.ts(); ket = 'Menutup'; }
+  else if (p.aksi === 'QR_BARU') { patch.token = CC.env.sandiAcak(24); ket = 'Mengganti QR'; }
+  else if (p.aksi === 'ARSIP') { patch.status = 'ARSIP'; patch.dihapus = 'YA'; ket = 'Menghapus'; }
+  else throw CC.galat('VALIDATION', 'Aksi tidak dikenal.');
+  CC.env.db.update('ASPIRASI_FORM', f.id, patch);
+  CC.log(ctx, 'asp.status', 'ASPIRASI_FORM', f.id, '', ket + ' formulir aspirasi "' + f.judul + '"');
+  return p.aksi === 'ARSIP' ? { id: f.id, arsip: true } : { form: CC.aspRingkas(CC.env.db.get('ASPIRASI_FORM', f.id)) };
+}};
+CC.A['asp.pantau'] = { peran: R_ADMIN, fn: function (ctx, p) {
+  var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
+  var rows = CC.aspJawaban(f.id), h = CC.aspHitung(f, rows);
+  var feed = []; h.soal.filter(function (q) { return q.jenis === 'ESAI'; }).forEach(function (q) { q.isian.forEach(function (x) { feed.push({ t: x.t.length > 220 ? x.t.slice(0, 217).replace(/\s+\S*$/, '') + '…' : x.t, w: x.w, no: q.no, pendek: q.pendek }); }); });
+  feed.sort(function (a, b) { return String(b.w).localeCompare(String(a.w)); });
+  var terbaru = rows.slice().sort(function (a, b) { return String(b.masuk).localeCompare(String(a.masuk)); }).slice(0, 8).map(function (r) { var i = CC.aspInstansi(r.kode, r.lain); return { id: r.id, instansi: i.singkatan, grup: i.grup, w: r.masuk }; });
+  h.soal.forEach(function (q) { delete q.isian; delete q.rek; });
+  return { form: CC.aspRingkas(f, rows.length), total: h.total, unit: h.unit, grup: h.grup, totOpd: h.totOpd, totKec: h.totKec, indeks: h.indeks, kategori: h.kategori,
+    bagian: h.bagian, soal: h.soal, denyut: h.denyut, feed: feed.slice(0, 12), terbaru: terbaru, terakhir: terbaru.length ? terbaru[0].w : '', ts: CC.ts() };
+}};
+CC.A['asp.kesimpulan'] = { peran: R_ADMIN, fn: function (ctx, p) {
+  var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
+  return CC.aspKesimpulan(f, CC.aspJawaban(f.id));
+}};
+CC.A['asp.jawaban'] = { peran: R_ADMIN, fn: function (ctx, p) {
+  var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
+  var soal = CC.aspSoal(CC.aspBagian(f));
+  return { form: CC.aspRingkas(f), soal: soal.map(function (q) { return { id: q.id, no: q.no, jenis: q.jenis, teks: q.teks, opsi: (q.opsi || []).map(function (x) { return x.t; }) }; }),
+    rows: CC.aspJawaban(f.id).sort(function (a, b) { return String(b.masuk).localeCompare(String(a.masuk)); }).map(function (r) {
+      var i = CC.aspInstansi(r.kode, r.lain); return { id: r.id, nama: r.nama, jabatan: r.jabatan, kode: r.kode, instansi: i.nama, singkatan: i.singkatan, grup: i.grup, waktu: r.masuk, diubah: r.waktu !== r.masuk ? r.waktu : '', j: r.j };
+    }) };
+}};
+CC.A['asp.hapusJawaban'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var r = CC.env.db.get('ASPIRASI_JAWAB', p.id); if (!r || r.dihapus === 'YA') throw CC.galat('NOT_FOUND', 'Jawaban tidak ditemukan.');
+  CC.env.db.update('ASPIRASI_JAWAB', r.id, { dihapus: 'YA', diperbarui: CC.ts() });
+  CC.log(ctx, 'asp.hapusJawaban', 'ASPIRASI_JAWAB', r.id, r.kode_opd, 'Menghapus jawaban aspirasi ' + r.nama);
+  return { id: r.id };
+}};
+
+/* ---------- Publik: formulir lewat QR (tanpa login) */
+CC.A['asp.form'] = { publik: true, fn: function (ctx, p) {
+  var f = CC.aspByToken(p.t);
+  if (!f) throw CC.galat('NOT_FOUND', 'Tautan formulir tidak berlaku. Pindai ulang QR yang ditampilkan panitia.');
+  var bagian = CC.aspBagian(f).map(function (b) { return { id: b.id, judul: b.judul, jenis: b.jenis, kriteria: b.kriteria, soal: b.soal.map(function (q) { return { id: q.id, jenis: q.jenis, teks: q.teks, bantu: q.bantu, wajib: q.wajib, opsi: (q.opsi || []).map(function (x) { return x.t; }) }; }) }; });
+  return { form: { id: f.id, judul: f.judul, deskripsi: f.deskripsi, tanggal: f.tanggal, terbuka: f.status === 'BUKA', menit: CC.aspMenit(CC.aspBagian(f)) }, bagian: bagian,
+    instansi: CC.opdSemua().map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, kec: CC.isKec(o.kode) }; }), penyelenggara: CC.setting('NAMA_INSTANSI') };
+}};
+CC.A['asp.isi'] = { publik: true, tulis: true, fn: function (ctx, p) {
+  var f = CC.aspByToken(p.t);
+  if (!f) throw CC.galat('NOT_FOUND', 'Tautan formulir tidak berlaku. Pindai ulang QR yang ditampilkan panitia.');
+  if (f.status !== 'BUKA') throw CC.galat('CONFLICT', 'Formulir "' + f.judul + '" sudah ditutup. Terima kasih atas partisipasi Anda.');
+  var fl = {}, nama = CC.str(p.nama, 120), kode = CC.str(p.opd, 40), lain = CC.str(p.instansi_lain, 120), jab = CC.str(p.jabatan, 120);
+  var perangkat = /^[A-Za-z0-9-]{8,64}$/.test(String(p.perangkat || '')) ? String(p.perangkat) : '';
+  if (nama.length < 3) fl.nama = 'Tulis nama Anda.';
+  if (kode === 'LAINNYA') { if (lain.length < 3) fl.instansi_lain = 'Tulis nama instansi.'; }
+  else if (!CC.opdByKode(kode)) fl.opd = 'Pilih instansi.';
+  var soal = CC.aspSoal(CC.aspBagian(f)), jw = p.jawaban && typeof p.jawaban === 'object' ? p.jawaban : {}, bersih = {}, kurang = [];
+  soal.forEach(function (q) {
+    var v = jw[q.id];
+    if (q.jenis === 'PILIHAN') {
+      var i = v === '' || v === null || v === undefined ? -1 : Math.round(Number(v));
+      if (i >= 0 && i < q.opsi.length) bersih[q.id] = i; else if (q.wajib) kurang.push(q.no);
+    } else {
+      var t = CC.str(v, CC.ASP_BATAS.esai);
+      if (t.length >= 3) bersih[q.id] = t; else if (q.wajib) kurang.push(q.no);
+    }
+  });
+  if (kurang.length) fl._soal = 'Soal nomor ' + kurang.join(', ') + ' belum dijawab.';
+  if (Object.keys(fl).length) throw CC.galat('VALIDATION', fl._soal && Object.keys(fl).length === 1 ? fl._soal : 'Periksa isian.', fl);
+  var kunciT = 'aspt_' + (perangkat || kode + CC.norm(nama)), ts0 = CC.env.kv.get(kunciT);
+  if (ts0 && CC.env.now().getTime() - ts0 < 4000) throw CC.galat('RATE_LIMIT', 'Jawaban baru saja terkirim. Tunggu beberapa detik.');
+  CC.env.kv.put(kunciT, CC.env.now().getTime(), 60);
+  var semua = CC.env.db.all('ASPIRASI_JAWAB').filter(function (r) { return r.id_form === f.id && r.dihapus !== 'YA'; });
+  var lama = (perangkat && semua.filter(function (r) { return r.perangkat === perangkat; })[0]) || semua.filter(function (r) { return r.kode_opd === kode && CC.normNama(r.nama) === CC.normNama(nama) && (kode !== 'LAINNYA' || CC.norm(r.instansi_lain) === CC.norm(lain)); })[0];
+  var ts = CC.ts(), patch = { nama: nama, kode_opd: kode, instansi_lain: kode === 'LAINNYA' ? lain : '', jabatan: jab, jawaban: JSON.stringify(bersih), diperbarui: ts };
+  if (perangkat) patch.perangkat = perangkat;
+  var id;
+  if (lama) { id = lama.id; CC.env.db.update('ASPIRASI_JAWAB', id, patch); }
+  else { id = CC.id('ASJ'); CC.env.db.insert('ASPIRASI_JAWAB', [Object.assign({ id: id, id_form: f.id, perangkat: perangkat, waktu: ts, dihapus: '' }, patch)]); }
+  return { ref: id, ulang: !!lama, judul: f.judul };
 }};

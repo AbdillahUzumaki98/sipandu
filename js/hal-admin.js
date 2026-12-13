@@ -254,7 +254,7 @@ var Admin = {
     var warnaPeran = { SUPER_ADMIN: 'p-navy', PIMPINAN: 'p-lavender', PIC: 'p-lime', OPD: '' };
     var kunci = d.terkunci || [], kunciDari = function (uname) { return kunci.filter(function (k) { return k.username === uname; }); };
     var kiri = '<div class="kartu" style="padding:0;overflow:hidden"><div class="kartu-h" style="padding:20px 20px 0"><div><h3>Daftar Akun & Peran</h3><div class="sub">Atur peran pengguna, penugasan OPD, dan status aktif akses sistem.</div></div>' +
-      '<button class="kanan btn utama" data-aksi="tambah">' + I('userPlus') + 'Tambah Akun</button></div>' +
+      '<div class="kanan baris"><button class="btn" data-aksi="akun-kec" data-tip="Buat akun untuk 26 kecamatan: username namakecamatan.kedirikab, sandi awal namakecamatan@2026.">' + I('landmark') + 'Akun kecamatan</button><button class="btn utama" data-aksi="tambah">' + I('userPlus') + 'Tambah Akun</button></div></div>' +
       '<div class="chips" style="padding:0 20px 14px">' + [['SEMUA', 'Semua']].concat(K().peran.map(function (p) { return [p.kode, p.label]; })).map(function (x) { var n = x[0] === 'SEMUA' ? d.rows.length : d.rows.filter(function (u) { return u.peran === x[0]; }).length; return '<button class="chip' + (fp === x[0] ? ' aktif' : '') + '" data-fp="' + x[0] + '">' + e(x[1]) + ' <span class="n">' + n + '</span></button>'; }).join('') + '</div>' +
       '<div style="overflow-x:auto"><table class="tabel kartu-hp"><thead><tr><th>Pengguna</th><th>Peran</th><th>Penugasan OPD</th><th>Status Aktif</th><th style="text-align:right">Aksi</th></tr></thead><tbody>' +
       (tampil.length ? tampil.map(function (u, i) {
@@ -284,6 +284,24 @@ var Admin = {
     ctx.aksi('simpan-kunci', function () { var v = UI.bacaForm($('#f-kunci', ctx.el)); simpan('admin.pengaturanSimpan', { nilai: v }, { form: $('#f-kunci', ctx.el), sukses: 'Keamanan masuk disimpan', teks: 'Dikunci ' + v.LOGIN_KUNCI_MENIT + ' menit setelah ' + v.LOGIN_MAKS_GAGAL + ' kali gagal.' }).catch(function () { }); });
     ctx.on('click', '[data-fp]', function (ev, b) { st.fp = b.dataset.fp; st.halAkun = 1; Router.segarkanDiam(); });
     ctx.aksi('tambah', function () { modalAkun(null); });
+    ctx.aksi('akun-kec', function () {
+      var ada = d.rows.filter(function (u) { return u.sumber === 'KECAMATAN'; }).length;
+      UI.konfirmasi({ judul: 'Akun 26 kecamatan', ikon: 'landmark', jenis: 'info', ya: ada ? 'Lengkapi akun' : 'Buat akun',
+        teks: 'Username namakecamatan.kedirikab (mis. tarokan.kedirikab) dengan sandi awal namakecamatan@2026 (mis. tarokan@2026), peran Pengelola Data untuk kecamatan masing-masing. ' + (ada ? ada + ' akun kecamatan sudah ada dan sandinya tidak diubah.' : 'Unit kecamatan yang belum ada ikut dibuat.'),
+        tambahan: ada ? '<label class="baris" style="text-align:left;width:100%">' + F.saklar('reset', false, { data: 'data-reset' }) + '<span class="kecil">Kembalikan sandi semua akun kecamatan ke sandi awal</span></label>' : '',
+        ambil: function (el) { var r0 = $('[data-reset]', el); return { reset: r0 ? r0.checked : false }; } })
+        .then(function (pil) {
+          if (!pil) return;
+          simpan('admin.akunKecamatan', { reset: !!pil.reset }, { sukses: false }).then(function (r) {
+            UI.modal({ judul: 'Akun kecamatan siap', ikon: 'landmark', warna: 'mint', lebar: true, isi:
+              '<p style="margin:0 0 10px">' + r.akunBaru + ' akun baru' + (r.direset ? ' · ' + r.direset + ' sandi dikembalikan' : '') + (r.akunAda ? ' · ' + r.akunAda + ' sudah ada (sandi tidak diubah)' : '') + '. Sampaikan ke kecamatan dan minta mereka mengganti sandi setelah masuk pertama.</p>' +
+              '<div class="tabel-wrap" style="max-height:52vh;overflow:auto"><table class="tabel"><thead><tr><th>Kecamatan</th><th>Username</th><th>Sandi awal</th><th>Status</th></tr></thead><tbody>' +
+              r.daftar.map(function (x) { return '<tr><td>' + e(x.kecamatan) + '</td><td><code>' + e(x.username) + '</code></td><td>' + '<code>' + e(x.sandi) + '</code>' + (x.status === 'ADA' ? ' <span class="redup kecil">bila belum diganti</span>' : '') + '</td><td>' + (x.status === 'BARU' ? '<span class="pill k p-hijau">Baru</span>' : x.status === 'RESET' ? '<span class="pill k p-kuning">Direset</span>' : '<span class="pill k">Sudah ada</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>',
+              kaki: '<button class="btn" data-xls>' + I('download') + 'Excel</button><button class="btn utama" data-tutup>Selesai</button>',
+              saatBuka: function (m) { $('[data-xls]', m.el).onclick = function () { Ekspor.excel('Akun Kecamatan SIPANDU', [{ nama: 'Akun Kecamatan', kolom: ['Kecamatan', 'Username', 'Sandi awal', 'Status'], baris: r.daftar.map(function (x) { return [x.kecamatan, x.username, x.status === 'ADA' ? x.sandi + ' (bila belum diganti)' : x.sandi, x.status]; }) }]); }; } });
+          }, function () { });
+        });
+    });
     ctx.on('change', '[data-aktif]', function (ev, x) {
       var u = cari(x.dataset.aktif);
       simpan('admin.userAktif', { id: u.id, aktif: x.checked }, { overlay: false, sukses: x.checked ? 'Akun diaktifkan' : 'Akun dinonaktifkan', teks: u.nama + (x.checked ? '' : ' — sesinya diakhiri.') }).catch(function () { x.checked = !x.checked; });

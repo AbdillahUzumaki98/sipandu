@@ -2,7 +2,7 @@
    Aktif otomatis bila js/config.js belum berisi GAS_API_URL. Hanya untuk mencoba tampilan & alur; tidak ada WhatsApp/PDF Drive sungguhan. */
 'use strict';
 var Demo = (function () {
-  var KUNCI = 'sipandu_demo_v1', VERSI_DB = 3;
+  var KUNCI = 'sipandu_demo_v1', VERSI_DB = 4;
   var db = {}, idx = {}, kv = {}, rev = {}, seq = {}, nq = 0, rahasia = 'demo-rahasia-lokal';
   var akun = [
     { username: 'admin', password: 'admin123', label: 'Super Admin', ikon: 'shield' },
@@ -156,6 +156,30 @@ var Demo = (function () {
       tindak_lanjut: [{ aksi: 'Unggah metadata indikator ke portal Satu Data', pj: 'Dinkes', tenggat: '2027-01-31' }] }, 'USR-PIC');
     A('ba.finalkan', { opd: 'DINKES', kirim_wa: true }, 'USR-PIC');
     A('ba.simpan', { opd: 'BAPPEDA', tanggal_desk: CC.tgl(), perwakilan_nama: 'Agus Sudarmono', perwakilan_jabatan: 'Walidata Pendukung' }, 'USR-PIC');
+    CC.siapkanKecamatan();
+    /* contoh penjaringan aspirasi: formulir bawaan + 38 jawaban agar layar pantau & kesimpulan bisa dicoba */
+    var fa = A('asp.simpan', { judul: 'Penjaringan Aspirasi Pengelola Data 2027', tanggal: CC.tgl(), deskripsi: CC.aspTemplat().deskripsi }, 'USR-ADMIN');
+    if (fa) {
+      var HMB = ['Pengelola data merangkap tugas lain sehingga pemutakhiran sering tertunda.', 'Data dari desa dan unit kerja sering terlambat masuk, harus ditagih berulang kali.',
+        'Belum pernah ikut pelatihan metadata, jadi bingung mengisi definisi dan cara hitung.', 'Koordinasi antar bidang di internal masih kurang, tiap bidang punya format sendiri.',
+        'Jaringan internet kantor kecamatan sering putus saat mengunggah data.', 'Tidak ada anggaran khusus untuk kegiatan pendataan, honor petugas juga tidak ada.',
+        'SDM terbatas, hanya satu orang operator untuk semua data.', 'Jadwal permintaan data mendadak dan bersamaan dengan laporan lain.', 'Standar format dan satuan data belum seragam antarinstansi.',
+        'Pimpinan belum menganggap data sebagai prioritas sehingga dukungan kurang.', 'Sering terjadi mutasi pegawai, pengelola data baru harus belajar dari awal.'];
+      var REK = ['Walidata mengadakan bimtek rutin per triwulan dan menyediakan contoh SOP.', 'Bappeda menyelaraskan jadwal permintaan data dengan siklus perencanaan agar tidak mendadak.',
+        'BPS mendampingi penyusunan metadata dan uji konsistensi data prioritas.', 'Diskominfo menyediakan helpdesk WhatsApp untuk kendala SIPANDU.', 'Perlu Perbup tentang SK pengelola data di setiap perangkat daerah dan kecamatan.',
+        'BPS dan Walidata membuat forum bulanan untuk membahas data yang beririsan.', 'Bappeda memakai data dari portal Satu Data sebagai rujukan utama dokumen perencanaan.', 'Template daftar data dibuat seragam dan dikirim lebih awal.'];
+      var semuaOpd = db.OPD.map(function (o) { return o.kode; }), soalA = CC.aspSoal(CC.aspBagian(dbApi.get('ASPIRASI_FORM', fa.form.id))), acakN = 7;
+      var rnd = function () { acakN = (acakN * 9301 + 49297) % 233280; return acakN / 233280; };
+      for (var ia = 0; ia < 38; ia++) {
+        var jw = {}, cond = rnd() * 0.9 + 0.1;
+        soalA.forEach(function (q, k) {
+          if (q.jenis === 'ESAI') jw[q.id] = q.peran === 'HAMBATAN' ? HMB[Math.floor(rnd() * HMB.length)] : REK[Math.floor(rnd() * REK.length)];
+          else { var nOps = q.opsi.length, bobot = q.opsi[0].n === null ? rnd() : Math.min(0.999, Math.max(0, 1 - cond - (k % 3) * 0.08 + (rnd() - 0.5) * 0.5)); jw[q.id] = Math.min(nOps - 1, Math.floor(bobot * nOps)); }
+        });
+        CC.handle({ action: 'asp.isi', payload: { t: fa.form.token, nama: 'Peserta ' + (ia + 1), opd: semuaOpd[(ia * 7) % semuaOpd.length], jabatan: 'Pengelola Data', perangkat: 'demo-perangkat-' + ia, jawaban: jw } });
+      }
+      (db.ASPIRASI_JAWAB || []).forEach(function (r, i, a) { var w = CC.ts(new Date(Date.now() - (a.length - i) * 55 * 1000)); r.waktu = w; r.diperbarui = w; });
+    }
     CC.A['notif.kuras'].fn();
     /* sebar tanggal pembaruan agar grafik tren terlihat hidup */
     var n = 0; db.DATA_MASTER.forEach(function (r) { if (r.status !== 'BELUM') { var hari = 12 - (n++ % 12); r.diperbarui = CC.ts(new Date(Date.now() - hari * 864e5 - (n % 7) * 3600e3)); } });
