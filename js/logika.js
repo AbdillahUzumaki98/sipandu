@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.22', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.23', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -33,8 +33,8 @@ CC.SKEMA = {
   PENGATURAN: ['kunci', 'nilai', 'keterangan'],
   NOTIF_INAPP: ['id', 'untuk', 'jenis', 'modul', 'judul', 'isi', 'tautan', 'dibuat'],
   LOG_PERUBAHAN: ['id', 'waktu', 'user_id', 'user_nama', 'aksi', 'tabel', 'ref_id', 'kode_opd', 'ringkasan'],
-  ASPIRASI_FORM: ['id', 'judul', 'deskripsi', 'tanggal', 'bagian', 'token', 'status', 'dibuat', 'oleh', 'diperbarui', 'tutup_ts', 'dihapus'],
-  ASPIRASI_JAWAB: ['id', 'id_form', 'nama', 'kode_opd', 'instansi_lain', 'jabatan', 'jawaban', 'perangkat', 'waktu', 'diperbarui', 'dihapus'],
+  ASPIRASI_FORM: ['id', 'judul', 'deskripsi', 'tanggal', 'bagian', 'token', 'status', 'dibuat', 'oleh', 'diperbarui', 'tutup_ts', 'dihapus', 'setelan'],
+  ASPIRASI_JAWAB: ['id', 'id_form', 'nama', 'kode_opd', 'instansi_lain', 'jabatan', 'jawaban', 'perangkat', 'waktu', 'diperbarui', 'dihapus', 'kelompok'],
   ANTRIAN_NOTIF: ['id', 'kanal', 'tujuan', 'nama', 'pesan', 'event', 'ref_id', 'blast_id', 'status', 'percobaan', 'respon', 'dibuat',
     'dikirim', 'berkas']
 };
@@ -3161,6 +3161,85 @@ CC.ASP_HENTI = ('yang dan di ke dari untuk dengan atau ini itu pada dalam juga k
   + 'data instansi opd kecamatan dinas bagian kabupaten kediri pihak terkait sebagai secara terhadap antara lagi sendiri hanya bagi tentu baik mohon tolong '
   + 'lain awal dibuat membuat melalui dengan setiap masing beberapa dalam untuk bersamaan berulang kali').split(' ');
 
+/* Tema esai untuk formulir mitra pembangunan (Forum TSLP/CSR) */
+CC.ASP_TEMA_TSLP = [
+  ['Mekanisme & kanal pelaporan', /lapor|pelaporan|kanal|mekanisme|format|template|aplikasi|sistem|online|daring|satu pintu/i],
+  ['Regulasi & kepastian hukum', /regulasi|perbup|perda|peraturan|aturan|payung hukum|kebijakan|kepastian|legal|mou|nota kesepahaman/i],
+  ['Data & pemetaan kebutuhan wilayah', /data|pemetaan|peta|kebutuhan|sasaran|lokasi|wilayah|desa|prioritas daerah|by name/i],
+  ['Koordinasi & sinkronisasi program', /koordinasi|sinkron|selaras|komunikasi|forum|pertemuan|rapat|jejaring|satu meja|tumpang/i],
+  ['Kolaborasi & co-funding', /kolaborasi|konsorsium|co-?funding|patungan|gabung|bersama|sinergi|kemitraan|mitra|keroyok/i],
+  ['Apresiasi & publikasi', /apresiasi|penghargaan|award|publikasi|media|liputan|branding|pengakuan|sertifikat/i],
+  ['Kesehatan, gizi & stunting', /stunting|gizi|kesehatan|posyandu|sanitasi|jamban|rumah sakit/i],
+  ['Pendidikan & SDM', /pendidikan|beasiswa|sekolah|pelatihan|sdm|vokasi|keterampilan|magang/i],
+  ['UMKM, ekonomi & pertanian', /umkm|usaha|ekonomi|pertanian|petani|agribisnis|pemasaran|kreatif|koperasi/i],
+  ['Lingkungan, infrastruktur & bencana', /lingkungan|sampah|penghijauan|bencana|air bersih|infrastruktur|jalan|rumah tidak layak|rtlh/i],
+  ['Monitoring, evaluasi & dampak', /monitoring|evaluasi|dampak|monev|keberlanjutan|indikator|terukur|laporan dampak/i],
+  ['Perizinan & fasilitasi', /izin|perizinan|fasilitasi|kemudahan|birokrasi|prosedur|cepat/i]
+];
+CC.ASP_TEMA_SET = { DATA: CC.ASP_TEMA, TSLP: CC.ASP_TEMA_TSLP };
+
+/* Setelan formulir: siapa pesertanya & cara menganalisis.
+   instansi: OPD = daftar perangkat daerah + kecamatan · DAFTAR = daftar buatan admin (+ Lainnya) · BEBAS = peserta menulis sendiri
+   analisis: DATA = indeks kesiapan + rekomendasi Walidata/Bappeda/BPS · UMUM = sebaran jawaban + tema masukan (tanpa skor) */
+CC.ASP_SETELAN0 = { analisis: 'DATA', tema: 'DATA', instansi: 'OPD', daftar: [], kelompok: [], labelInstansi: '' };
+CC.aspRapikanSetelan = function (s) {
+  s = s && typeof s === 'object' ? s : {};
+  var daftar = function (a, n) { var seen = {}; return (Array.isArray(a) ? a : String(a || '').split(/\n/)).map(function (x) { return CC.str(x, 120); }).filter(function (x) { var k = CC.norm(x); if (!x || seen[k]) return false; seen[k] = 1; return true; }).slice(0, n); };
+  var o = {
+    analisis: s.analisis === 'UMUM' ? 'UMUM' : 'DATA',
+    tema: CC.ASP_TEMA_SET[s.tema] ? s.tema : (s.analisis === 'UMUM' ? 'TSLP' : 'DATA'),
+    instansi: s.instansi === 'DAFTAR' || s.instansi === 'BEBAS' ? s.instansi : 'OPD',
+    daftar: daftar(s.daftar, 300), kelompok: daftar(s.kelompok, 12), labelInstansi: CC.str(s.labelInstansi, 60)
+  };
+  if (o.instansi === 'DAFTAR' && !o.daftar.length) throw CC.galat('VALIDATION', 'Daftar instansi masih kosong. Tulis satu nama per baris, atau pilih "Peserta menulis sendiri".');
+  return o;
+};
+CC.aspSetelan = function (f) { var s = {}; try { s = JSON.parse((f && f.setelan) || '{}') || {}; } catch (e) { s = {}; } try { return CC.aspRapikanSetelan(s); } catch (e) { return Object.assign({}, CC.ASP_SETELAN0); } };
+
+/* Templat siap pakai: Forum TSLP/CSR Kabupaten Kediri */
+CC.aspTemplatTslp = function () {
+  var q = function (k, jenis, teks, opsi, o) {
+    o = o || {};
+    return { id: CC.aspKode('Q'), kriteria: k, jenis: jenis, teks: teks, bantu: o.bantu || '', wajib: o.wajib !== false, pihak: '', rek: '', peran: '',
+      opsi: (opsi || []).map(function (t) { var lain = /^Lainnya/.test(t); return { t: t, n: null, lain: lain }; }) };
+  };
+  return {
+    judul: 'Forum TSLP Kabupaten Kediri ' + ((CC.APP && CC.APP.tahunDesk) || 2026) + ': Pemetaan Program & Aspirasi',
+    deskripsi: 'Terima kasih atas kontribusi Bapak/Ibu bagi pembangunan Kabupaten Kediri. Jawaban dipakai untuk memetakan program CSR/TSLP dan menyiapkan bahan Dialog bersama Bupati Kediri.',
+    setelan: { analisis: 'UMUM', tema: 'TSLP', instansi: 'BEBAS', daftar: [], labelInstansi: 'Nama perusahaan / instansi',
+      kelompok: ['Perusahaan swasta', 'BUMN / BUMD', 'Perbankan / lembaga keuangan', 'Rumah sakit', 'Perguruan tinggi / akademisi', 'Media', 'Asosiasi / ormas', 'Lainnya'] },
+    bagian: [
+      { id: CC.aspKode('B'), judul: 'Pemetaan Pelaporan & Program', jenis: 'PILIHAN', kriteria: ['Status pelaporan', 'Bidang prioritas', 'Bentuk kolaborasi'], soal: [
+        q('Status pelaporan', 'PILIHAN', 'Bagaimana status pelaporan realisasi program CSR/TSLP instansi/perusahaan Bapak/Ibu kepada Pemkab Kediri di tahun 2026?', [
+          'Sudah melaporkan secara berkala/resmi.',
+          'Program sudah berjalan, namun belum dilaporkan secara formal (membutuhkan panduan/kanal pelaporan).',
+          'Sedang dalam tahap rekapitulasi internal untuk dilaporkan akhir tahun.',
+          'Berperan sebagai mitra non-korporasi (Asosiasi/Media/Akademisi/Ormas) yang mendukung melalui kolaborasi non-dana/pendampingan.'], { bantu: 'Pilih satu.' }),
+        q('Bidang prioritas', 'CENTANG', 'Bidang prioritas apa yang menjadi fokus utama program CSR/TSLP atau kontribusi instansi Bapak/Ibu saat ini?', [
+          'Pendidikan, Beasiswa, & Peningkatan SDM',
+          'Kesehatan, Gizi, & Penanganan Stunting',
+          'Pemberdayaan UMKM, Ekonomi Kreatif, & Pertanian/Agribisnis',
+          'Lingkungan Hidup, Infrastruktur Sosial, & Kebencanaan',
+          'Sosial Keagamaan, Budaya, & Pariwisata',
+          'Lainnya'], { bantu: 'Boleh pilih lebih dari satu.' }),
+        q('Bentuk kolaborasi', 'CENTANG', 'Dalam skema Forum TSLP ke depan, bentuk kolaborasi apa yang paling relevan bagi instansi Bapak/Ibu?', [
+          'Sinkronisasi dengan Pemkab Kediri: Menyelaraskan program CSR perusahaan dengan program prioritas daerah.',
+          'Konsorsium / Co-Funding Antar-Perusahaan: Menggabungkan sumber daya dengan perusahaan/lembaga lain untuk proyek berdampak besar.',
+          'Sinergi Lintas Ekosistem: Bermitra dengan Rumah Sakit, Perguruan Tinggi, Media, atau Asosiasi/Ormas dalam eksekusi lapangan.',
+          'Pertukaran Informasi & Jejaring: Cukup membutuhkan pembaruan data kebutuhan wilayah dari Pemkab Kediri.'], { bantu: 'Boleh pilih lebih dari satu.' })
+      ] },
+      { id: CC.aspKode('B'), judul: 'Aspirasi & Usulan Strategis', jenis: 'ESAI', kriteria: ['Usulan untuk Pemkab Kediri', 'Ide sinergi & isu Executive Dialogue'], soal: [
+        q('Usulan untuk Pemkab Kediri', 'ESAI', 'Usulan / masukan kepada Pemerintah Kabupaten Kediri: apakah ada harapan, dukungan regulasi/fasilitasi, atau kemudahan mekanisme pelaporan TSLP yang Bapak/Ibu harapkan dari Pemkab Kediri?', null, { wajib: false, bantu: 'Jawaban singkat, 1–2 kalimat.' }),
+        q('Ide sinergi & isu Executive Dialogue', 'ESAI', 'Ide sinergi antar-instansi / isu untuk Executive Dialogue: apakah ada gagasan kolaborasi konkret antar-anggota Forum TSLP atau topik khusus yang ingin Bapak/Ibu angkat pada sesi Dialog bersama Bupati Kediri hari ini?', null, { wajib: false, bantu: 'Jawaban singkat.' })
+      ] }
+    ]
+  };
+};
+CC.ASP_PRESET = {
+  DATA: function () { var t = CC.aspTemplat(); t.setelan = Object.assign({}, CC.ASP_SETELAN0); return t; },
+  TSLP: CC.aspTemplatTslp
+};
+
 /* huruf pertama kecil kecuali singkatan (KAK, SOP, SIPANDU tetap) */
 CC.aspKecil = function (t) { t = String(t || ''); return /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; };
 CC.aspKode = function (p) { return p + CC.env.uuid().replace(/-/g, '').slice(0, 6).toUpperCase(); };
@@ -3208,14 +3287,16 @@ CC.aspRapikan = function (bagian) {
     var bid = /^B[A-Z0-9]{3,10}$/.test(b.id) && !idB[b.id] ? b.id : CC.aspKode('B'); idB[bid] = 1;
     var judul = CC.str(b.judul, 120); if (!judul) throw CC.galat('VALIDATION', 'Judul bagian ' + (i + 1) + ' belum diisi.');
     var soal = (Array.isArray(b.soal) ? b.soal : []).map(function (q, j) {
-      var jenis = q.jenis === 'ESAI' ? 'ESAI' : 'PILIHAN', teks = CC.str(q.teks, CC.ASP_BATAS.teks);
+      var jenis = q.jenis === 'ESAI' ? 'ESAI' : q.jenis === 'CENTANG' ? 'CENTANG' : 'PILIHAN', teks = CC.str(q.teks, CC.ASP_BATAS.teks);
       if (!teks) throw CC.galat('VALIDATION', 'Teks soal ' + (j + 1) + ' pada bagian "' + judul + '" belum diisi.');
       var qid = /^Q[A-Z0-9]{3,10}$/.test(q.id) && !idQ[q.id] ? q.id : CC.aspKode('Q'); idQ[qid] = 1;
       var o = { id: qid, kriteria: CC.str(q.kriteria, 120), jenis: jenis, teks: teks, bantu: CC.str(q.bantu, 240), wajib: q.wajib !== false, pihak: CC.ASP_PIHAK.indexOf(q.pihak) >= 0 ? q.pihak : '', rek: CC.str(q.rek, 300), opsi: [], peran: '' };
-      if (jenis === 'PILIHAN') {
+      if (jenis !== 'ESAI') {
         o.opsi = (Array.isArray(q.opsi) ? q.opsi : []).map(function (x) {
-          var n = x.n === null || x.n === '' || x.n === undefined ? null : Math.round(Number(x.n));
-          return { t: CC.str(x.t, 160), n: n === null || isNaN(n) ? null : Math.max(0, Math.min(3, n)) };
+          var n = jenis === 'CENTANG' || x.n === null || x.n === '' || x.n === undefined ? null : Math.round(Number(x.n));
+          var r = { t: CC.str(x.t, 160), n: n === null || isNaN(n) ? null : Math.max(0, Math.min(3, n)) };
+          if (x.lain === true) r.lain = true;
+          return r;
         }).filter(function (x) { return x.t; });
         if (o.opsi.length < 2) throw CC.galat('VALIDATION', 'Soal "' + teks.slice(0, 50) + '" perlu minimal 2 pilihan jawaban.');
         if (o.opsi.length > CC.ASP_BATAS.opsi) throw CC.galat('VALIDATION', 'Maksimal ' + CC.ASP_BATAS.opsi + ' pilihan per soal.');
@@ -3241,14 +3322,14 @@ CC.aspSoal = function (bagian) {
 CC.aspJawaban = function (idForm) {
   return CC.env.db.all('ASPIRASI_JAWAB').filter(function (r) { return r.id_form === idForm && r.dihapus !== 'YA'; }).map(function (r) {
     var j = {}; try { j = JSON.parse(r.jawaban || '{}') || {}; } catch (e) { j = {}; }
-    return { id: r.id, nama: r.nama, kode: r.kode_opd, lain: r.instansi_lain, jabatan: r.jabatan, j: j, waktu: r.diperbarui || r.waktu, masuk: r.waktu };
+    return { id: r.id, nama: r.nama, kode: r.kode_opd, lain: r.instansi_lain, jabatan: r.jabatan, kel: r.kelompok || '', j: j, waktu: r.diperbarui || r.waktu, masuk: r.waktu };
   });
 };
-CC.aspMenit = function (bagian) { var s = CC.aspSoal(bagian), pg = s.filter(function (q) { return q.jenis === 'PILIHAN'; }).length; return Math.max(2, Math.round(pg * 0.4 + (s.length - pg) * 1.5 + 1)); };
+CC.aspMenit = function (bagian) { var s = CC.aspSoal(bagian), pg = s.filter(function (q) { return q.jenis !== 'ESAI'; }).length; return Math.max(2, Math.round(pg * 0.4 + (s.length - pg) * 1.5 + 1)); };
 CC.aspRingkas = function (f, n) {
-  var b = CC.aspBagian(f), s = CC.aspSoal(b);
-  return { id: f.id, judul: f.judul, deskripsi: f.deskripsi, tanggal: f.tanggal, status: f.status, token: f.token, dibuat: f.dibuat, oleh: f.oleh, diperbarui: f.diperbarui,
-    jumlah: n === undefined ? CC.aspJawaban(f.id).length : n, bagianN: b.length, pg: s.filter(function (q) { return q.jenis === 'PILIHAN'; }).length, esai: s.filter(function (q) { return q.jenis === 'ESAI'; }).length, menit: CC.aspMenit(b) };
+  var b = CC.aspBagian(f), s = CC.aspSoal(b), st = CC.aspSetelan(f);
+  return { id: f.id, mode: st.analisis, instansiMode: st.instansi, judul: f.judul, deskripsi: f.deskripsi, tanggal: f.tanggal, status: f.status, token: f.token, dibuat: f.dibuat, oleh: f.oleh, diperbarui: f.diperbarui,
+    jumlah: n === undefined ? CC.aspJawaban(f.id).length : n, bagianN: b.length, pg: s.filter(function (q) { return q.jenis !== 'ESAI'; }).length, esai: s.filter(function (q) { return q.jenis === 'ESAI'; }).length, menit: CC.aspMenit(b) };
 };
 CC.aspByToken = function (t) {
   t = CC.str(t, 64);
@@ -3264,13 +3345,18 @@ CC.aspKategori = function (v) { return v === null ? '' : v >= 80 ? 'Baik' : v >=
 
 /* ---------- hitung statistik (dipakai pantau langsung & kesimpulan) */
 CC.aspHitung = function (f, rows) {
-  var bagian = CC.aspBagian(f), soal = CC.aspSoal(bagian), now = CC.env.now().getTime();
+  var bagian = CC.aspBagian(f), soal = CC.aspSoal(bagian), now = CC.env.now().getTime(), st = CC.aspSetelan(f);
   var hs = soal.map(function (q) {
     var o = { id: q.id, no: q.no, bagian: q.bagian, jenis: q.jenis, teks: q.teks, kriteria: q.kriteria, pendek: q.kriteria || q.teks.slice(0, 60), pihak: q.pihak, rek: q.rek, peran: q.peran, n: 0, indeks: null };
-    if (q.jenis === 'PILIHAN') {
-      o.opsi = q.opsi.map(function (x) { return { t: x.t, n: x.n, jml: 0 }; }); o.dinilai = q.opsi.some(function (x) { return x.n !== null; });
-      var jml = 0, skor = 0, nskor = 0;
-      rows.forEach(function (r) { var v = r.j[q.id]; if (v === undefined || v === null || v === '') return; v = Number(v); var op = o.opsi[v]; if (!op) return; op.jml++; jml++; if (op.n !== null) { skor += op.n; nskor++; } });
+    if (q.jenis !== 'ESAI') {
+      o.opsi = q.opsi.map(function (x) { return { t: x.t, n: q.jenis === 'CENTANG' ? null : x.n, jml: 0, lain: !!x.lain }; }); o.dinilai = q.jenis === 'PILIHAN' && q.opsi.some(function (x) { return x.n !== null; });
+      var jml = 0, skor = 0, nskor = 0; o.isianLain = [];
+      rows.forEach(function (r) {
+        var v = r.j[q.id]; if (v === undefined || v === null || v === '') return;
+        var arr = (Array.isArray(v) ? v : [v]).map(Number).filter(function (i) { return o.opsi[i]; }); if (!arr.length) return;
+        jml++;
+        arr.forEach(function (i) { var op = o.opsi[i]; op.jml++; if (q.jenis === 'PILIHAN' && op.n !== null) { skor += op.n; nskor++; } if (op.lain && r.j[q.id + '_l']) o.isianLain.push(CC.str(r.j[q.id + '_l'], 160)); });
+      });
       o.n = jml; o.indeks = nskor ? Math.round(skor / nskor / 3 * 100) : null;
       o.opsi.forEach(function (x) { x.persen = jml ? Math.round(x.jml / jml * 100) : 0; });
       var dom = o.opsi.slice().sort(function (a, b) { return b.jml - a.jml; })[0]; o.dominan = dom && dom.jml ? dom : null;
@@ -3294,7 +3380,8 @@ CC.aspHitung = function (f, rows) {
   /* aliran per menit (60 menit terakhir) untuk grafik denyut */
   var denyut = []; for (var m = 0; m < 30; m++) denyut.push(0);
   rows.forEach(function (r) { var t = Date.parse(String(r.masuk).replace(' ', 'T') + '+07:00'); if (isNaN(t)) return; var idx2 = 29 - Math.floor((now - t) / 120000); if (idx2 >= 0 && idx2 < 30) denyut[idx2]++; });
-  return { bagian: hb, soal: hs, indeks: indeks, kategori: CC.aspKategori(indeks), total: rows.length, unit: Object.keys(unit).length, grup: grup, totOpd: totOpd, totKec: totKec, denyut: denyut };
+  var kel = st.kelompok.map(function (l) { var n = rows.filter(function (r) { return r.kel === l; }).length; return { l: l, n: n, persen: rows.length ? Math.round(n / rows.length * 100) : 0 }; });
+  return { mode: st.analisis, instansiMode: st.instansi, kel: kel, bagian: hb, soal: hs, indeks: indeks, kategori: CC.aspKategori(indeks), total: rows.length, unit: Object.keys(unit).length, grup: grup, totOpd: totOpd, totKec: totKec, denyut: denyut };
 };
 
 /* ---------- analisis teks esai */
@@ -3328,8 +3415,54 @@ CC.aspKutip = function (isian, maks) {
   return out;
 };
 
+/* ringkas teks pilihan panjang: "Sinkronisasi dengan Pemkab Kediri: Menyelaraskan…" → "Sinkronisasi dengan Pemkab Kediri" */
+CC.aspPendekOpsi = function (t) { t = String(t || '').replace(/\.$/, ''); var i = t.indexOf(':'); if (i >= 8 && i <= 70) return t.slice(0, i);
+  if (t.length > 80) { var tanpa = t.replace(/\s*\([^)]*\)/g, '').trim(); if (tanpa.length >= 15) t = tanpa; } return t.length > 80 ? t.slice(0, 77).replace(/\s+\S*$/, '') + '…' : t; };
+CC.aspKesimpulanUmum = function (f, rows, h) {
+  var st = CC.aspSetelan(f), tema = CC.ASP_TEMA_SET[st.tema] || CC.ASP_TEMA_TSLP, pctS = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+  var temaDari = function (isian) { var n = isian.length; return tema.map(function (t) { var c = isian.filter(function (x) { return t[1].test(x.t); }); return { label: t[0], n: c.length, persen: n ? Math.round(c.length / n * 100) : 0, contoh: CC.aspKutip(c, 2) }; }).filter(function (t) { return t.n; }).sort(function (a, b) { return b.n - a.n; }); };
+  var pg = h.soal.filter(function (q) { return q.jenis !== 'ESAI'; }), esai = h.soal.filter(function (q) { return q.jenis === 'ESAI'; });
+  var narasi = [];
+  if (!h.total) narasi.push('Belum ada jawaban yang masuk. Kesimpulan akan tersusun otomatis begitu peserta mulai mengisi.');
+  else {
+    var kelIsi = h.kel.filter(function (k) { return k.n; }).sort(function (a, b) { return b.n - a.n; });
+    narasi.push('Sebanyak ' + h.total + ' responden dari ' + h.unit + ' perusahaan/instansi mengisi formulir' + (kelIsi.length ? ', terdiri atas ' + kelIsi.map(function (k) { return CC.aspKecil(k.l) + ' (' + k.n + ')'; }).join(', ') : '') + '.');
+    pg.forEach(function (q) {
+      if (!q.n) return;
+      var urut = q.opsi.filter(function (x) { return x.jml; }).sort(function (a, b) { return b.jml - a.jml; });
+      if (!urut.length) return;
+      var kal = q.pendek + ': ';
+      if (q.jenis === 'CENTANG') {
+        kal += 'paling banyak dipilih "' + CC.aspPendekOpsi(urut[0].t) + '" (' + pctS(urut[0].jml, q.n) + '% responden)';
+        var ikut = urut.slice(1, 3).filter(function (x) { return pctS(x.jml, q.n) >= 20; });
+        if (ikut.length) kal += ', disusul ' + ikut.map(function (x) { return '"' + CC.aspPendekOpsi(x.t) + '" (' + pctS(x.jml, q.n) + '%)'; }).join(' dan ');
+      } else {
+        kal += pctS(urut[0].jml, q.n) + '% responden memilih "' + CC.aspPendekOpsi(urut[0].t) + '"';
+        if (urut[1] && pctS(urut[1].jml, q.n) >= 20) kal += ', sedangkan ' + pctS(urut[1].jml, q.n) + '% memilih "' + CC.aspPendekOpsi(urut[1].t) + '"';
+      }
+      if (q.isianLain.length) kal += '. Isian lainnya: ' + CC.aspKutip(q.isianLain.map(function (t) { return { t: t }; }), 4).join('; ');
+      narasi.push(kal + '.');
+    });
+    esai.forEach(function (q) {
+      if (!q.n) return;
+      var tm = temaDari(q.isian);
+      narasi.push(q.pendek + ' (' + q.n + ' responden menulis): ' + (tm.length ? 'paling sering menyangkut ' + tm.slice(0, 3).map(function (t) { return CC.aspKecil(t.label) + ' (' + t.n + ')'; }).join(', ') + '.' : 'masukan beragam; lihat kutipan di bawah.'));
+    });
+  }
+  var lihat = {}, peserta = [];
+  rows.slice().sort(function (a, b) { return String(a.masuk).localeCompare(String(b.masuk)); }).forEach(function (r) { var nm = CC.aspInstansi(r.kode, r.lain).nama, k = CC.norm(nm); if (lihat[k]) return; lihat[k] = 1; peserta.push({ nama: nm, kel: r.kel || '' }); });
+  var semuaIsian = [].concat.apply([], esai.map(function (q) { return q.isian; }));
+  return {
+    mode: 'UMUM', form: CC.aspRingkas(f, rows.length), dibuat: CC.ts(), total: h.total, unit: h.unit, kel: h.kel, narasi: narasi, indeks: null,
+    soal: pg.map(function (q) { return { id: q.id, no: q.no, jenis: q.jenis, teks: q.teks, pendek: q.pendek, n: q.n, opsi: q.opsi.map(function (x) { return { t: x.t, pendek: CC.aspPendekOpsi(x.t), jml: x.jml, persen: q.n ? Math.round(x.jml / q.n * 100) : 0, lain: x.lain }; }), lain: CC.aspKutip(q.isianLain.map(function (t) { return { t: t }; }), 20) }; }),
+    esai: esai.map(function (q) { return { id: q.id, no: q.no, teks: q.teks, pendek: q.pendek, n: q.n, tema: temaDari(q.isian), kutipan: CC.aspKutip(q.isian, 8), kata: CC.aspKata(q.isian, 18) }; }),
+    kata: CC.aspKata(semuaIsian, 30), peserta: peserta
+  };
+};
 CC.aspKesimpulan = function (f, rows) {
-  var h = CC.aspHitung(f, rows), pg = h.soal.filter(function (q) { return q.jenis === 'PILIHAN'; }), esai = h.soal.filter(function (q) { return q.jenis === 'ESAI'; });
+  var h = CC.aspHitung(f, rows);
+  if (h.mode === 'UMUM') return CC.aspKesimpulanUmum(f, rows, h);
+  var pg = h.soal.filter(function (q) { return q.jenis !== 'ESAI'; }), esai = h.soal.filter(function (q) { return q.jenis === 'ESAI'; });
   var dinilai = pg.filter(function (q) { return q.indeks !== null && q.n; }).sort(function (a, b) { return a.indeks - b.indeks; });
   var bagNilai = h.bagian.filter(function (b) { return b.indeks !== null; }).slice().sort(function (a, b) { return b.indeks - a.indeks; });
   var hamb = esai.filter(function (q) { return q.peran === 'HAMBATAN'; }), reks = esai.filter(function (q) { return q.peran === 'REKOMENDASI'; }), lain = esai.filter(function (q) { return !q.peran; });
@@ -3395,9 +3528,9 @@ CC.A['asp.list'] = { peran: R_ADMIN, fn: function () {
 }};
 CC.A['asp.get'] = { peran: R_ADMIN, fn: function (ctx, p) {
   var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
-  var o = CC.aspRingkas(f); o.bagian = CC.aspBagian(f); return o;
+  var o = CC.aspRingkas(f); o.bagian = CC.aspBagian(f); o.setelan = CC.aspSetelan(f); return o;
 }};
-CC.A['asp.templat'] = { peran: R_ADMIN, fn: function () { return CC.aspTemplat(); } };
+CC.A['asp.templat'] = { peran: R_ADMIN, fn: function (ctx, p) { return (CC.ASP_PRESET[p && p.preset] || CC.ASP_PRESET.DATA)(); } };
 CC.A['asp.susun'] = { peran: R_ADMIN, fn: function (ctx, p) {
   var b = Array.isArray(p.bagian) ? p.bagian : [];
   if (b.length > CC.ASP_BATAS.bagian) throw CC.galat('VALIDATION', 'Maksimal ' + CC.ASP_BATAS.bagian + ' bagian.');
@@ -3410,15 +3543,18 @@ CC.A['asp.simpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
   if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa isian.', f);
   var lama = p.id ? CC.aspForm(p.id) : null;
   if (p.id && !lama) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
-  var bagian = p.bagian ? CC.aspRapikan(p.bagian) : lama ? CC.aspBagian(lama) : CC.aspTemplat().bagian;
-  var ts = CC.ts(), patch = { judul: judul, deskripsi: CC.str(p.deskripsi, 600), tanggal: tgl, bagian: JSON.stringify(bagian), diperbarui: ts }, id;
+  var tpl = !lama && !p.bagian ? (CC.ASP_PRESET[p.preset] || CC.ASP_PRESET.DATA)() : null;
+  var bagian = p.bagian ? CC.aspRapikan(p.bagian) : lama ? CC.aspBagian(lama) : CC.aspRapikan(tpl.bagian);
+  var setelan = p.setelan ? CC.aspRapikanSetelan(p.setelan) : lama ? CC.aspSetelan(lama) : CC.aspRapikanSetelan(tpl.setelan);
+  var desk = p.deskripsi !== undefined ? CC.str(p.deskripsi, 600) : tpl ? tpl.deskripsi : '';
+  var ts = CC.ts(), patch = { judul: judul, deskripsi: desk, tanggal: tgl, bagian: JSON.stringify(bagian), setelan: JSON.stringify(setelan), diperbarui: ts }, id;
   if (lama) { id = lama.id; CC.env.db.update('ASPIRASI_FORM', id, patch); }
   else {
     id = CC.id('ASP');
     CC.env.db.insert('ASPIRASI_FORM', [Object.assign({ id: id, token: CC.env.sandiAcak(24), status: 'BUKA', dibuat: ts, oleh: ctx.user.nama, tutup_ts: '', dihapus: '' }, patch)]);
   }
   CC.log(ctx, 'asp.simpan', 'ASPIRASI_FORM', id, '', (lama ? 'Mengubah' : 'Membuat') + ' formulir aspirasi "' + judul + '"');
-  var o = CC.aspRingkas(CC.env.db.get('ASPIRASI_FORM', id)); o.bagian = bagian; return { form: o };
+  var o = CC.aspRingkas(CC.env.db.get('ASPIRASI_FORM', id)); o.bagian = bagian; o.setelan = setelan; return { form: o };
 }};
 CC.A['asp.status'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
   var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
@@ -3438,8 +3574,8 @@ CC.A['asp.pantau'] = { peran: R_ADMIN, fn: function (ctx, p) {
   var feed = []; h.soal.filter(function (q) { return q.jenis === 'ESAI'; }).forEach(function (q) { q.isian.forEach(function (x) { feed.push({ t: x.t.length > 220 ? x.t.slice(0, 217).replace(/\s+\S*$/, '') + '…' : x.t, w: x.w, no: q.no, pendek: q.pendek }); }); });
   feed.sort(function (a, b) { return String(b.w).localeCompare(String(a.w)); });
   var terbaru = rows.slice().sort(function (a, b) { return String(b.masuk).localeCompare(String(a.masuk)); }).slice(0, 8).map(function (r) { var i = CC.aspInstansi(r.kode, r.lain); return { id: r.id, instansi: i.singkatan, grup: i.grup, w: r.masuk }; });
-  h.soal.forEach(function (q) { delete q.isian; delete q.rek; });
-  return { form: CC.aspRingkas(f, rows.length), total: h.total, unit: h.unit, grup: h.grup, totOpd: h.totOpd, totKec: h.totKec, indeks: h.indeks, kategori: h.kategori,
+  h.soal.forEach(function (q) { delete q.isian; delete q.rek; delete q.isianLain; });
+  return { form: CC.aspRingkas(f, rows.length), mode: h.mode, instansiMode: h.instansiMode, kel: h.kel, total: h.total, unit: h.unit, grup: h.grup, totOpd: h.totOpd, totKec: h.totKec, indeks: h.indeks, kategori: h.kategori,
     bagian: h.bagian, soal: h.soal, denyut: h.denyut, feed: feed.slice(0, 12), terbaru: terbaru, terakhir: terbaru.length ? terbaru[0].w : '', ts: CC.ts() };
 }};
 CC.A['asp.kesimpulan'] = { peran: R_ADMIN, fn: function (ctx, p) {
@@ -3449,9 +3585,9 @@ CC.A['asp.kesimpulan'] = { peran: R_ADMIN, fn: function (ctx, p) {
 CC.A['asp.jawaban'] = { peran: R_ADMIN, fn: function (ctx, p) {
   var f = CC.aspForm(p.id); if (!f) throw CC.galat('NOT_FOUND', 'Formulir tidak ditemukan.');
   var soal = CC.aspSoal(CC.aspBagian(f));
-  return { form: CC.aspRingkas(f), soal: soal.map(function (q) { return { id: q.id, no: q.no, jenis: q.jenis, teks: q.teks, opsi: (q.opsi || []).map(function (x) { return x.t; }) }; }),
+  return { form: CC.aspRingkas(f), setelan: CC.aspSetelan(f), soal: soal.map(function (q) { return { id: q.id, no: q.no, jenis: q.jenis, teks: q.teks, opsi: (q.opsi || []).map(function (x) { return x.t; }) }; }),
     rows: CC.aspJawaban(f.id).sort(function (a, b) { return String(b.masuk).localeCompare(String(a.masuk)); }).map(function (r) {
-      var i = CC.aspInstansi(r.kode, r.lain); return { id: r.id, nama: r.nama, jabatan: r.jabatan, kode: r.kode, instansi: i.nama, singkatan: i.singkatan, grup: i.grup, waktu: r.masuk, diubah: r.waktu !== r.masuk ? r.waktu : '', j: r.j };
+      var i = CC.aspInstansi(r.kode, r.lain); return { id: r.id, nama: r.nama, jabatan: r.jabatan, kel: r.kel, kode: r.kode, instansi: i.nama, singkatan: i.singkatan, grup: i.grup, waktu: r.masuk, diubah: r.waktu !== r.masuk ? r.waktu : '', j: r.j };
     }) };
 }};
 CC.A['asp.hapusJawaban'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
@@ -3465,25 +3601,34 @@ CC.A['asp.hapusJawaban'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) 
 CC.A['asp.form'] = { publik: true, fn: function (ctx, p) {
   var f = CC.aspByToken(p.t);
   if (!f) throw CC.galat('NOT_FOUND', 'Tautan formulir tidak berlaku. Pindai ulang QR yang ditampilkan panitia.');
-  var bagian = CC.aspBagian(f).map(function (b) { return { id: b.id, judul: b.judul, jenis: b.jenis, kriteria: b.kriteria, soal: b.soal.map(function (q) { return { id: q.id, jenis: q.jenis, teks: q.teks, bantu: q.bantu, wajib: q.wajib, opsi: (q.opsi || []).map(function (x) { return x.t; }) }; }) }; });
+  var st = CC.aspSetelan(f);
+  var bagian = CC.aspBagian(f).map(function (b) { return { id: b.id, judul: b.judul, jenis: b.jenis, kriteria: b.kriteria, soal: b.soal.map(function (q) { var lain = []; (q.opsi || []).forEach(function (x, i) { if (x.lain) lain.push(i); }); return { id: q.id, jenis: q.jenis, teks: q.teks, bantu: q.bantu, wajib: q.wajib, opsi: (q.opsi || []).map(function (x) { return x.t; }), lain: lain }; }) }; });
   return { form: { id: f.id, judul: f.judul, deskripsi: f.deskripsi, tanggal: f.tanggal, terbuka: f.status === 'BUKA', menit: CC.aspMenit(CC.aspBagian(f)) }, bagian: bagian,
-    instansi: CC.opdSemua().map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, kec: CC.isKec(o.kode) }; }), penyelenggara: CC.setting('NAMA_INSTANSI') };
+    peserta: { instansi: st.instansi, daftar: st.instansi === 'DAFTAR' ? st.daftar : [], kelompok: st.kelompok, labelInstansi: st.labelInstansi },
+    instansi: st.instansi === 'OPD' ? CC.opdSemua().map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, kec: CC.isKec(o.kode) }; }) : [], penyelenggara: CC.setting('NAMA_INSTANSI') };
 }};
 CC.A['asp.isi'] = { publik: true, tulis: true, fn: function (ctx, p) {
   var f = CC.aspByToken(p.t);
   if (!f) throw CC.galat('NOT_FOUND', 'Tautan formulir tidak berlaku. Pindai ulang QR yang ditampilkan panitia.');
   if (f.status !== 'BUKA') throw CC.galat('CONFLICT', 'Formulir "' + f.judul + '" sudah ditutup. Terima kasih atas partisipasi Anda.');
-  var fl = {}, nama = CC.str(p.nama, 120), kode = CC.str(p.opd, 40), lain = CC.str(p.instansi_lain, 120), jab = CC.str(p.jabatan, 120);
+  var st = CC.aspSetelan(f), fl = {}, nama = CC.str(p.nama, 120), kode = CC.str(p.opd, 40), lain = CC.str(p.instansi_lain, 120), jab = CC.str(p.jabatan, 120), kel = CC.str(p.kelompok, 120);
+  if (st.instansi !== 'OPD') { kode = 'LAINNYA'; if (lain.length < 2) fl.instansi_lain = 'Tulis nama ' + (CC.aspKecil(st.labelInstansi) || 'instansi') + '.'; }
+  if (st.kelompok.length) { var kk = st.kelompok.filter(function (x) { return CC.norm(x) === CC.norm(kel); })[0]; if (kk) kel = kk; else fl.kelompok = 'Pilih kelompok.'; } else kel = '';
   var perangkat = /^[A-Za-z0-9-]{8,64}$/.test(String(p.perangkat || '')) ? String(p.perangkat) : '';
   if (nama.length < 3) fl.nama = 'Tulis nama Anda.';
-  if (kode === 'LAINNYA') { if (lain.length < 3) fl.instansi_lain = 'Tulis nama instansi.'; }
-  else if (!CC.opdByKode(kode)) fl.opd = 'Pilih instansi.';
+  if (st.instansi === 'OPD') { if (kode === 'LAINNYA') { if (lain.length < 3) fl.instansi_lain = 'Tulis nama instansi.'; } else if (!CC.opdByKode(kode)) fl.opd = 'Pilih instansi.'; }
   var soal = CC.aspSoal(CC.aspBagian(f)), jw = p.jawaban && typeof p.jawaban === 'object' ? p.jawaban : {}, bersih = {}, kurang = [];
   soal.forEach(function (q) {
     var v = jw[q.id];
-    if (q.jenis === 'PILIHAN') {
-      var i = v === '' || v === null || v === undefined ? -1 : Math.round(Number(v));
-      if (i >= 0 && i < q.opsi.length) bersih[q.id] = i; else if (q.wajib) kurang.push(q.no);
+    if (q.jenis === 'PILIHAN' || q.jenis === 'CENTANG') {
+      var pilih = (Array.isArray(v) ? v : v === '' || v === null || v === undefined ? [] : [v]).map(function (x) { return Math.round(Number(x)); })
+        .filter(function (x, k, a) { return x >= 0 && x < q.opsi.length && a.indexOf(x) === k; });
+      if (q.jenis === 'PILIHAN') pilih = pilih.slice(0, 1);
+      if (!pilih.length) { if (q.wajib) kurang.push(q.no); return; }
+      var tl = CC.str(jw[q.id + '_l'], 160), pakaiLain = pilih.some(function (x) { return q.opsi[x].lain; });
+      if (pakaiLain && tl.length < 2) { kurang.push(q.no + ' (isian lainnya)'); return; }
+      bersih[q.id] = q.jenis === 'PILIHAN' ? pilih[0] : pilih.sort(function (a, b) { return a - b; });
+      if (pakaiLain) bersih[q.id + '_l'] = tl;
     } else {
       var t = CC.str(v, CC.ASP_BATAS.esai);
       if (t.length >= 3) bersih[q.id] = t; else if (q.wajib) kurang.push(q.no);
@@ -3496,7 +3641,7 @@ CC.A['asp.isi'] = { publik: true, tulis: true, fn: function (ctx, p) {
   CC.env.kv.put(kunciT, CC.env.now().getTime(), 60);
   var semua = CC.env.db.all('ASPIRASI_JAWAB').filter(function (r) { return r.id_form === f.id && r.dihapus !== 'YA'; });
   var lama = (perangkat && semua.filter(function (r) { return r.perangkat === perangkat; })[0]) || semua.filter(function (r) { return r.kode_opd === kode && CC.normNama(r.nama) === CC.normNama(nama) && (kode !== 'LAINNYA' || CC.norm(r.instansi_lain) === CC.norm(lain)); })[0];
-  var ts = CC.ts(), patch = { nama: nama, kode_opd: kode, instansi_lain: kode === 'LAINNYA' ? lain : '', jabatan: jab, jawaban: JSON.stringify(bersih), diperbarui: ts };
+  var ts = CC.ts(), patch = { nama: nama, kode_opd: kode, instansi_lain: kode === 'LAINNYA' ? lain : '', jabatan: jab, kelompok: kel, jawaban: JSON.stringify(bersih), diperbarui: ts };
   if (perangkat) patch.perangkat = perangkat;
   var id;
   if (lama) { id = lama.id; CC.env.db.update('ASPIRASI_JAWAB', id, patch); }

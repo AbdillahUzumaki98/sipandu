@@ -1601,3 +1601,59 @@ body.asp-pg-on { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .asp-bar i, .naik, .asp-chip.baru, .asp-kutip.baru, .aspi-centang { animation: none !important; transition: none !important; } }
 
 .asp-bag-v b.asp-bag-esai { font-size: 15px; min-width: 0; color: var(--ink); }
+
+/* ===================== v1.0.23 · Formulir mitra (Forum TSLP), kotak centang, isian "Lainnya" ===================== */
+.asp-ed-o { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.asp-ed-o > .input { flex: 1 1 220px; min-width: 0; }
+.asp-ed-o > .select { width: 178px; flex: 0 0 auto; }
+.asp-ed-lain { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 9px; border: 1px dashed var(--garis); border-radius: 10px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.asp-ed-lain input { accent-color: var(--navy); margin: 0; }
+.asp-ed-set { margin-top: 14px; padding: 14px; border-radius: 14px; background: #F7F7F4; border: 1px solid var(--garis); }
+.asp-preset { display: grid; gap: 8px; }
+.asp-preset-k { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px; border: 1.5px solid var(--garis); border-radius: 14px; cursor: pointer; transition: border-color .15s, background .15s; }
+.asp-preset-k input { position: absolute; opacity: 0; pointer-events: none; }
+.asp-preset-k b { display: block; font-size: 14.5px; }
+.asp-preset-k small { display: block; margin-top: 2px; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
+.asp-preset-k.aktif { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); background: #FBFDF2; }
+.asp-preset-k:has(input:focus-visible) { outline: 3px solid rgba(214,247,107,.9); outline-offset: 2px; }
+
+.aspi-opsi.centang .aspi-o-b { border-radius: 8px; }
+.aspi-opsi.centang .aspi-o.pilih .aspi-o-b::after { content: '✓'; font-size: 16px; }
+.aspi-lain { margin-top: 8px; }
+.aspi-lain .input { height: 48px; font-size: 15px; border-color: var(--navy); }
+.aspi-kel { display: flex; flex-wrap: wrap; gap: 8px; }
+.aspi-kel-o { position: relative; padding: 9px 14px; border: 1.5px solid var(--garis); border-radius: 999px; background: #fff; font-size: 14px; line-height: 1.3; cursor: pointer; transition: all .15s; }
+.aspi-kel-o input { position: absolute; opacity: 0; pointer-events: none; }
+.aspi-kel-o.pilih { border-color: var(--navy); background: var(--navy); color: var(--lime); }
+.aspi-kel-o:has(input:focus-visible) { outline: 3px solid rgba(214,247,107,.9); outline-offset: 2px; }
+.field.salah .aspi-kel-o { border-color: #F3B4B4; }
+
+.asp-kel { display: grid; gap: 5px; margin-top: 8px; }
+.asp-kel-r { display: grid; grid-template-columns: minmax(0, 1fr) 64px 22px; gap: 8px; align-items: center; font-size: 12.5px; }
+.asp-kel-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asp-kel-r b { text-align: right; font-variant-numeric: tabular-nums; }
+.asp-kes-hero-u { grid-template-columns: 250px minmax(0, 1fr); }
+.asp-kes-angka { display: grid; gap: 16px; align-content: start; }
+.asp-kes-angka > div > b { display: block; font: 700 46px/1 var(--f-judul); color: var(--navy); }
+.asp-kes-angka > div > span { font-size: 13px; color: var(--ink-2); }
+.asp-kes-kel { display: flex; flex-wrap: wrap; gap: 6px; }
+.asp-kes-u { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.asp-kes-q-h { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
+.asp-kes-q-h b { display: block; font-size: 15px; }
+.asp-kes-q-h .redup { display: block; margin-top: 2px; }
+.asp-kes-q-o { display: grid; gap: 10px; }
+.asp-kes-o-t { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; font-size: 13.5px; line-height: 1.35; }
+.asp-kes-o-t span { min-width: 0; }
+.asp-kes-o small { font-size: 11.5px; }
+.asp-kes-lain { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--garis); }
+.asp-kes-lain .chips { margin-top: 6px; }
+.asp-kes-esai-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; }
+.panggung .asp-kes-angka > div > b { color: var(--lime); }
+.panggung .asp-kes-angka > div > span { color: inherit; opacity: .75; }
+@media (max-width: 900px) { .asp-kes-hero-u, .asp-kes-esai-g, .asp-kes-u { grid-template-columns: minmax(0, 1fr); } .asp-kes-angka { grid-template-columns: repeat(2, minmax(0, 1fr)); } .asp-kes-kel { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .asp-ed-o > .select { width: 100%; } }
+@media (max-width: 560px) { .asp-ed-simpan { flex-wrap: wrap; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } .asp-ed-simpan > span { flex: 1 1 100%; } .asp-ed-simpan .btn.utama { flex: 1; justify-content: center; } }
+.asp-papan.umum .asp-o-t { white-space: normal; overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.asp-papan.umum .asp-o { align-items: center; }
+.panggung .asp-chip.lain { background: rgba(255,190,140,.16); color: #FFD9B8; }
+.panggung .asp-kes-kel .asp-chip { background: rgba(214,247,107,.14); color: #E8FBB0; }
