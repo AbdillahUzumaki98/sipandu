@@ -69,6 +69,8 @@ var Epss = {
   /* halaman pembungkus: daftar → tahun → isi */
   halaman: function (id, isi) {
     return function (ctx, h) {
+      // di server asli logika.js dimuat belakangan (mode demo sudah memuatnya); muat dulu lalu tampilkan ulang
+      if (typeof CC === 'undefined' || !CC.EPSS_KERANGKA) { Ekspor.logika().then(function () { Router.tampilkan({ diam: true }); }, function (er) { UI.galat(er); }); return UI.kerangka('daftar'); }
       var daftar = h[0];
       if (!daftar.tahun.length) { Epss.pasang(ctx, daftar, null); return Epss.kosong(daftar); }
       var t = Epss.tahun(daftar), g = h[1];
