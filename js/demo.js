@@ -2,7 +2,7 @@
    Aktif otomatis bila js/config.js belum berisi GAS_API_URL. Hanya untuk mencoba tampilan & alur; tidak ada WhatsApp/PDF Drive sungguhan. */
 'use strict';
 var Demo = (function () {
-  var KUNCI = 'sipandu_demo_v1', VERSI_DB = 4;
+  var KUNCI = 'sipandu_demo_v1', VERSI_DB = 5;
   var db = {}, idx = {}, kv = {}, rev = {}, seq = {}, nq = 0, rahasia = 'demo-rahasia-lokal';
   var akun = [
     { username: 'admin', password: 'admin123', label: 'Super Admin', ikon: 'shield' },
@@ -157,6 +157,7 @@ var Demo = (function () {
     A('ba.finalkan', { opd: 'DINKES', kirim_wa: true }, 'USR-PIC');
     A('ba.simpan', { opd: 'BAPPEDA', tanggal_desk: CC.tgl(), perwakilan_nama: 'Agus Sudarmono', perwakilan_jabatan: 'Walidata Pendukung' }, 'USR-PIC');
     CC.siapkanKecamatan();
+    CC.siapkanEpss();
     /* contoh penjaringan aspirasi: formulir bawaan + 38 jawaban agar layar pantau & kesimpulan bisa dicoba */
     var fa = A('asp.simpan', { judul: 'Penjaringan Aspirasi Pengelola Data 2027', tanggal: CC.tgl(), deskripsi: CC.aspTemplat().deskripsi }, 'USR-ADMIN');
     if (fa) {

@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.23';
+var VERSI = '1.0.24';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -675,7 +675,8 @@ var Shell = {
     app.innerHTML =
       '<aside class="sidebar" aria-label="Navigasi utama"><div class="merek"><div class="logo">' + I('landmark') + '</div><div class="nama">SIPANDU<small>Pemkab Kediri</small></div>' +
       '<button class="btn-ciut" data-ciut title="Sembunyikan/tampilkan menu" aria-label="Ciutkan menu">' + I(ciut ? 'panelOpen' : 'panelClose') + '</button></div>' +
-      '<nav class="nav">' + b.menu.map(function (m) { return '<a href="#/' + m.id + '" data-menu="' + m.id + '" title="' + e(m.label) + '">' + I(m.ikon) + '<span>' + e(m.label) + '</span>' + (m.id === 'notifikasi' || m.id === 'usulan' || m.id === 'hadir' ? '<em class="lencana" data-badge="' + m.id + '" hidden></em><i class="titik-notif" data-titik="' + m.id + '" hidden></i>' : '') + '</a>'; }).join('') + '</nav>' +
+      '<nav class="nav">' + b.menu.map(function (m) { var a = '<a href="#/' + m.id + '" data-menu="' + m.id + '" title="' + e(m.label) + '">' + I(m.ikon) + '<span>' + e(m.label) + '</span>' + (m.sub ? I('chevD', 'kecil nav-panah') : '') + (m.id === 'notifikasi' || m.id === 'usulan' || m.id === 'hadir' ? '<em class="lencana" data-badge="' + m.id + '" hidden></em><i class="titik-notif" data-titik="' + m.id + '" hidden></i>' : '') + '</a>';
+        return m.sub ? '<div class="nav-grup" data-grup="' + m.id + '">' + a + '<div class="nav-sub">' + m.sub.map(function (s) { return '<a href="#/' + s.id + '" data-sub="' + s.id + '">' + e(s.label) + '</a>'; }).join('') + '</div></div>' : a; }).join('') + '</nav>' +
       '<div class="sb-kaki" id="sb-kaki"></div></aside>' +
       '<main class="konten"><div class="kepala"><div class="judul"><h1 id="judul"></h1><div class="sub" id="subjudul"></div></div><div class="alat">' +
       '<div class="cari-global">' + I('search') + '<input id="cari" type="search" placeholder="Cari…" autocomplete="off" aria-label="Cari"></div>' +
@@ -706,6 +707,7 @@ var Shell = {
   },
   aktifkan: function (id, def) {
     var induk = def.induk || (id === 'kalender' ? 'data' : id); $$('[data-menu]').forEach(function (a) { a.classList.toggle('aktif', a.dataset.menu === induk); });
+    $$('[data-grup]').forEach(function (g) { g.classList.toggle('buka', g.dataset.grup === induk); }); $$('[data-sub]').forEach(function (a) { a.classList.toggle('aktif', a.dataset.sub === id); });
     var nb = $$('.nav-bawah [data-menu]').some(function (a) { return a.classList.contains('aktif'); });
     $('[data-lainnya]').classList.toggle('aktif', !nb);
     var judul = typeof def.judul === 'function' ? def.judul() : def.judul, sub = typeof def.sub === 'function' ? def.sub() : (def.sub || '');
