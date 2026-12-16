@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.26';
+var VERSI = '1.0.27';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -675,7 +675,7 @@ var Shell = {
     app.innerHTML =
       '<aside class="sidebar" aria-label="Navigasi utama"><div class="merek"><div class="logo">' + I('landmark') + '</div><div class="nama">SIPANDU<small>Pemkab Kediri</small></div>' +
       '<button class="btn-ciut" data-ciut title="Sembunyikan/tampilkan menu" aria-label="Ciutkan menu">' + I(ciut ? 'panelOpen' : 'panelClose') + '</button></div>' +
-      '<nav class="nav">' + b.menu.map(function (m) { var a = '<a href="#/' + m.id + '" data-menu="' + m.id + '" title="' + e(m.label) + '">' + I(m.ikon) + '<span>' + e(m.label) + '</span>' + (m.sub ? I('chevD', 'kecil nav-panah') : '') + (m.id === 'notifikasi' || m.id === 'usulan' || m.id === 'hadir' ? '<em class="lencana" data-badge="' + m.id + '" hidden></em><i class="titik-notif" data-titik="' + m.id + '" hidden></i>' : '') + '</a>';
+      '<nav class="nav">' + b.menu.map(function (m) { m.sub = null; var a = '<a href="#/' + m.id + '" data-menu="' + m.id + '" title="' + e(m.label) + '">' + I(m.ikon) + '<span>' + e(m.label) + '</span>' + (m.sub ? I('chevD', 'kecil nav-panah') : '') + (m.id === 'notifikasi' || m.id === 'usulan' || m.id === 'hadir' ? '<em class="lencana" data-badge="' + m.id + '" hidden></em><i class="titik-notif" data-titik="' + m.id + '" hidden></i>' : '') + '</a>';
         return m.sub ? '<div class="nav-grup" data-grup="' + m.id + '">' + a + '<div class="nav-sub">' + m.sub.map(function (s) { return '<a href="#/' + s.id + '" data-sub="' + s.id + '">' + e(s.label) + '</a>'; }).join('') + '</div></div>' : a; }).join('') + '</nav>' +
       '<div class="sb-kaki" id="sb-kaki"></div></aside>' +
       '<main class="konten"><div class="kepala"><div class="judul"><h1 id="judul"></h1><div class="sub" id="subjudul"></div></div><div class="alat">' +
