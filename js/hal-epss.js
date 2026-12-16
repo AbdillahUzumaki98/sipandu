@@ -21,6 +21,7 @@ var Epss = {
   kepala: function (id, daftar, g) {
     var pilih = '<label class="ep-tahun">' + I('calendar', 'kecil') + '<span>Tahun EPSS</span><select class="select k" data-epss-tahun aria-label="Filter tahun EPSS">' + daftar.tahun.map(function (t) { return '<option value="' + t.tahun + '"' + (t.tahun === g.tahun ? ' selected' : '') + '>' + t.tahun + (t.ips !== null ? ' · IPS ' + Epss.angka(t.ips) : '') + '</option>'; }).join('') + '</select></label>';
     var alat = g.bolehUbah ? '<button class="btn k" data-aksi="ep-kelola">' + I('settings', 'kecil') + 'Lokus & target</button><button class="btn k" data-aksi="ep-baru">' + I('plus', 'kecil') + 'Tahun baru</button>' : '';
+    if (g.admin) alat += '<button class="btn k" data-aksi="ep-akses">' + I('users', 'kecil') + 'Kelola akses</button>';
     var lokus = '<div class="ep-lokus">' + g.lokus.map(function (l, i) { return '<span class="ep-lokus-c" title="' + e(l.nama + (l.kegiatan ? ' · ' + l.kegiatan : '')) + '"><i style="background:' + Epss.LOKUS_W[i % Epss.LOKUS_W.length] + '"></i><b>' + e(Epss.singkat(l)) + '</b><span>' + e(l.kegiatan || l.nama) + '</span></span>'; }).join('') +
       (g.lokusTahun ? '<span class="redup kecil">Lokus kegiatan tahun ' + e(g.lokusTahun) + '</span>' : '') + '</div>';
     var nav = '<nav class="chips ep-subnav" aria-label="Sub-menu Evaluasi EPSS">' + Epss.SUB.map(function (s) { return '<a class="chip' + (s[0] === id ? ' aktif' : '') + '" href="#/' + s[0] + '">' + I(s[2], 'kecil') + s[1] + '</a>'; }).join('') + '</nav>';
@@ -28,6 +29,7 @@ var Epss = {
   },
   kosong: function (daftar) {
     var cta = daftar.bolehUbah ? (daftar.seed.length ? '<button class="btn utama" data-aksi="ep-impor" data-tahun="' + daftar.seed[0] + '">' + I('upload') + 'Muat data EPSS ' + daftar.seed[0] + ' dari ceklist</button> ' : '') + '<button class="btn" data-aksi="ep-baru">' + I('plus') + 'Buat tahun baru</button>' : '';
+    if (daftar.admin) cta += ' <button class="btn" data-aksi="ep-akses">' + I('users') + 'Kelola akses</button>';
     return '<div class="kartu">' + UI.kosong('data', 'Belum ada data Evaluasi EPSS', daftar.seed.length ? 'Data awal EPSS ' + daftar.seed[0] + ' (LKE 38 indikator, rekap, bukti dukung, catatan pemeriksaan, hasil koordinasi) siap dimuat.' : 'Buat tahun evaluasi untuk mulai menilai 38 indikator.', cta) + '</div>';
   },
   /* pasang aksi umum: ganti tahun, impor, tahun baru, kelola lokus */
@@ -36,6 +38,47 @@ var Epss = {
     ctx.aksi('ep-impor', function (ev, b) { simpan('epss.impor', { tahun: Number(b.dataset.tahun) }, { sukses: 'Data EPSS dimuat', teks: '38 indikator beserta rekap, bukti dukung, dan catatan.', render: false }).then(function (r) { HST.epssTahun = r.tahun; Router.tampilkan({ diam: true }); }, function () { }); });
     ctx.aksi('ep-baru', function () { Epss.formTahun(daftar, null); });
     ctx.aksi('ep-kelola', function () { Epss.formTahun(daftar, g); });
+    ctx.aksi('ep-akses', function () { Epss.formAkses(); });
+  },
+  /* Super Admin: tentukan siapa yang boleh melihat / mengelola Evaluasi EPSS */
+  formAkses: function () {
+    var ov = UI.memuat('Mengambil daftar pengguna…');
+    T('epss.akses', {}, { diam: true }).then(function (d) {
+      ov.selesai();
+      var lv = {}, awal = {}, cari = '', saring = 'SEMUA';
+      d.pengguna.forEach(function (u) { lv[u.id] = u.level; awal[u.id] = u.level; });
+      var m = UI.modal({ judul: 'Kelola akses Evaluasi EPSS', ikon: 'users', warna: 'lime', lebar: true,
+        isi: '<div class="ep-akses"><p class="redup kecil" style="margin:0">Super Admin selalu punya akses penuh. ' + (d.diatur ? 'Hanya pengguna di bawah ini yang melihat menu Evaluasi EPSS.' : 'Saat ini berlaku bawaan: <b>Pimpinan</b> melihat dan <b>PIC</b> mengelola. Setelah disimpan, hanya pengguna yang Anda pilih yang punya akses.') + '</p>' +
+          '<div class="ep-akses-bar"><input class="input" type="search" placeholder="Cari nama, username, jabatan, atau OPD" aria-label="Cari pengguna" data-ak-cari>' +
+          '<nav class="chips" data-ak-saring>' + [['SEMUA', 'Semua'], ['AKSES', 'Punya akses'], ['PIMPINAN', 'Pimpinan'], ['PIC', 'PIC'], ['OPD', 'OPD & kecamatan']].map(function (c) { return '<button type="button" class="chip' + (c[0] === 'SEMUA' ? ' aktif' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</nav></div>' +
+          '<div class="ep-akses-ring" data-ak-ring></div><div class="ep-akses-daftar" data-ak-daftar></div></div>',
+        kaki: (d.diatur ? '<button class="btn" data-ak-reset style="margin-right:auto">Kembalikan ke bawaan</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>' + I('save') + 'Simpan akses</button>' });
+      var box = $('[data-ak-daftar]', m.el), ring = $('[data-ak-ring]', m.el);
+      function ringkas() { var l = 0, k = 0; d.pengguna.forEach(function (u) { if (lv[u.id] === 'LIHAT') l++; else if (lv[u.id] === 'KELOLA') k++; }); ring.innerHTML = '<b>' + (l + k) + '</b> pengguna punya akses · ' + k + ' mengelola · ' + l + ' hanya melihat'; }
+      function gambar() {
+        var q = cari.toLowerCase(), ls = d.pengguna.filter(function (u) {
+          if (saring === 'AKSES' && lv[u.id] === 'TIDAK') return false;
+          if (saring === 'PIMPINAN' && u.peran !== 'PIMPINAN') return false; if (saring === 'PIC' && u.peran !== 'PIC') return false; if (saring === 'OPD' && u.peran !== 'OPD') return false;
+          return !q || (u.nama + ' ' + u.username + ' ' + u.jabatan + ' ' + u.opd + ' ' + u.peranLabel).toLowerCase().indexOf(q) >= 0;
+        });
+        box.innerHTML = ls.length ? ls.map(function (u) {
+          return '<div class="ep-akses-b"><div class="ep-akses-n"><b>' + e(u.nama) + '</b><span class="redup kecil">' + e(u.peranLabel + (u.opd ? ' · ' + u.opd : '') + (u.jabatan ? ' · ' + u.jabatan : '') + ' · ' + u.username) + '</span></div>' +
+            '<select class="select k" data-ak="' + e(u.id) + '" aria-label="Akses ' + e(u.nama) + '"><option value="TIDAK"' + (lv[u.id] === 'TIDAK' ? ' selected' : '') + '>Tanpa akses</option><option value="LIHAT"' + (lv[u.id] === 'LIHAT' ? ' selected' : '') + '>Hanya melihat</option>' + (u.bisaKelola ? '<option value="KELOLA"' + (lv[u.id] === 'KELOLA' ? ' selected' : '') + '>Melihat & mengelola</option>' : '') + '</select></div>';
+        }).join('') : '<p class="redup" style="padding:18px 4px;margin:0">Tidak ada pengguna yang cocok.</p>';
+        ringkas();
+      }
+      m.el.addEventListener('input', function (ev) { if (ev.target.matches('[data-ak-cari]')) { cari = ev.target.value; gambar(); } });
+      m.el.addEventListener('change', function (ev) { var x = ev.target.closest('[data-ak]'); if (x) { lv[x.dataset.ak] = x.value; ringkas(); } });
+      m.el.addEventListener('click', function (ev) { var c = ev.target.closest('[data-f]'); if (!c) return; saring = c.dataset.f; $$('[data-f]', m.el).forEach(function (b) { b.classList.toggle('aktif', b === c); }); gambar(); });
+      gambar();
+      $('[data-ok]', m.el).onclick = function () {
+        var daftar = d.pengguna.filter(function (u) { return d.diatur ? lv[u.id] !== awal[u.id] : true; }).map(function (u) { return { id: u.id, level: lv[u.id] }; });
+        simpan('epss.aksesSimpan', { daftar: daftar }, { sukses: 'Akses Evaluasi EPSS disimpan', render: false }).then(function () { m.tutup(); Router.tampilkan({ diam: true }); }, function () { });
+      };
+      var br = $('[data-ak-reset]', m.el); if (br) br.onclick = function () {
+        UI.konfirmasi({ judul: 'Kembalikan ke akses bawaan?', teks: 'Pimpinan hanya melihat dan PIC mengelola. Pilihan akses per pengguna dihapus.', ya: 'Kembalikan' }).then(function (ok) { if (ok) simpan('epss.aksesReset', {}, { sukses: 'Akses dikembalikan ke bawaan', render: false }).then(function () { m.tutup(); Router.tampilkan({ diam: true }); }, function () { }); });
+      };
+    }, function (er) { ov.selesai(); UI.galat(er); });
   },
   formTahun: function (daftar, g) {
     var baru = !g, th = baru ? (daftar.tahun.length ? daftar.tahun[0].tahun + 1 : new Date().getFullYear()) : g.tahun;

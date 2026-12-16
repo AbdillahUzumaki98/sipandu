@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.25', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.26', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -36,6 +36,7 @@ CC.SKEMA = {
   ASPIRASI_FORM: ['id', 'judul', 'deskripsi', 'tanggal', 'bagian', 'token', 'status', 'dibuat', 'oleh', 'diperbarui', 'tutup_ts', 'dihapus', 'setelan'],
   EPSS_TAHUN: ['id', 'tahun', 'lokus', 'lokus_tahun', 'target', 'catatan', 'dibuat', 'diperbarui', 'oleh', 'dihapus'],
   EPSS_IND: ['id', 'tahun', 'kode', 'nilai', 'tingkat', 'rekom', 'catatan', 'perbaikan', 'up', 'periksa', 'perbaikan_ok', 'link', 'diperbarui', 'oleh'],
+  EPSS_AKSES: ['id', 'pengguna_id', 'level', 'diperbarui', 'oleh'],
   EPSS_CATATAN: ['id', 'tahun', 'jenis', 'kode', 'lokus', 'judul', 'tanggal', 'isi', 'urut', 'diperbarui', 'oleh', 'dihapus'],
   ASPIRASI_JAWAB: ['id', 'id_form', 'nama', 'kode_opd', 'instansi_lain', 'jabatan', 'jawaban', 'perangkat', 'waktu', 'diperbarui', 'dihapus', 'kelompok'],
   ANTRIAN_NOTIF: ['id', 'kanal', 'tujuan', 'nama', 'pesan', 'event', 'ref_id', 'blast_id', 'status', 'percobaan', 'respon', 'dibuat',
@@ -62,9 +63,7 @@ CC.MENU = [
   { id: 'kak', label: 'Desk KAK', ikon: 'clipboard', peran: R_SEMUA, bawah: 1 },
   { id: 'geo', label: 'Data Geospasial', pendek: 'Geospasial', ikon: 'map', peran: R_SEMUA },
   { id: 'hadir', label: 'Daftar Hadir', ikon: 'clipCheck', peran: R_PETUGAS },
-  { id: 'epss', label: 'Evaluasi EPSS', pendek: 'EPSS', ikon: 'award', peran: R_PANTAU, sub: [
-    { id: 'epss', label: 'Ringkasan IPS' }, { id: 'epss-lke', label: 'Penilaian LKE' }, { id: 'epss-rekap', label: 'Rekap & Rekomendasi' },
-    { id: 'epss-bukti', label: 'Bukti Dukung & Perbaikan' }, { id: 'epss-periksa', label: 'Catatan Pemeriksaan' }, { id: 'epss-koordinasi', label: 'Hasil Koordinasi' }] },
+  { id: 'epss', label: 'Evaluasi EPSS', pendek: 'EPSS', ikon: 'award', peran: R_SEMUA },   // tampil hanya untuk yang diberi akses (lihat CC.epssAkses)
   { id: 'aspirasi', label: 'Penjaringan Aspirasi', pendek: 'Aspirasi', ikon: 'megaphone', peran: R_ADMIN },
   { id: 'usulan', label: 'Usulan Perubahan', ikon: 'filePen', peran: R_SEMUA },
   { id: 'ba', label: 'Berita Acara', ikon: 'fileText', peran: R_SEMUA },
@@ -805,7 +804,7 @@ CC.A['auth.boot'] = { peran: R_SEMUA, fn: function (ctx) {
   var u = CC.penggunaById(ctx.user.id) || (ctx.user.id === 'darurat' ? CC.penggunaDarurat() : null);
   if (!CC.aktif(u)) throw CC.galat('AUTH_REQUIRED', 'Akun tidak aktif. Silakan masuk kembali.');
   var diampu = CC.diampu(u);
-  var menu = CC.MENU.filter(function (m) { return m.peran === R_SEMUA || m.peran.indexOf(u.peran) >= 0; })
+  var menu = CC.MENU.filter(function (m) { return (m.peran === R_SEMUA || m.peran.indexOf(u.peran) >= 0) && (m.id !== 'epss' || CC.epssAkses(u).lihat); })
     .map(function (m) { return { id: m.id, label: m.label, pendek: m.pendek || m.label, ikon: m.ikon, bawah: !!m.bawah, sub: m.sub || null }; });
   var opd = CC.opdSemua().filter(function (o) { return u.peran !== 'OPD' || o.kode === u.kode_opd; })
     .map(function (o) { return { kode: o.kode, nama: o.nama, singkatan: o.singkatan, diampu: diampu.indexOf(o.kode) >= 0 }; });
@@ -3734,11 +3733,67 @@ CC.epssRingkasTahun = function (t) {
   var lokus = CC.epssLokus(t), h = CC.epssHitung(lokus, (function () { var m = CC.epssIndRows(t.tahun), o = {}; Object.keys(m).forEach(function (k) { o[k] = CC.epssIndOut(m[k]); }); return o; })());
   return { tahun: Number(t.tahun), lokus: lokus, lokusTahun: t.lokus_tahun || '', target: t.target === '' || t.target === undefined ? null : Number(t.target), ips: h[CC.EPSS_INSTANSI].ips, predikat: h[CC.EPSS_INSTANSI].predikat };
 };
-CC.A['epss.daftar'] = { peran: R_PANTAU, fn: function (ctx) {
-  var rows = CC.env.db.all('EPSS_TAHUN').filter(function (r) { return !r.dihapus; }).sort(function (a, b) { return Number(b.tahun) - Number(a.tahun); });
-  return { tahun: rows.map(CC.epssRingkasTahun), seed: Object.keys(CC.EPSS_SEED).map(Number).filter(function (t) { return !rows.some(function (r) { return Number(r.tahun) === t; }); }), bolehUbah: R_PETUGAS.indexOf(ctx.user.peran) >= 0 };
+/* ---------- hak akses halaman Evaluasi EPSS ----------
+   Super Admin selalu boleh mengelola dan menentukan siapa saja yang boleh melihat/mengelola (tabel EPSS_AKSES).
+   Sebelum Super Admin pernah mengatur, berlaku bawaan: Pimpinan melihat, PIC mengelola. Setelah diatur (baris penanda __atur), hanya pengguna di daftar. */
+CC.EPSS_AKSES_PENANDA = '__atur';
+CC.epssAkses = function (u) {
+  var tidak = { lihat: false, kelola: false, admin: false };
+  if (!u) return tidak;
+  if (u.peran === 'SUPER_ADMIN') return { lihat: true, kelola: true, admin: true };
+  var rows = CC.env.db.all('EPSS_AKSES'), diatur = rows.some(function (r) { return r.pengguna_id === CC.EPSS_AKSES_PENANDA && r.level === 'ATUR'; });
+  var tulis = !!(CC.PERAN[u.peran] && CC.PERAN[u.peran].tulis);
+  if (!diatur) return { lihat: u.peran === 'PIMPINAN' || u.peran === 'PIC', kelola: u.peran === 'PIC', admin: false };
+  var r = rows.filter(function (x) { return x.pengguna_id === u.id; })[0];
+  if (!r || (r.level !== 'LIHAT' && r.level !== 'KELOLA')) return tidak;
+  return { lihat: true, kelola: r.level === 'KELOLA' && tulis, admin: false };
+};
+CC.epssPastikan = function (ctx, ubah) {
+  var ak = CC.epssAkses(ctx.user);
+  if (!ak.lihat || (ubah && !ak.kelola)) throw CC.galat('FORBIDDEN', ubah ? 'Anda tidak memiliki hak mengelola data Evaluasi EPSS.' : 'Anda tidak memiliki akses ke Evaluasi EPSS.');
+  return ak;
+};
+/* daftar pengguna + level akses saat ini (untuk layar "Kelola akses") */
+CC.A['epss.akses'] = { peran: R_ADMIN, fn: function () {
+  var rows = CC.env.db.all('EPSS_AKSES'), peta = {}, diatur = false;
+  rows.forEach(function (r) { if (r.pengguna_id === CC.EPSS_AKSES_PENANDA) diatur = r.level === 'ATUR'; else peta[r.pengguna_id] = r.level; });
+  var pengguna = CC.env.db.all('PENGGUNA').filter(function (u) { return CC.aktif(u) && u.peran !== 'SUPER_ADMIN'; }).map(function (u) {
+    var o = u.kode_opd ? CC.opdByKode(u.kode_opd) : null, tulis = !!(CC.PERAN[u.peran] && CC.PERAN[u.peran].tulis);
+    var level = diatur ? (peta[u.id] === 'LIHAT' || peta[u.id] === 'KELOLA' ? peta[u.id] : 'TIDAK') : (u.peran === 'PIC' ? 'KELOLA' : u.peran === 'PIMPINAN' ? 'LIHAT' : 'TIDAK');
+    return { id: u.id, username: u.username || u.id, nama: u.nama, jabatan: u.jabatan || '', peran: u.peran, peranLabel: CC.PERAN[u.peran] ? CC.PERAN[u.peran].label : u.peran, opd: o ? (o.singkatan || o.nama) : '', bisaKelola: tulis, level: level };
+  }).sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); });
+  return { diatur: diatur, pengguna: pengguna };
 }};
-CC.A['epss.get'] = { peran: R_PANTAU, fn: function (ctx, p) {
+CC.A['epss.aksesSimpan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var daftar = Array.isArray(p.daftar) ? p.daftar : [], ada = {}, ts = CC.ts(), nBaru = 0, nUbah = 0;
+  CC.env.db.all('EPSS_AKSES').forEach(function (r) { ada[r.pengguna_id] = r; });
+  daftar.slice(0, 2000).forEach(function (d) {
+    var u = CC.penggunaById(String(d && d.id)); if (!u || u.peran === 'SUPER_ADMIN') return;
+    var level = d.level === 'KELOLA' ? 'KELOLA' : d.level === 'LIHAT' ? 'LIHAT' : 'TIDAK';
+    if (level === 'KELOLA' && !(CC.PERAN[u.peran] && CC.PERAN[u.peran].tulis)) level = 'LIHAT';   // peran khusus-lihat tidak bisa mengelola
+    var r = ada[u.id];
+    if (r) { if (r.level !== level) { CC.env.db.update('EPSS_AKSES', r.id, { level: level, diperbarui: ts, oleh: ctx.user.nama }); nUbah++; } }
+    else if (level !== 'TIDAK') { CC.env.db.insert('EPSS_AKSES', [{ id: CC.id('EPA'), pengguna_id: u.id, level: level, diperbarui: ts, oleh: ctx.user.nama }]); nBaru++; }
+  });
+  var pn = ada[CC.EPSS_AKSES_PENANDA];
+  if (!pn) CC.env.db.insert('EPSS_AKSES', [{ id: CC.id('EPA'), pengguna_id: CC.EPSS_AKSES_PENANDA, level: 'ATUR', diperbarui: ts, oleh: ctx.user.nama }]);
+  else if (pn.level !== 'ATUR') CC.env.db.update('EPSS_AKSES', pn.id, { level: 'ATUR', diperbarui: ts, oleh: ctx.user.nama });
+  CC.log(ctx, 'epss.aksesSimpan', 'EPSS_AKSES', '', '', 'Mengatur akses Evaluasi EPSS (' + nBaru + ' ditambah, ' + nUbah + ' diubah)');
+  return { ok: true, ditambah: nBaru, diubah: nUbah };
+}};
+/* membuka akses bawaan lagi (Pimpinan melihat, PIC mengelola) */
+CC.A['epss.aksesReset'] = { peran: R_ADMIN, tulis: true, fn: function (ctx) {
+  CC.env.db.all('EPSS_AKSES').forEach(function (r) { CC.env.db.update('EPSS_AKSES', r.id, { level: r.pengguna_id === CC.EPSS_AKSES_PENANDA ? 'BATAL' : 'TIDAK', diperbarui: CC.ts(), oleh: ctx.user.nama }); });
+  CC.log(ctx, 'epss.aksesReset', 'EPSS_AKSES', '', '', 'Mengembalikan akses Evaluasi EPSS ke bawaan peran');
+  return { ok: true };
+}};
+CC.A['epss.daftar'] = { peran: R_SEMUA, fn: function (ctx) {
+  var ak = CC.epssPastikan(ctx, false);
+  var rows = CC.env.db.all('EPSS_TAHUN').filter(function (r) { return !r.dihapus; }).sort(function (a, b) { return Number(b.tahun) - Number(a.tahun); });
+  return { tahun: rows.map(CC.epssRingkasTahun), seed: Object.keys(CC.EPSS_SEED).map(Number).filter(function (t) { return !rows.some(function (r) { return Number(r.tahun) === t; }); }), bolehUbah: ak.kelola, admin: !!ak.admin };
+}};
+CC.A['epss.get'] = { peran: R_SEMUA, fn: function (ctx, p) {
+  var ak = CC.epssPastikan(ctx, false);
   var t = CC.epssTahunRow(p.tahun); if (!t) throw CC.galat('NOT_FOUND', 'Data EPSS tahun ' + p.tahun + ' belum ada.');
   var lokus = CC.epssLokus(t), m = CC.epssIndRows(t.tahun), ind = {};
   CC.epssDaftarInd().forEach(function (x) { ind[x.kode] = CC.epssIndOut(m[x.kode]); });
@@ -3748,17 +3803,19 @@ CC.A['epss.get'] = { peran: R_PANTAU, fn: function (ctx, p) {
     tahun: Number(t.tahun), lokus: lokus, lokusTahun: t.lokus_tahun || '', target: t.target === '' || t.target === undefined ? null : Number(t.target), catatan: t.catatan || '', diperbarui: t.diperbarui || '',
     ind: ind, hitung: h, peluang: CC.epssPeluang(ind, CC.EPSS_INSTANSI).slice(0, 8),
     domain: cat.filter(function (c) { return c.jenis === 'DOMAIN'; }), periksa: cat.filter(function (c) { return c.jenis === 'PERIKSA'; }), koordinasi: cat.filter(function (c) { return c.jenis === 'KOORDINASI'; }).sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)) || a.urut - b.urut; }),
-    bolehUbah: R_PETUGAS.indexOf(ctx.user.peran) >= 0
+    bolehUbah: ak.kelola, admin: !!ak.admin
   };
 }};
-CC.A['epss.impor'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+CC.A['epss.impor'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  CC.epssPastikan(ctx, true);
   var tahun = Number(p.tahun) || 2026, r = CC.epssImpor(tahun, ctx.user.nama);
   if (r.ada) throw CC.galat('CONFLICT', 'Data EPSS ' + tahun + ' sudah ada.');
   CC.log(ctx, 'epss.impor', 'EPSS_TAHUN', String(tahun), '', 'Mengimpor data awal EPSS ' + tahun + ' dari berkas ceklist');
   return { tahun: tahun };
 }};
 /* tahun baru (opsional menyalin dari tahun lain) atau ubah lokus/target tahun yang ada */
-CC.A['epss.tahun'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+CC.A['epss.tahun'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  CC.epssPastikan(ctx, true);
   var tahun = Math.round(Number(p.tahun)), f = {};
   if (!(tahun >= 2018 && tahun <= 2100)) f.tahun = 'Tahun tidak valid.';
   var lokus = (Array.isArray(p.lokus) ? p.lokus : []).map(function (l) { return { id: CC.str(l.id, 40).toUpperCase().replace(/[^A-Z0-9_]/g, '') || CC.str(l.nama, 40).toUpperCase().replace(/[^A-Z0-9]+/g, '_'), nama: CC.str(l.nama, 120), kegiatan: CC.str(l.kegiatan, 240), rekomendasi: CC.str(l.rekomendasi, 160) }; })
@@ -3800,7 +3857,8 @@ CC.epssIndAmbil = function (tahun, kode) {
   return r;
 };
 /* nilai tingkat kematangan: satu atau banyak sel sekaligus [{kode, lokus, nilai}] */
-CC.A['epss.nilai'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+CC.A['epss.nilai'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  CC.epssPastikan(ctx, true);
   var t = CC.epssTahunRow(p.tahun); if (!t) throw CC.galat('NOT_FOUND', 'Data EPSS tahun ' + p.tahun + ' belum ada.');
   var kolom = CC.epssLokus(t).map(function (l) { return l.id; }).concat([CC.EPSS_INSTANSI]);
   var daftar = Array.isArray(p.isi) ? p.isi : [{ kode: p.kode, lokus: p.lokus, nilai: p.nilai }];
@@ -3816,7 +3874,8 @@ CC.A['epss.nilai'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   return { ok: true };
 }};
 /* rekap, rekomendasi, catatan, perbaikan, status bukti dukung satu indikator */
-CC.A['epss.ind'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+CC.A['epss.ind'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  CC.epssPastikan(ctx, true);
   var r = CC.epssIndAmbil(p.tahun, p.kode), patch = { diperbarui: CC.ts(), oleh: ctx.user.nama };
   if (p.tingkat !== undefined) { var n = p.tingkat === '' || p.tingkat === null ? '' : Math.round(Number(p.tingkat)); if (n !== '' && !(n >= 1 && n <= 5)) throw CC.galat('VALIDATION', 'Tingkat antara 1 dan 5.', { tingkat: 'Pilih 1–5.' }); patch.tingkat = n; }
   [['rekom', 2000], ['catatan', 2000], ['perbaikan', 4000], ['link', 500]].forEach(function (x) { if (p[x[0]] !== undefined) patch[x[0]] = CC.str(p[x[0]], x[1]); });
@@ -3826,7 +3885,8 @@ CC.A['epss.ind'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   return { ok: true };
 }};
 /* narasi domain (DOMAIN), catatan pemeriksaan per kegiatan (PERIKSA), hasil koordinasi (KOORDINASI) */
-CC.A['epss.catatan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+CC.A['epss.catatan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  CC.epssPastikan(ctx, true);
   var t = CC.epssTahunRow(p.tahun); if (!t) throw CC.galat('NOT_FOUND', 'Data EPSS tahun ' + p.tahun + ' belum ada.');
   var jenis = ['DOMAIN', 'PERIKSA', 'KOORDINASI'].indexOf(p.jenis) >= 0 ? p.jenis : null; if (!jenis) throw CC.galat('VALIDATION', 'Jenis catatan tidak dikenal.');
   var daftar = function (a, n) { return (Array.isArray(a) ? a : []).map(function (x) { return CC.str(x, 2000); }).filter(String).slice(0, n || 40); };
@@ -3851,7 +3911,8 @@ CC.A['epss.catatan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
   CC.log(ctx, 'epss.catatan', 'EPSS_CATATAN', id, '', (lama ? 'Mengubah' : 'Menambah') + ' catatan EPSS ' + t.tahun + ' (' + jenis.toLowerCase() + ')');
   return { id: id };
 }};
-CC.A['epss.hapusCatatan'] = { peran: R_PETUGAS, tulis: true, fn: function (ctx, p) {
+CC.A['epss.hapusCatatan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p) {
+  CC.epssPastikan(ctx, true);
   var r = CC.env.db.get('EPSS_CATATAN', p.id); if (!r || r.dihapus) throw CC.galat('NOT_FOUND', 'Catatan tidak ditemukan.');
   CC.env.db.update('EPSS_CATATAN', r.id, { dihapus: CC.ts() });
   CC.log(ctx, 'epss.hapusCatatan', 'EPSS_CATATAN', r.id, '', 'Menghapus catatan EPSS ' + r.tahun);

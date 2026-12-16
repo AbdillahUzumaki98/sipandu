@@ -1821,3 +1821,15 @@ body.asp-pg-on { overflow: hidden; }
 .ep-kepala > * { min-width: 0; } .ep-lokus-c b { flex: none; } .ep-lokus-c span { min-width: 0; }
 .ep-dom td:first-child { min-width: 150px; }
 @media (max-width: 760px) { .ep-skala em { display: none; } .ep-skala { margin-top: 10px; } .ep-rekap-t td[data-l="No"], .ep-bukti-t td[data-l="No"] { display: none; } .ep-bukti-t td.c { text-align: left; } }
+
+/* v1.0.25 — kelola akses Evaluasi EPSS */
+.ep-akses { display: grid; gap: 12px; }
+.ep-akses-bar { display: grid; gap: 8px; }
+.ep-akses-ring { font-size: 13.5px; color: var(--muted, #64748b); }
+.ep-akses-ring b { color: inherit; font-weight: 800; }
+.ep-akses-daftar { display: grid; max-height: 52vh; overflow: auto; border: 1px solid var(--garis, #e5e7eb); border-radius: 12px; }
+.ep-akses-b { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--garis, #e5e7eb); }
+.ep-akses-b:last-child { border-bottom: 0; }
+.ep-akses-n { display: grid; min-width: 0; }
+.ep-akses-n b, .ep-akses-n span { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .ep-akses-b { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
