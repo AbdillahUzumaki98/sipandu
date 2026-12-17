@@ -1,0 +1,40 @@
+# Alur Permohonan Data DTSEN — pengamanan tambahan untuk hosting Apache/LiteSpeed.
+# (Di hosting Nginx berkas ini diabaikan, tetapi berkas data tetap aman karena dijaga oleh PHP.)
+
+Options -Indexes
+DirectoryIndex index.php
+
+# Tolak akses langsung ke folder inti dan data
+RedirectMatch 404 /(inc|data)(/|$)
+
+# Tolak berkas tersembunyi dan berkas sementara
+<FilesMatch "^\.|\.(tmp|lock|bak|log|md|py|json)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Paksa HTTPS
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # URL bersih: /index.php dan /login/index.php dialihkan ke / dan /login/
+    RewriteCond %{THE_REQUEST} \s/+(.*?)index\.php[\s?] [NC]
+    RewriteRule ^ /%1 [R=301,L]
+</IfModule>
+
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_flag expose_php Off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag display_errors Off
+</IfModule>
