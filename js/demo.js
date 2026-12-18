@@ -26,6 +26,7 @@ var Demo = (function () {
     append: function (t, rows) { dbApi.insert(t, rows); },
     tail: function (t, n) { return (db[t] || []).slice(-n); }
   };
+  function berkasDemo() { try { return JSON.parse(localStorage.getItem('sipandu_demo_berkas') || '{}'); } catch (x) { return {}; } }
   function pasangEnv() {
     CC.env = {
       db: dbApi, now: function () { return new Date(); }, uuid: uuid, demo: true,
@@ -39,6 +40,9 @@ var Demo = (function () {
       revAt: function (u) { return rev[u] || 0; }, setRev: function (u) { rev[u] = Date.now() + 1; },
       seq: function (n) { seq[n] = (seq[n] || 0) + 1; return seq[n]; }, darurat: function () { return false; }, antreBaru: function () { nq++; },
       waPengirim: function () { return '081234567890'; },
+      berkasSimpan: function (dataUrl) { var b = berkasDemo(), id = 'brk-' + uuid().slice(0, 12); b[id] = dataUrl; try { localStorage.setItem('sipandu_demo_berkas', JSON.stringify(b)); } catch (x) { throw CC.galat('VALIDATION', 'Penyimpanan browser penuh (mode demo).'); } return id; },
+      berkasAmbil: function (id) { var d = berkasDemo()[id]; if (!d) throw CC.galat('NOT_FOUND', 'Berkas tanda tangan tidak ditemukan.'); return d; },
+      berkasHapus: function (id) { var b = berkasDemo(); delete b[id]; try { localStorage.setItem('sipandu_demo_berkas', JSON.stringify(b)); } catch (x) { } },
       fonnteInfo: function () { return { ada: false, samar: '', device: '', cek: 'Mode demo — WhatsApp tidak dikirim' }; }
     };
   }
