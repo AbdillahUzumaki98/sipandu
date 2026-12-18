@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.27', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.28', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -37,6 +37,7 @@ CC.SKEMA = {
   EPSS_TAHUN: ['id', 'tahun', 'lokus', 'lokus_tahun', 'target', 'catatan', 'dibuat', 'diperbarui', 'oleh', 'dihapus'],
   EPSS_IND: ['id', 'tahun', 'kode', 'nilai', 'tingkat', 'rekom', 'catatan', 'perbaikan', 'up', 'periksa', 'perbaikan_ok', 'link', 'diperbarui', 'oleh'],
   EPSS_AKSES: ['id', 'pengguna_id', 'level', 'diperbarui', 'oleh'],
+  TTD: ['id', 'nama', 'nrp', 'sumber', 'berkas_id', 'lebar', 'tinggi', 'ukuran', 'dibuat', 'diperbarui', 'dihapus'],
   EPSS_CATATAN: ['id', 'tahun', 'jenis', 'kode', 'lokus', 'judul', 'tanggal', 'isi', 'urut', 'diperbarui', 'oleh', 'dihapus'],
   ASPIRASI_JAWAB: ['id', 'id_form', 'nama', 'kode_opd', 'instansi_lain', 'jabatan', 'jawaban', 'perangkat', 'waktu', 'diperbarui', 'dihapus', 'kelompok'],
   ANTRIAN_NOTIF: ['id', 'kanal', 'tujuan', 'nama', 'pesan', 'event', 'ref_id', 'blast_id', 'status', 'percobaan', 'respon', 'dibuat',
@@ -446,6 +447,9 @@ CC.SETTING_DEFAULT = {
   KOTA: 'Kediri',
   BATAS_DESK: '2026-12-31',
   APP_URL: '',
+  TTD_AKTIF: 'YA',                                   // formulir tanda tangan publik (#/ttd)
+  TTD_JUDUL: 'Pengumpulan Tanda Tangan',
+  TTD_KET: 'Isi nama lengkap dan NRP, lalu bubuhkan tanda tangan Anda. Tanda tangan dari foto kertas otomatis dibuat berlatar transparan.',
   NOTIF_WA_AKTIF: 'YA',
   NOTIF_MATRIKS: '{}',
   BA_KOP_1: 'PEMERINTAH KABUPATEN KEDIRI',
@@ -3917,4 +3921,96 @@ CC.A['epss.hapusCatatan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p)
   CC.env.db.update('EPSS_CATATAN', r.id, { dihapus: CC.ts() });
   CC.log(ctx, 'epss.hapusCatatan', 'EPSS_CATATAN', r.id, '', 'Menghapus catatan EPSS ' + r.tahun);
   return { ok: true };
+}};
+
+/* ===== Logika_Ttd.gs ===== */
+/* ===================== Logika_Ttd.gs · Pengumpulan Tanda Tangan (form publik, tanpa login)
+   - #/ttd : siapa saja mengisi Nama Lengkap + NRP + tanda tangan (coret langsung / foto kertas / unggah berkas).
+     Gambar diolah di browser menjadi PNG berlatar transparan, lalu dikirim sebagai data URL.
+   - Berkas PNG disimpan di Google Drive (folder "SIPANDU - Tanda Tangan", tidak dibagikan publik);
+     tabel TTD hanya menyimpan ID berkasnya. Satu NRP = satu tanda tangan (kiriman baru menggantikan yang lama).
+   - Super Admin (Pengaturan → Tanda Tangan): buka/tutup form, ubah judul, lihat, unduh PNG, hapus, ekspor Excel.
+   Adaptor menyediakan CC.env.berkasSimpan(dataUrl, nama) → id, berkasAmbil(id) → dataUrl, berkasHapus(id). */
+
+CC.TTD_SUMBER = { CORET: 'Coret langsung', FOTO: 'Foto kamera', UNGGAH: 'Unggah berkas' };
+CC.TTD_MAKS = 1400000;                                           // panjang data URL maksimum (±1 MB gambar)
+
+CC.ttdNrp = function (v) { return String(v || '').replace(/\s+/g, '').toUpperCase().slice(0, 30); };
+CC.ttdSetelan = function () { return { aktif: CC.setting('TTD_AKTIF') === 'YA', judul: CC.setting('TTD_JUDUL'), ket: CC.setting('TTD_KET') }; };
+CC.ttdOut = function (r) {
+  return { id: r.id, nama: r.nama, nrp: r.nrp, sumber: r.sumber, sumber_label: CC.TTD_SUMBER[r.sumber] || r.sumber, lebar: Number(r.lebar) || 0, tinggi: Number(r.tinggi) || 0,
+    ukuran: Number(r.ukuran) || 0, dibuat: r.dibuat, diperbarui: r.diperbarui || r.dibuat, ada: !!r.berkas_id };
+};
+
+/* ---------- Publik */
+CC.A['ttd.form'] = { publik: true, fn: function () {
+  var s = CC.ttdSetelan();
+  return { terbuka: s.aktif, judul: s.judul, ket: s.ket, instansi: CC.setting('NAMA_INSTANSI') };
+}};
+
+CC.A['ttd.kirim'] = { publik: true, fn: function (ctx, p) {                  // bukan "tulis": berkas Drive dibuat DI LUAR kunci, baris tabel di dalam kunci
+  if (CC.setting('TTD_AKTIF') !== 'YA') throw CC.galat('CONFLICT', 'Formulir tanda tangan sedang ditutup.');
+  var nama = CC.str(p.nama, 120).replace(/\s+/g, ' ').trim(), nrp = CC.ttdNrp(p.nrp), sumber = CC.TTD_SUMBER[p.sumber] ? p.sumber : 'UNGGAH';
+  var gambar = String(p.gambar || ''), f = {};
+  if (nama.length < 3) f.nama = 'Tulis nama lengkap.';
+  if (!/^[A-Z0-9.\-\/]{3,30}$/.test(nrp)) f.nrp = 'NRP hanya angka/huruf (3–30 karakter).';
+  if (!/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(gambar)) f.gambar = 'Tanda tangan belum dibuat.';
+  else if (gambar.length > CC.TTD_MAKS) f.gambar = 'Gambar tanda tangan terlalu besar. Coba ulangi.';
+  if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa isian.', f);
+  var kk = 'ttd_n_' + nrp, kn = Number(CC.env.kv.get(kk)) || 0;              // rem: maks. 5 kiriman per NRP per 10 menit
+  if (kn >= 5) throw CC.galat('RATE_LIMIT', 'Terlalu sering mengirim untuk NRP ini. Coba lagi 10 menit lagi.');
+  CC.env.kv.put(kk, kn + 1, 600);
+  var lebar = Math.max(0, Math.min(4000, Number(p.lebar) || 0)), tinggi = Math.max(0, Math.min(4000, Number(p.tinggi) || 0));
+  var berkas = CC.env.berkasSimpan(gambar, 'TTD ' + nrp + ' - ' + nama.replace(/[\\\/:*?"<>|]/g, ' ') + '.png');
+  var hasil;
+  try {
+    hasil = CC.env.lock(function () {
+      CC._memo = {};
+      var ts = CC.ts(), lama = CC.env.db.all('TTD').filter(function (r) { return CC.ttdNrp(r.nrp) === nrp; })[0];
+      var isi = { nama: nama, nrp: nrp, sumber: sumber, berkas_id: berkas, lebar: lebar, tinggi: tinggi, ukuran: Math.round(gambar.length * 0.75), diperbarui: ts, dihapus: '' };
+      if (lama) { CC.env.db.update('TTD', lama.id, isi); CC.log({ user: { nama: nama } }, 'ttd.kirim', 'TTD', lama.id, '', 'Memperbarui tanda tangan NRP ' + nrp); return { id: lama.id, ganti: lama.dihapus ? '' : lama.berkas_id, baru: false }; }
+      var id = CC.id('TTD'); isi.id = id; isi.dibuat = ts;
+      CC.env.db.insert('TTD', [isi]);
+      CC.log({ user: { nama: nama } }, 'ttd.kirim', 'TTD', id, '', 'Tanda tangan baru NRP ' + nrp);
+      return { id: id, ganti: '', baru: true };
+    });
+  } catch (e) { try { CC.env.berkasHapus(berkas); } catch (x) { } throw e; }
+  if (hasil.ganti && hasil.ganti !== berkas) { try { CC.env.berkasHapus(hasil.ganti); } catch (x) { } }
+  return { ref: hasil.id, baru: hasil.baru, nama: nama, nrp: nrp };
+}};
+
+/* ---------- Super Admin */
+CC.A['ttd.daftar'] = { peran: R_ADMIN, fn: function () {
+  var rows = CC.env.db.all('TTD').filter(function (r) { return !r.dihapus; }).map(CC.ttdOut)
+    .sort(function (a, b) { return String(b.diperbarui).localeCompare(String(a.diperbarui)); });
+  return { rows: rows, setelan: CC.ttdSetelan(), sumber: CC.TTD_SUMBER, appUrl: CC.setting('APP_URL') };
+}};
+
+CC.A['ttd.gambar'] = { peran: R_ADMIN, fn: function (ctx, p) {
+  var r = CC.env.db.get('TTD', CC.str(p.id, 40));
+  if (!r || r.dihapus || !r.berkas_id) throw CC.galat('NOT_FOUND', 'Tanda tangan tidak ditemukan.');
+  return { id: r.id, gambar: CC.env.berkasAmbil(r.berkas_id), diperbarui: r.diperbarui };
+}};
+
+CC.A['ttd.setelan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
+  var judul = CC.str(p.judul, 120).trim(), ket = CC.str(p.ket, 600).trim();
+  if (judul.length < 3) throw CC.galat('VALIDATION', 'Periksa isian.', { judul: 'Tulis judul formulir.' });
+  CC.setSetting('TTD_AKTIF', p.aktif ? 'YA' : 'TIDAK'); CC.setSetting('TTD_JUDUL', judul); CC.setSetting('TTD_KET', ket);
+  CC.log(ctx, 'ttd.setelan', 'PENGATURAN', '', '', 'Formulir tanda tangan ' + (p.aktif ? 'dibuka' : 'ditutup'));
+  return CC.ttdSetelan();
+}};
+
+CC.A['ttd.hapus'] = { peran: R_ADMIN, fn: function (ctx, p) {                 // baris ditandai dihapus di dalam kunci, berkas Drive dibuang sesudahnya
+  if (!CC.PERAN[ctx.user.peran].tulis) throw CC.galat('FORBIDDEN', 'Peran Anda hanya dapat melihat data.');
+  var ids = (Array.isArray(p.ids) ? p.ids : [p.id]).map(function (x) { return CC.str(x, 40); }).filter(Boolean).slice(0, 500);
+  if (!ids.length) throw CC.galat('VALIDATION', 'Pilih tanda tangan yang akan dihapus.');
+  var buang = CC.env.lock(function () {
+    CC._memo = {};
+    var ts = CC.ts(), b = [];
+    ids.forEach(function (id) { var r = CC.env.db.get('TTD', id); if (!r || r.dihapus) return; if (r.berkas_id) b.push(r.berkas_id); CC.env.db.update('TTD', id, { dihapus: ts, berkas_id: '' }); });
+    CC.log(ctx, 'ttd.hapus', 'TTD', ids.join(',').slice(0, 200), '', b.length + ' tanda tangan dihapus');
+    return b;
+  });
+  buang.forEach(function (id) { try { CC.env.berkasHapus(id); } catch (x) { } });
+  return { dihapus: buang.length };
 }};
