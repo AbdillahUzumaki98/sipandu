@@ -130,14 +130,20 @@ function TtdPad(kanvas, o) {
   var self = this; o = o || {};
   this.c = kanvas; this.goresan = []; this.warna = o.warna || '#11111A'; this.ubah = o.ubah || function () { };
   var kini = null;
-  var titik = function (ev) { var r = self.c.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top, t: Date.now() }; };
+  /* goresan disimpan dalam satuan "rumah" (ukuran papan saat pertama diukur); tampilannya dipetakan (skala s + geser ox, oy)
+     sehingga layar penuh / putar HP hanya mengubah pemetaan, bukan datanya (bolak-balik tidak merusak bentuk). */
+  this.s = 1; this.ox = 0; this.oy = 0; this.W0 = 0; this.H0 = 0;
+  var titik = function (ev) { var r = self.c.getBoundingClientRect(); return { x: (ev.clientX - r.left - self.ox) / self.s, y: (ev.clientY - r.top - self.oy) / self.s, t: Date.now() }; };
   this.ukur = function () {
     var r = self.c.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
     if (!r.width) return;
+    if (!self.W0) { self.W0 = r.width; self.H0 = r.height; }
+    self.s = Math.min(r.width / self.W0, r.height / self.H0); self.ox = (r.width - self.W0 * self.s) / 2; self.oy = (r.height - self.H0 * self.s) / 2;
     self.c.width = Math.round(r.width * dpr); self.c.height = Math.round(r.height * dpr); self.dpr = dpr; self.gambar();
   };
   this.gambar = function () {
-    var x = self.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, self.c.width, self.c.height); x.scale(self.dpr || 1, self.dpr || 1);
+    var x = self.c.getContext('2d'), d = self.dpr || 1; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, self.c.width, self.c.height);
+    x.setTransform(d * self.s, 0, 0, d * self.s, d * self.ox, d * self.oy);
     self.goresan.forEach(function (g) { TtdPad.gores(x, g, self.warna, 1); });
   };
   kanvas.addEventListener('pointerdown', function (ev) {
@@ -157,7 +163,7 @@ function TtdPad(kanvas, o) {
   this.kosong = function () { return !self.goresan.some(function (g) { return g.length > 1; }); };
   this.ekspor = function () {
     var r = self.c.getBoundingClientRect(), k = 2.5, c = TtdOlah.kanvas(Math.round(r.width * k), Math.round(r.height * k)), x = c.getContext('2d');
-    x.scale(k, k); self.goresan.forEach(function (g) { TtdPad.gores(x, g, self.warna, 1); });
+    x.setTransform(k * self.s, 0, 0, k * self.s, k * self.ox, k * self.oy); self.goresan.forEach(function (g) { TtdPad.gores(x, g, self.warna, 1); });
     return c;
   };
   this.ukur();
@@ -218,19 +224,23 @@ var TtdIsi = {
   baru: function () { return { cara: 'CORET', tebal: 0, tinta: 'asli', mentah: null, hasil: null, tepi: false, siap: false, warnaPena: '#11111A' }; },
   render: function (ctx, d) {
     var st = TtdIsi.st = TtdIsi.st || TtdIsi.baru(), pad = null;
-    var kepala = '<header class="aspi-h"><div class="aspi-h-in"><div class="aspi-merk"><span class="aspi-logo">' + I('pencil') + '</span><span>SIPANDU · ' + e(d.instansi || 'Diskominfo Kabupaten Kediri') + '</span></div>' +
+    var merk = d.merk === false ? '' : '<div class="aspi-merk"><span class="aspi-logo">' + I('pencil') + '</span><span>SIPANDU · ' + e(d.instansi || 'Diskominfo Kabupaten Kediri') + '</span></div>';
+    var kepala = '<header class="aspi-h"><div class="aspi-h-in">' + merk +
       '<h1>' + e(d.judul) + '</h1>' + (d.ket ? '<p>' + e(d.ket) + '</p>' : '') +
       '<div class="aspi-fakta"><span>' + I('clock', 'kecil') + '±1 menit</span><span>' + I('lock', 'kecil') + 'Tanpa login</span><span>' + I('pencil', 'kecil') + 'Coret · foto · unggah</span></div></div></header>';
-    var kaki = '<footer class="aspi-f">© ' + new Date().getFullYear() + ' Dinas Komunikasi dan Informatika Kabupaten Kediri · SIPANDU</footer>';
+    var kaki = d.kaki === false ? '' : '<footer class="aspi-f">© ' + new Date().getFullYear() + ' Dinas Komunikasi dan Informatika Kabupaten Kediri · SIPANDU</footer>';
     if (!d.terbuka) return '<div class="aspi">' + kepala + '<main class="aspi-isi"><section class="aspi-kartu aspi-selesai"><div class="aspi-centang tutup">' + I('lock') + '</div><h2>Formulir sedang ditutup</h2><p>Pengumpulan tanda tangan belum dibuka atau sudah selesai. Hubungi panitia bila Anda masih perlu mengirim.</p></section></main>' + kaki + '</div>';
+    var PENA_HTML = [['#11111A', 'Hitam'], ['#16308C', 'Biru']].map(function (w) { return '<button type="button" role="radio" aria-checked="' + (st.warnaPena === w[0]) + '" class="' + (st.warnaPena === w[0] ? 'aktif' : '') + '" data-pena="' + w[0] + '" title="' + w[1] + '" style="--w:' + w[0] + '"></button>'; }).join('');
     var CARA = [['CORET', 'Coret langsung', 'pencil'], ['FOTO', 'Foto kertas', 'camera'], ['UNGGAH', 'Unggah berkas', 'upload']];
     var form = '<section class="aspi-kartu"><h2>Data diri</h2><form class="form" id="f-ttd" novalidate autocomplete="on">' +
-      F.input('nama', 'Nama lengkap', st.nama || '', { wajib: true, ph: 'Sesuai dokumen resmi, beserta gelar', auto: 'name' }) +
-      F.input('nrp', 'NRP', st.nrp || '', { wajib: true, ph: 'Nomor Registrasi Pokok' }) + '</form></section>' +
+      F.input('nama', 'Nama lengkap', st.nama || '', { wajib: true, ph: d.ph_nama || 'Sesuai dokumen resmi, beserta gelar', auto: 'name' }) +
+      F.input('nrp', 'NRP', st.nrp || '', { wajib: true, ph: d.ph_nrp || 'Nomor Registrasi Pokok' }) + '</form></section>' +
       '<section class="aspi-kartu"><div><h2>Tanda tangan <span style="color:#DC2626">*</span></h2><p class="aspi-sub">Pilih salah satu cara. Hasilnya berlatar transparan.</p></div>' +
       '<div class="ttd-cara" role="tablist">' + CARA.map(function (c) { return '<button type="button" role="tab" aria-selected="' + (st.cara === c[0]) + '" class="' + (st.cara === c[0] ? 'aktif' : '') + '" data-cara="' + c[0] + '">' + I(c[2]) + '<span>' + c[1] + '</span></button>'; }).join('') + '</div>' +
-      '<div data-panel="CORET"' + (st.cara === 'CORET' ? '' : ' hidden') + '><div class="ttd-pad"><canvas aria-label="Area tanda tangan. Coret dengan jari, stylus, atau mouse."></canvas><span class="ttd-pad-garis"></span><span class="ttd-pad-ph" data-pad-ph>Tanda tangan di sini</span></div>' +
-        '<div class="ttd-alat"><div class="ttd-pena" role="radiogroup" aria-label="Warna tinta">' + [['#11111A', 'Hitam'], ['#16308C', 'Biru']].map(function (w) { return '<button type="button" role="radio" aria-checked="' + (st.warnaPena === w[0]) + '" class="' + (st.warnaPena === w[0] ? 'aktif' : '') + '" data-pena="' + w[0] + '" title="' + w[1] + '" style="--w:' + w[0] + '"></button>'; }).join('') + '</div><span class="spasi"></span>' +
+      '<div data-panel="CORET"' + (st.cara === 'CORET' ? '' : ' hidden') + '><div class="ttd-pad"><canvas aria-label="Area tanda tangan. Coret dengan jari, stylus, atau mouse."></canvas><span class="ttd-pad-garis"></span><span class="ttd-pad-ph" data-pad-ph>' + e(d.ph_pad || 'Tanda tangan di sini') + '</span>' +
+        '<button type="button" class="ttd-pad-penuh" data-ttd="penuh" aria-label="Layar penuh" title="Layar penuh">' + I('maximize') + '</button>' +
+        '<span class="ttd-pad-tip">Putar HP ke posisi mendatar agar area coret lebih lebar.</span><div class="ttd-pad-bar"><button type="button" class="btn k" data-ttd="urung">' + I('chevL') + 'Urungkan</button><button type="button" class="btn k" data-ttd="bersih">' + I('trash') + 'Hapus</button><span class="ttd-pena" role="radiogroup" aria-label="Warna tinta">' + PENA_HTML + '</span><span class="spasi"></span><button type="button" class="btn utama k" data-ttd="penuh-tutup">' + I('minimize') + 'Selesai</button></div></div>' +
+        '<div class="ttd-alat"><div class="ttd-pena" role="radiogroup" aria-label="Warna tinta">' + PENA_HTML + '</div><span class="spasi"></span>' +
         '<button type="button" class="btn k" data-ttd="urung">' + I('chevL') + 'Urungkan</button><button type="button" class="btn k" data-ttd="bersih">' + I('trash') + 'Hapus</button></div></div>' +
       '<div data-panel="FOTO"' + (st.cara === 'FOTO' ? '' : ' hidden') + '><div class="ttd-mulai"><ol class="ttd-tips"><li>Tanda tangan di kertas <b>putih polos</b> dengan pulpen gelap.</li><li>Cari tempat <b>terang</b>, hindari bayangan HP di atas kertas.</li><li>Arahkan kamera tegak lurus; tanda tangan di dalam kotak.</li></ol>' +
         '<div class="ttd-tombol2"><button type="button" class="btn utama l" data-ttd="kamera">' + I('camera') + 'Buka kamera</button><button type="button" class="btn l" data-ttd="kamera-hp">Aplikasi kamera</button></div>' +
@@ -293,8 +303,18 @@ var TtdIsi = {
       }, function (er) { ov.selesai(); btn.disabled = false; if (er.fields) UI.tandaiGalat(fm, er.fields); if (er.fields && er.fields.gambar) gt.classList.add('tampil'); UI.galat(er); });
     };
 
+    var penuh = function (on) {                                                        // papan coret layar penuh (cadangan CSS + Fullscreen API bila ada)
+      var kotak = $('.ttd-pad', wadah); if (!kotak || kotak.classList.contains('penuh') === on) return;
+      kotak.classList.toggle('penuh', on); document.body.classList.toggle('ttd-penuh-aktif', on);
+      if (on) { try { if (kotak.requestFullscreen) kotak.requestFullscreen().catch(function () { }); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () { }); } catch (x) { } }
+      else { try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () { }); if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (x) { } }
+      setTimeout(function () { pad.ukur(); }, 60); setTimeout(function () { pad.ukur(); }, 350);
+    };
     ctx.nanti(function (el) {
       wadah = el;
+      var tutupEsc = function (ev) { if (!document.body.contains(el)) { document.removeEventListener('keydown', tutupEsc); document.body.classList.remove('ttd-penuh-aktif'); return; } if (ev.key === 'Escape') penuh(false); };
+      document.addEventListener('keydown', tutupEsc);
+      document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement && document.body.contains(el)) { var k = $('.ttd-pad.penuh', el); if (k) penuh(false); } });
       pad = new TtdPad($('.ttd-pad canvas', el), { warna: st.warnaPena, ubah: function () { var ph = $('[data-pad-ph]', el); if (ph) ph.hidden = !pad.kosong(); if (!pad.kosong()) $('[data-galat-ttd]', el).classList.remove('tampil'); } });
       if (st.goresan) { pad.goresan = st.goresan; pad.gambar(); pad.ubah(); }
       st.goresan = pad.goresan;
@@ -314,7 +334,8 @@ var TtdIsi = {
     ctx.on('input', '#f-ttd', function () { bacaData(); });
     ctx.on('click', '[data-ttd]', function (ev, b) {
       var a = b.dataset.ttd;
-      if (a === 'urung') pad.urung();
+      if (a === 'penuh' || a === 'penuh-tutup') penuh(a === 'penuh');
+      else if (a === 'urung') pad.urung();
       else if (a === 'bersih') pad.bersih();
       else if (a === 'kamera-hp') $('[data-file="FOTO"]', wadah).click();
       else if (a === 'kamera') {
@@ -338,7 +359,7 @@ var TtdIsi = {
 };
 Router.daftar('ttd', {
   publik: true, judul: 'Tanda Tangan',
-  muat: function () { return [['ttd.form', {}, { ttl: 6 * 3600e3 }]]; },
+  muat: function () { return [['ttd.form', {}, { ttl: 5 * 60e3 }]]; },
   render: function (ctx, h) { document.title = h[0].judul + ' · SIPANDU'; return TtdIsi.render(ctx, h[0]); }
 });
 
@@ -351,7 +372,13 @@ var TtdAdmin = {
     return Data._antre('ttd.gambar', { id: r.id }, true).then(function (d) { TtdAdmin.cache[k] = d.gambar; return d.gambar; });
   },
   namaBerkas: function (r) { return ('TTD ' + r.nrp + ' - ' + r.nama).replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim() + '.png'; },
-  tautan: function (d) { var u = (d.appUrl || '') || (location.origin + location.pathname.replace(/index\.html$/, '')); return u.replace(/\/+$/, '') + '/#/ttd'; }
+  /* daftar tautan formulir: satu per alamat dasar (Vercel, kedirikab.go.id); bila keduanya kosong → alamat aplikasi ini */
+  tautan: function (d) {
+    var s = d.setelan || {}, ada = [['Vercel', s.base_vercel], ['kedirikab.go.id', s.base_kediri]].filter(function (x) { return x[1]; })
+      .map(function (x) { return { nama: x[0], url: String(x[1]).replace(/\/+$/, '') + '/#/ttd' }; });
+    if (!ada.length) ada.push({ nama: 'Aplikasi ini', url: ((d.appUrl || '') || (location.origin + location.pathname.replace(/index\.html$/, ''))).replace(/\/+$/, '') + '/#/ttd' });
+    return ada;
+  }
 };
 /* Daftar Hadir → tab Tanda Tangan (khusus Super Admin) */
 Router.daftar('hadir-ttd', {
@@ -361,16 +388,23 @@ Router.daftar('hadir-ttd', {
   render: function (ctx, h) { return tabHadir('hadir-ttd') + TtdAdmin.render(ctx, h, ctx.st); }
 });
 TtdAdmin.render = function (ctx, h, st) {
-  var d = h[0], s = d.setelan, url = TtdAdmin.tautan(d), q = String(st.cariTtd || '').toLowerCase().trim();
+  var d = h[0], s = d.setelan, links = TtdAdmin.tautan(d), q = String(st.cariTtd || '').toLowerCase().trim();
   st.pilihTtd = st.pilihTtd || {};
   Object.keys(st.pilihTtd).forEach(function (id) { if (!d.rows.some(function (r) { return r.id === id; })) delete st.pilihTtd[id]; });
   var rows = d.rows.filter(function (r) { return !q || (r.nama + ' ' + r.nrp).toLowerCase().indexOf(q) >= 0; });
   var nPilih = Object.keys(st.pilihTtd).length;
   var kartuSetelan = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lime">' + I('pencil') + '</div><div style="flex:1"><h3>Formulir tanda tangan publik</h3><div class="sub">Siapa saja bisa mengisi lewat tautan tanpa login: Nama Lengkap, NRP, dan tanda tangan (coret, foto kertas, atau unggah). Satu NRP menyimpan satu tanda tangan terbaru.</div></div>' +
       '<span class="ttd-status' + (s.aktif ? ' buka' : '') + '">' + (s.aktif ? 'Terbuka' : 'Ditutup') + '</span></div>' +
-    '<div class="ttd-tautan"><code>' + e(url) + '</code><div class="baris" style="gap:6px;flex-wrap:wrap"><button class="btn k" data-aksi="ttd-salin">' + I('clipboard') + 'Salin</button><a class="btn k" href="' + e(url) + '" target="_blank" rel="noopener">' + I('external') + 'Buka</a><button class="btn k" data-aksi="ttd-qr">' + I('qr') + 'QR</button></div></div>' +
+    '<div class="ttd-tautan-l">' + links.map(function (l, i) { return '<div class="ttd-tautan"><div class="ttd-tautan-i"><b>' + e(l.nama) + '</b><code>' + e(l.url) + '</code></div><div class="baris" style="gap:6px;flex-wrap:wrap"><button class="btn k" data-ttd-salin="' + i + '">' + I('clipboard') + 'Salin</button><a class="btn k" href="' + e(l.url) + '" target="_blank" rel="noopener">' + I('external') + 'Buka</a><button class="btn k" data-ttd-qr="' + i + '">' + I('qr') + 'QR</button></div></div>'; }).join('') + '</div>' +
     '<form class="form" id="f-ttd-set" style="margin-top:14px"><label class="baris" style="gap:10px">' + F.saklar('aktif', s.aktif) + '<b>Formulir terbuka</b><span class="redup kecil">Bila ditutup, tautan menampilkan "Formulir sedang ditutup".</span></label>' +
-    F.input('judul', 'Judul formulir', s.judul, { wajib: true }) + F.area('ket', 'Keterangan di bawah judul', s.ket, { baris: 2 }) + '</form>' +
+    F.input('judul', 'Judul formulir', s.judul, { wajib: true }) + F.area('ket', 'Keterangan di bawah judul', s.ket, { baris: 2 }) +
+    '<div class="ttd-set-grup"><h4>Tampilan halaman publik</h4>' +
+      '<label class="baris" style="gap:10px">' + F.saklar('merk', s.merk) + '<b>Header</b><span class="redup kecil">Tulisan "SIPANDU · ' + e(Sesi.boot.app.setelan && Sesi.boot.app.setelan.NAMA_INSTANSI || 'Dinas Komunikasi dan Informatika Kabupaten Kediri') + '" di bagian atas.</span></label>' +
+      '<label class="baris" style="gap:10px">' + F.saklar('kaki', s.kaki) + '<b>Footer</b><span class="redup kecil">Tulisan hak cipta "Dinas Komunikasi dan Informatika Kabupaten Kediri · SIPANDU" di bagian bawah.</span></label></div>' +
+    '<div class="ttd-set-grup"><h4>Tulisan placeholder</h4><div class="redup kecil" style="margin-top:-6px">Teks abu-abu contoh di dalam kolom. Kosongkan untuk kembali ke tulisan bawaan.</div>' +
+      '<div class="grid g2" style="gap:12px">' + F.input('ph_nama', 'Kolom Nama lengkap', s.ph_nama) + F.input('ph_nrp', 'Kolom NRP', s.ph_nrp) + '</div>' + F.input('ph_pad', 'Papan tanda tangan (area coret)', s.ph_pad) + '</div>' +
+    '<div class="ttd-set-grup"><h4>Alamat dasar tautan</h4><div class="redup kecil" style="margin-top:-6px">Tautan formulir dibuat dari dua alamat ini + <code>/#/ttd</code>. Kosongkan untuk memakai alamat bawaan.</div>' +
+      '<div class="grid g2" style="gap:12px">' + F.input('base_vercel', 'Alamat Vercel', s.base_vercel, { ph: 'https://sipandu-black.vercel.app' }) + F.input('base_kediri', 'Alamat kedirikab.go.id', s.base_kediri, { ph: 'https://sipandu.kedirikab.go.id' }) + '</div></div></form>' +
     '<div class="baris" style="margin-top:12px"><span class="spasi"></span><button class="btn utama" data-aksi="ttd-setelan">' + I('save') + 'Simpan pengaturan</button></div></div>';
   var kartuDaftar = '<div class="kartu"><div class="kartu-h"><div class="chip-ikon lavender">' + I('users') + '</div><div style="flex:1"><h3>Tanda tangan terkumpul</h3><div class="sub">' + d.rows.length + ' orang · PNG berlatar transparan, tersimpan di Google Drive (folder <b>SIPANDU - Tanda Tangan</b>).</div></div></div>' +
     '<div class="baris" style="margin-bottom:12px;flex-wrap:wrap;gap:8px"><div class="cari-mini">' + I('search', 'kecil') + '<input class="input k" placeholder="Cari nama atau NRP…" data-cari-ttd value="' + e(st.cariTtd || '') + '"></div>' +
@@ -409,18 +443,19 @@ TtdAdmin.render = function (ctx, h, st) {
     var r = cari(b.dataset.ttdUnduh); if (!r) return;
     TtdAdmin.ambil(r).then(function (g) { Ekspor.unduh(TtdOlah.keBlob(g), TtdAdmin.namaBerkas(r)); }, UI.galat);
   });
-  ctx.aksi('ttd-salin', function () { try { navigator.clipboard.writeText(url).then(function () { UI.toast('sukses', 'Tautan disalin', url); }, function () { UI.toast('info', 'Salin manual', url); }); } catch (x) { UI.toast('info', 'Salin manual', url); } });
-  ctx.aksi('ttd-qr', function () {
+  ctx.on('click', '[data-ttd-salin]', function (ev, b) { var url = links[Number(b.dataset.ttdSalin)].url; try { navigator.clipboard.writeText(url).then(function () { UI.toast('sukses', 'Tautan disalin', url); }, function () { UI.toast('info', 'Salin manual', url); }); } catch (x) { UI.toast('info', 'Salin manual', url); } });
+  ctx.on('click', '[data-ttd-qr]', function (ev, b) {
+    var l = links[Number(b.dataset.ttdQr)], url = l.url;
     muatSkrip('js/qr.js').then(function () {
       var svg = window.QRBuat(url, { tepi: 2 });
-      UI.modal({ judul: 'QR formulir tanda tangan', ikon: 'qr', warna: 'lime', isi: '<div class="ttd-qr">' + svg + '<code>' + e(url) + '</code><p class="redup kecil">Tampilkan di layar atau cetak. Peserta memindai dengan kamera HP.</p></div>',
+      UI.modal({ judul: 'QR formulir tanda tangan', ikon: 'qr', warna: 'lime', isi: '<div class="ttd-qr">' + svg + '<b>' + e(l.nama) + '</b><code>' + e(url) + '</code><p class="redup kecil">Tampilkan di layar atau cetak. Peserta memindai dengan kamera HP.</p></div>',
         kaki: '<button class="btn" data-tutup>Tutup</button><button class="btn utama" data-qr-cetak>' + I('printer') + 'Cetak</button>',
         saatBuka: function (m) { $('[data-qr-cetak]', m.el).onclick = function () { Ekspor.pratinjau('<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>QR Tanda Tangan</title><style>body{font-family:Arial,sans-serif;text-align:center;color:#1A1A2E}h1{font-size:28px;margin:30px 0 8px}.qr svg{width:300px;height:300px}code{font-size:13px}</style></head><body><h1>' + e(s.judul) + '</h1><p>Pindai untuk mengisi tanda tangan</p><div class="qr">' + svg + '</div><code>' + e(url) + '</code></body></html>', 'QR formulir tanda tangan'); }; } });
     }, UI.galat);
   });
   ctx.aksi('ttd-setelan', function () {
     var fm = $('#f-ttd-set', ctx.el), v = UI.bacaForm(fm);
-    simpan('ttd.setelan', { aktif: !!v.aktif, judul: v.judul, ket: v.ket }, { form: fm, sukses: 'Pengaturan formulir disimpan', teks: v.aktif ? 'Formulir terbuka' : 'Formulir ditutup' }).then(function () { }, function () { });
+    simpan('ttd.setelan', { aktif: !!v.aktif, judul: v.judul, ket: v.ket, merk: !!v.merk, kaki: !!v.kaki, ph_nama: v.ph_nama, ph_nrp: v.ph_nrp, ph_pad: v.ph_pad, base_vercel: v.base_vercel, base_kediri: v.base_kediri }, { form: fm, sukses: 'Pengaturan formulir disimpan', teks: v.aktif ? 'Formulir terbuka' : 'Formulir ditutup' }).then(function () { }, function () { });
   });
   ctx.aksi('ttd-excel', function () {
     Ekspor.excel('Tanda Tangan ' + isoHari(), [{ nama: 'Tanda tangan', kolom: ['No', 'Nama Lengkap', 'NRP', 'Cara', 'Pertama dikirim', 'Terakhir diperbarui', 'Ukuran (px)', 'Nama berkas PNG'],

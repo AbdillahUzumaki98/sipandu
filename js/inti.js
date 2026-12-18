@@ -3,7 +3,7 @@
 'use strict';
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL;
-var VERSI = '1.0.29';
+var VERSI = '1.0.30';
 
 /* =============== utilitas */
 function e(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -460,7 +460,7 @@ var Router = {
   tampilkan: function (o) {
     o = o || {};
     var r = Router.parse(), def = Halaman[r.id];
-    if (def && def.publik) { Shell.lepas(); return Router._render(def, r, o, document.getElementById('app')); }
+    if (def && def.publik) { Shell.lepas(); var ap = document.getElementById('app'); if (ap) ap.className = ''; return Router._render(def, r, o, ap); }
     if (!Sesi.token) return Login.tampil();
     if (!Sesi.boot) return;
     if (!def && Shell.bolehMenu(r.id)) {                                   // menu dari server ada, tetapi berkas halamannya belum ikut terpasang di frontend

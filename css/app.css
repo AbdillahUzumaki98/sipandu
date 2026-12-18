@@ -1906,3 +1906,24 @@ body.asp-pg-on { overflow: hidden; }
 .ttd-qr code { font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 420px) { .ttd-cara button { font-size: 12.5px; min-height: 70px; } .ttd-tombol2 { grid-template-columns: minmax(0, 1fr); } .ttd-kam-tip { display: none; } }
 .hadir-tab { margin: 0 0 18px; }
+
+/* ===== v1.0.30: papan coret layar penuh, pengaturan tampilan, dua tautan */
+.ttd-pad-penuh { position: absolute; top: 8px; right: 8px; z-index: 3; width: 38px; height: 38px; display: grid; place-items: center; border: 1.5px solid var(--garis); border-radius: 12px; background: rgba(255,255,255,.92); color: var(--ink-2); cursor: pointer; }
+.ttd-pad-penuh:hover { border-color: var(--navy); color: var(--navy); }
+.ttd-pad-penuh .i { width: 20px; height: 20px; }
+.ttd-pad, .ttd-pad-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ttd-pad-bar { display: none; }
+.ttd-pad.penuh { position: fixed; inset: 0; z-index: 180; height: auto; border: 0; border-radius: 0; background: #fff; }
+.ttd-pad.penuh .ttd-pad-penuh { display: none; }
+.ttd-pad.penuh .ttd-pad-garis { bottom: 22%; }
+.ttd-pad.penuh .ttd-pad-bar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px; background: rgba(255,255,255,.94); border-bottom: 1px solid var(--garis); }
+.ttd-pad.penuh .ttd-pad-bar .spasi { flex: 1; }
+.ttd-penuh-aktif { overflow: hidden; }
+.ttd-tautan-l { display: grid; gap: 8px; }
+.ttd-tautan-i { display: grid; gap: 2px; min-width: 0; }
+.ttd-tautan-i b { font-size: 12.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+.ttd-set-grup { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--garis); }
+.ttd-set-grup h4 { margin: 0; font-size: 14.5px; }
+.ttd-qr b { display: block; margin-top: 6px; }
+.ttd-pad-tip { display: none; }
+@media (orientation: portrait) { .ttd-pad.penuh .ttd-pad-tip { display: block; position: absolute; z-index: 2; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); text-align: center; color: #8C88A0; font-size: 12.5px; font-weight: 600; pointer-events: none; } }

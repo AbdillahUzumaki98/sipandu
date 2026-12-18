@@ -4,7 +4,7 @@
    Berkas Logika_*.gs dipakai apa adanya di server GAS dan di browser (mode demo) — jangan memakai API khusus GAS di sini. */
 var CC = (typeof CC !== 'undefined' && CC) || { A: {}, env: {} };
 
-CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.28', tahunData: 2027, tahunDesk: 2026 };
+CC.APP = { nama: 'SIPANDU', panjang: 'Sistem Pendampingan dan Pemutakhiran Data', versi: '1.0.30', tahunData: 2027, tahunDesk: 2026 };
 
 /* Skema tabel (nama tab = kunci). Kolom pertama = kunci baris. Semua kolom berformat teks (@). */
 CC.SKEMA = {
@@ -449,6 +449,13 @@ CC.SETTING_DEFAULT = {
   APP_URL: '',
   TTD_AKTIF: 'YA',                                   // formulir tanda tangan publik (#/ttd)
   TTD_JUDUL: 'Pengumpulan Tanda Tangan',
+  TTD_MERK: 'YA',                                    // tulisan "SIPANDU · instansi" di header formulir publik
+  TTD_KAKI: 'YA',                                    // tulisan hak cipta di footer formulir publik
+  TTD_PH_NAMA: 'Sesuai dokumen resmi, beserta gelar',
+  TTD_PH_NRP: 'Nomor Registrasi Pokok',
+  TTD_PH_PAD: 'Tanda tangan di sini',
+  TTD_BASE_VERCEL: 'https://sipandu-black.vercel.app',
+  TTD_BASE_KEDIRI: 'https://sipandu.kedirikab.go.id',
   TTD_KET: 'Isi nama lengkap dan NRP, lalu bubuhkan tanda tangan Anda. Tanda tangan dari foto kertas otomatis dibuat berlatar transparan.',
   NOTIF_WA_AKTIF: 'YA',
   NOTIF_MATRIKS: '{}',
@@ -3929,14 +3936,23 @@ CC.A['epss.hapusCatatan'] = { peran: R_SEMUA, tulis: true, fn: function (ctx, p)
      Gambar diolah di browser menjadi PNG berlatar transparan, lalu dikirim sebagai data URL.
    - Berkas PNG disimpan di Google Drive (folder "SIPANDU - Tanda Tangan", tidak dibagikan publik);
      tabel TTD hanya menyimpan ID berkasnya. Satu NRP = satu tanda tangan (kiriman baru menggantikan yang lama).
-   - Super Admin (Pengaturan → Tanda Tangan): buka/tutup form, ubah judul, lihat, unduh PNG, hapus, ekspor Excel.
+   - Super Admin (Daftar Hadir → tab Tanda tangan): buka/tutup form, ubah judul, lihat, unduh PNG, hapus, ekspor Excel.
    Adaptor menyediakan CC.env.berkasSimpan(dataUrl, nama) → id, berkasAmbil(id) → dataUrl, berkasHapus(id). */
 
 CC.TTD_SUMBER = { CORET: 'Coret langsung', FOTO: 'Foto kamera', UNGGAH: 'Unggah berkas' };
 CC.TTD_MAKS = 1400000;                                           // panjang data URL maksimum (±1 MB gambar)
 
 CC.ttdNrp = function (v) { return String(v || '').replace(/\s+/g, '').toUpperCase().slice(0, 30); };
-CC.ttdSetelan = function () { return { aktif: CC.setting('TTD_AKTIF') === 'YA', judul: CC.setting('TTD_JUDUL'), ket: CC.setting('TTD_KET') }; };
+CC.ttdSetelan = function () {
+  return { aktif: CC.setting('TTD_AKTIF') === 'YA', judul: CC.setting('TTD_JUDUL'), ket: CC.setting('TTD_KET'),
+    merk: CC.setting('TTD_MERK') !== 'TIDAK', kaki: CC.setting('TTD_KAKI') !== 'TIDAK',
+    ph_nama: CC.setting('TTD_PH_NAMA'), ph_nrp: CC.setting('TTD_PH_NRP'), ph_pad: CC.setting('TTD_PH_PAD'),
+    base_vercel: CC.setting('TTD_BASE_VERCEL'), base_kediri: CC.setting('TTD_BASE_KEDIRI') };
+};
+CC.ttdBase = function (v) {                                          // alamat dasar tautan: kosong diizinkan; selain itu wajib http(s) tanpa spasi
+  v = String(v == null ? '' : v).trim().replace(/\/+$/, '');
+  return v === '' || /^https?:\/\/[^\s\/?#]+(\/[^\s?#]*)?$/.test(v) ? v.slice(0, 200) : null;
+};
 CC.ttdOut = function (r) {
   return { id: r.id, nama: r.nama, nrp: r.nrp, sumber: r.sumber, sumber_label: CC.TTD_SUMBER[r.sumber] || r.sumber, lebar: Number(r.lebar) || 0, tinggi: Number(r.tinggi) || 0,
     ukuran: Number(r.ukuran) || 0, dibuat: r.dibuat, diperbarui: r.diperbarui || r.dibuat, ada: !!r.berkas_id };
@@ -3945,7 +3961,7 @@ CC.ttdOut = function (r) {
 /* ---------- Publik */
 CC.A['ttd.form'] = { publik: true, fn: function () {
   var s = CC.ttdSetelan();
-  return { terbuka: s.aktif, judul: s.judul, ket: s.ket, instansi: CC.setting('NAMA_INSTANSI') };
+  return { terbuka: s.aktif, judul: s.judul, ket: s.ket, instansi: CC.setting('NAMA_INSTANSI'), merk: s.merk, kaki: s.kaki, ph_nama: s.ph_nama, ph_nrp: s.ph_nrp, ph_pad: s.ph_pad };
 }};
 
 CC.A['ttd.kirim'] = { publik: true, fn: function (ctx, p) {                  // bukan "tulis": berkas Drive dibuat DI LUAR kunci, baris tabel di dalam kunci
@@ -3993,10 +4009,17 @@ CC.A['ttd.gambar'] = { peran: R_ADMIN, fn: function (ctx, p) {
 }};
 
 CC.A['ttd.setelan'] = { peran: R_ADMIN, tulis: true, fn: function (ctx, p) {
-  var judul = CC.str(p.judul, 120).trim(), ket = CC.str(p.ket, 600).trim();
-  if (judul.length < 3) throw CC.galat('VALIDATION', 'Periksa isian.', { judul: 'Tulis judul formulir.' });
+  var judul = CC.str(p.judul, 120).trim(), ket = CC.str(p.ket, 600).trim(), f = {};
+  if (judul.length < 3) f.judul = 'Tulis judul formulir.';
+  var bv = CC.ttdBase(p.base_vercel), bk = CC.ttdBase(p.base_kediri);
+  if (bv === null) f.base_vercel = 'Tulis alamat lengkap, mis. https://sipandu-black.vercel.app';
+  if (bk === null) f.base_kediri = 'Tulis alamat lengkap, mis. https://sipandu.kedirikab.go.id';
+  if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa isian.', f);
   CC.setSetting('TTD_AKTIF', p.aktif ? 'YA' : 'TIDAK'); CC.setSetting('TTD_JUDUL', judul); CC.setSetting('TTD_KET', ket);
-  CC.log(ctx, 'ttd.setelan', 'PENGATURAN', '', '', 'Formulir tanda tangan ' + (p.aktif ? 'dibuka' : 'ditutup'));
+  CC.setSetting('TTD_MERK', p.merk ? 'YA' : 'TIDAK'); CC.setSetting('TTD_KAKI', p.kaki ? 'YA' : 'TIDAK');
+  CC.setSetting('TTD_PH_NAMA', CC.str(p.ph_nama, 120).trim()); CC.setSetting('TTD_PH_NRP', CC.str(p.ph_nrp, 120).trim()); CC.setSetting('TTD_PH_PAD', CC.str(p.ph_pad, 60).trim());
+  CC.setSetting('TTD_BASE_VERCEL', bv); CC.setSetting('TTD_BASE_KEDIRI', bk);
+  CC.log(ctx, 'ttd.setelan', 'PENGATURAN', '', '', 'Formulir tanda tangan ' + (p.aktif ? 'dibuka' : 'ditutup') + '; pengaturan tampilan diperbarui');
   return CC.ttdSetelan();
 }};
 
