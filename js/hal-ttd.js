@@ -3,7 +3,7 @@
        1) coret langsung di layar, 2) foto tanda tangan di atas kertas lewat kamera, 3) unggah berkas gambar.
      Foto/unggahan diolah di browser: cahaya diratakan, latar kertas dihapus (ambang lunak), bintik kecil dibuang,
      lalu dipotong rapat → PNG berlatar transparan. Pengguna melihat hasilnya sebelum menekan Simpan.
-   - Pengaturan → Tanda Tangan (Super Admin): buka/tutup form, judul, tautan & QR, daftar + pratinjau, unduh PNG, hapus, ekspor Excel. */
+   - Daftar Hadir → tab Tanda Tangan (Super Admin): buka/tutup form, judul, tautan & QR, daftar + pratinjau, unduh PNG, hapus, ekspor Excel. */
 'use strict';
 
 aksiBaca('ttd.form ttd.daftar ttd.gambar');
@@ -353,9 +353,14 @@ var TtdAdmin = {
   namaBerkas: function (r) { return ('TTD ' + r.nrp + ' - ' + r.nama).replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim() + '.png'; },
   tautan: function (d) { var u = (d.appUrl || '') || (location.origin + location.pathname.replace(/index\.html$/, '')); return u.replace(/\/+$/, '') + '/#/ttd'; }
 };
-TAB_ADMIN.splice(TAB_ADMIN.findIndex(function (t) { return t[0] === 'pengumuman'; }) + 1, 0, ['ttd', 'Tanda Tangan', 'pencil']);
-ADMIN_MUAT.ttd = [['ttd.daftar', {}]];
-Admin.ttd = function (ctx, h, st) {
+/* Daftar Hadir → tab Tanda Tangan (khusus Super Admin) */
+Router.daftar('hadir-ttd', {
+  judul: 'Daftar Hadir', induk: 'hadir', kerangka: 'daftar',
+  sub: 'Formulir tanda tangan publik: atur, bagikan, dan kelola hasilnya',
+  muat: function () { return [['ttd.daftar', {}]]; },
+  render: function (ctx, h) { return tabHadir('hadir-ttd') + TtdAdmin.render(ctx, h, ctx.st); }
+});
+TtdAdmin.render = function (ctx, h, st) {
   var d = h[0], s = d.setelan, url = TtdAdmin.tautan(d), q = String(st.cariTtd || '').toLowerCase().trim();
   st.pilihTtd = st.pilihTtd || {};
   Object.keys(st.pilihTtd).forEach(function (id) { if (!d.rows.some(function (r) { return r.id === id; })) delete st.pilihTtd[id]; });

@@ -70,6 +70,12 @@ var Hadir = {
   }
 };
 
+/* tab halaman Daftar Hadir: kehadiran per sesi + formulir tanda tangan (tab kedua hanya untuk Super Admin) */
+function tabHadir(aktif) {
+  if (!Sesi.me || Sesi.me.peran !== 'SUPER_ADMIN' || !Halaman['hadir-ttd']) return '';
+  return '<nav class="chips ep-subnav hadir-tab" aria-label="Tab Daftar Hadir">' + [['hadir', 'Sesi & kehadiran', 'clipCheck'], ['hadir-ttd', 'Tanda tangan', 'pencil']].map(function (t) {
+    return '<a class="chip' + (t[0] === aktif ? ' aktif' : '') + '" href="#/' + t[0] + '">' + I(t[2], 'kecil') + t[1] + '</a>'; }).join('') + '</nav>';
+}
 Router.daftar('hadir', {
   judul: 'Daftar Hadir', kerangka: 'daftar',
   sub: function () { return 'Registrasi peserta Desk lewat QR' + Tip('Nomor WA sama dengan akun OPD → **hadir sendiri**. Nomor berbeda → **perwakilan**: setelah disetujui, dibuatkan akun sementara (masuk lewat OTP WhatsApp) yang otomatis nonaktif saat kegiatan selesai atau 24 jam setelah disetujui. Akun asli tetap aktif bersamaan.'); },
@@ -77,7 +83,7 @@ Router.daftar('hadir', {
   render: function (ctx, h) {
     var st = ctx.st, sesi = h[0], admin = Sesi.me.peran === 'SUPER_ADMIN';
     if (!st.id && sesi.length) { st.id = (sesi.filter(function (s) { return s.terbuka; })[0] || sesi[0]).id; Router.tampilkan({ diam: true }); return UI.kerangka('daftar'); }
-    if (!sesi.length) return '<div class="kartu">' + UI.kosong('data', 'Belum ada sesi daftar hadir', admin ? 'Buat sesi untuk mendapatkan QR registrasi.' : 'Super Admin belum membuat sesi.', admin ? '<button class="btn utama" data-aksi="baru">' + I('plus') + 'Buat sesi</button>' : '') + '</div>' + (ctx.aksi('baru', function () { Hadir.formSesi(); }) || '');
+    if (!sesi.length) return tabHadir('hadir') + '<div class="kartu">' + UI.kosong('data', 'Belum ada sesi daftar hadir', admin ? 'Buat sesi untuk mendapatkan QR registrasi.' : 'Super Admin belum membuat sesi.', admin ? '<button class="btn utama" data-aksi="baru">' + I('plus') + 'Buat sesi</button>' : '') + '</div>' + (ctx.aksi('baru', function () { Hadir.formSesi(); }) || '');
     var d = h[1]; if (!d || d.sesi.id !== st.id) { st.id = sesi[0].id; Router.tampilkan({ diam: true }); return UI.kerangka('daftar'); }
     st.tanda = d.tanda; var s = d.sesi, rk = d.rekap, f = st.f || 'SEMUA', cari = norm(st.cari || '');
     var pilih = '<div class="sesi-pilih">' + sesi.map(function (x) {
@@ -133,7 +139,7 @@ Router.daftar('hadir', {
     });
     ctx.nanti(function () { Hadir.pantau(s.id); setTimeout(function () { st.baru = {}; }, 3000); });
     ctx.nanti(function (el) { var w = $('[data-qr]', el); Hadir.qr(tautan).then(function (svg) { if (w) w.innerHTML = svg; }, function () { if (w) w.innerHTML = '<p class="redup kecil">QR gagal dibuat. Gunakan tautan di bawah.</p>'; }); });
-    return '<div class="hadir">' + pilih + '<div class="hadir-grid">' + qrKartu + '<div class="kolom">' + stat + tabel + '</div></div></div>';
+    return tabHadir('hadir') + '<div class="hadir">' + pilih + '<div class="hadir-grid">' + qrKartu + '<div class="kolom">' + stat + tabel + '</div></div></div>';
   }
 });
 

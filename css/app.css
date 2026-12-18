@@ -1905,3 +1905,4 @@ body.asp-pg-on { overflow: hidden; }
 .ttd-qr svg { width: min(280px, 80vw); height: auto; }
 .ttd-qr code { font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 420px) { .ttd-cara button { font-size: 12.5px; min-height: 70px; } .ttd-tombol2 { grid-template-columns: minmax(0, 1fr); } .ttd-kam-tip { display: none; } }
+.hadir-tab { margin: 0 0 18px; }
